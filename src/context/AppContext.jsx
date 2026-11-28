@@ -1314,6 +1314,87 @@ export const AppProvider = ({ children }) => {
     };
   }, []);
 
+  // Fetch real-time demands & search queries captured from the official site (www.araujoimoveiscaratinga.com.br)
+  useEffect(() => {
+    const fetchCloudDemandas = async () => {
+      try {
+        let incomingDemandas = [];
+        try {
+          const res = await fetch('/api/properties?type=demandas', { cache: 'no-store' });
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data)) {
+              incomingDemandas = data;
+            }
+          }
+        } catch {}
+
+        if (incomingDemandas.length === 0) {
+          try {
+            const ptrRes = await fetch('https://keyvalue.immanuel.co/api/KeyVal/GetValue/araujo_imoveis_crm_users_v2/araujo_properties_store_ptr', { cache: 'no-store' });
+            if (ptrRes.ok) {
+              const raw = await ptrRes.text();
+              if (raw && raw !== '""' && raw !== '"null"') {
+                const clean = raw.replace(/"/g, '').replace(/-/g, '+').replace(/_/g, '/');
+                const padded = clean + '='.repeat((4 - clean.length % 4) % 4);
+                const url = atob(padded);
+                if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+                  const dataRes = await fetch(url, { cache: 'no-store' });
+                  if (dataRes.ok) {
+                    const cloudJson = await dataRes.json();
+                    const deletedSet = new Set(cloudJson?.deletedDemandaIds || []);
+                    if (Array.isArray(cloudJson?.demandas)) {
+                      incomingDemandas = cloudJson.demandas.filter(d => d && d.id && !deletedSet.has(d.id));
+                    }
+                  }
+                }
+              }
+            }
+          } catch {}
+        }
+
+        if (incomingDemandas.length > 0) {
+          const deletedRaw = localStorage.getItem('araujo_deleted_demandas');
+          const localDeletedSet = new Set(safeJsonParse(deletedRaw, []));
+
+          setDemandasLocacao(prev => {
+            const localList = Array.isArray(prev) ? prev : [];
+            const localMap = new Map();
+            localList.forEach(d => {
+              if (d && d.id) localMap.set(d.id, d);
+              if (d && d.codigo) localMap.set(d.codigo, d);
+            });
+
+            let hasNewOrUpdated = false;
+            const newEntries = [];
+
+            for (const remote of incomingDemandas) {
+              if (!remote || !remote.id) continue;
+              if (localDeletedSet.has(remote.id) || localDeletedSet.has(remote.codigo)) continue;
+              if (!localMap.has(remote.id) && !localMap.has(remote.codigo)) {
+                hasNewOrUpdated = true;
+                newEntries.push(remote);
+              }
+            }
+
+            if (!hasNewOrUpdated) return localList;
+            return [...newEntries, ...localList];
+          });
+        }
+      } catch (err) {
+        console.warn("Erro ao buscar demandas de locação da nuvem:", err);
+      }
+    };
+
+    fetchCloudDemandas();
+    const interval = setInterval(fetchCloudDemandas, 20000);
+    window.addEventListener('focus', fetchCloudDemandas);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', fetchCloudDemandas);
+    };
+  }, []);
+
 
   const registerActivityLog = (userName, actionText) => {
     const now = new Date();

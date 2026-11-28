@@ -184,6 +184,18 @@ export default function DemandaLocacao() {
     if (setContextDemandas) setContextDemandas(newDemandas);
   };
 
+  // Keep local state in sync when AppContext receives new demands from the website cloud
+  React.useEffect(() => {
+    if (Array.isArray(contextDemandas) && contextDemandas.length > 0) {
+      setDemandas(prev => {
+        const map = new Map();
+        (prev || []).forEach(d => { if (d && d.id) map.set(d.id, d); });
+        contextDemandas.forEach(d => { if (d && d.id) map.set(d.id, d); });
+        return Array.from(map.values());
+      });
+    }
+  }, [contextDemandas]);
+
   // View Mode: 'lista' | 'kanban'
   const [viewMode, setViewMode] = useState('lista');
 
@@ -203,6 +215,7 @@ export default function DemandaLocacao() {
   const [filterTipo, setFilterTipo] = useState('todos');
   const [filterBairro, setFilterBairro] = useState('todos');
   const [filterUrgencia, setFilterUrgencia] = useState('todos');
+  const [filterOrigem, setFilterOrigem] = useState('todos');
 
   // New Note state in details modal
   const [newNoteText, setNewNoteText] = useState('');
@@ -303,9 +316,14 @@ export default function DemandaLocacao() {
         return false;
       }
 
+      // Origem
+      if (filterOrigem !== 'todos' && item.origem !== filterOrigem) {
+        return false;
+      }
+
       return true;
     });
-  }, [demandas, searchTerm, filterStatus, filterTipo, filterBairro, filterUrgencia]);
+  }, [demandas, searchTerm, filterStatus, filterTipo, filterBairro, filterUrgencia, filterOrigem]);
 
   // Public Link URLs
   const publicLink = typeof window !== 'undefined'
@@ -389,6 +407,15 @@ export default function DemandaLocacao() {
     if (confirm('Tem certeza que deseja excluir esta demanda?')) {
       const updated = demandas.filter(d => d.id !== id);
       updateDemandasState(updated);
+      try {
+        const deletedRaw = localStorage.getItem('araujo_deleted_demandas');
+        const deletedList = deletedRaw ? JSON.parse(deletedRaw) : [];
+        if (!deletedList.includes(id)) {
+          deletedList.push(id);
+          localStorage.setItem('araujo_deleted_demandas', JSON.stringify(deletedList));
+        }
+        fetch(`/api/properties?type=demanda&id=${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      } catch (e) {}
       if (selectedDemand?.id === id) setSelectedDemand(null);
     }
   };
@@ -464,6 +491,108 @@ export default function DemandaLocacao() {
     setShowCreateModal(false);
     setSelectedDemand(created);
   };
+
+  // Dynamic metrics computed from real demands & website searches for Tab 3 (Oportunidades de Captação)
+  const dynamicMetrics = useMemo(() => {
+    const total = demandas.length || 1;
+
+    // 1. Bairros com maior procura
+    const bairroDemandasCount = {};
+    const bairroOfertaCount = {};
+
+    (allRentalProperties || []).forEach(p => {
+      const b = p.bairro || 'Centro';
+      bairroOfertaCount[b] = (bairroOfertaCount[b] || 0) + 1;
+    });
+
+    demandas.forEach(d => {
+      const bairros = Array.isArray(d.bairros) && d.bairros.length > 0 ? d.bairros : ['Centro'];
+      bairros.forEach(b => {
+        bairroDemandasCount[b] = (bairroDemandasCount[b] || 0) + 1;
+      });
+    });
+
+    const defaultBairros = ['Centro', 'Santa Zita', 'Esperança', 'Limoeiro', 'Esplanada', 'Das Graças', 'Belvedere'];
+    defaultBairros.forEach(b => {
+      if (!bairroDemandasCount[b]) bairroDemandasCount[b] = 0;
+    });
+
+    const bairrosList = Object.keys(bairroDemandasCount).map(b => {
+      const demCount = bairroDemandasCount[b] || 0;
+      const ofCount = bairroOfertaCount[b] || 0;
+      return {
+        bairro: b,
+        demandas: demCount,
+        oferta: ofCount,
+        deficit: demCount > ofCount
+      };
+    }).sort((a, b) => b.demandas - a.demandas).slice(0, 6);
+
+    // 2. Tipos de Imóveis Mais Desejados
+    const tipoCount = {};
+    demandas.forEach(d => {
+      const tipos = Array.isArray(d.tiposImovel) && d.tiposImovel.length > 0 ? d.tiposImovel : ['Apartamento'];
+      tipos.forEach(t => {
+        tipoCount[t] = (tipoCount[t] || 0) + 1;
+      });
+    });
+
+    const defaultTipos = ['Apartamento', 'Casa', 'Comercial', 'Kitnet', 'Cobertura'];
+    defaultTipos.forEach(t => {
+      if (!tipoCount[t]) tipoCount[t] = 0;
+    });
+
+    const tiposList = Object.keys(tipoCount).map(t => {
+      const count = tipoCount[t] || 0;
+      const pct = Math.round((count / total) * 100);
+      let foco = 'Procura regular de clientes';
+      if (t.toLowerCase().includes('ap')) foco = 'Captação prioritária no Centro e Santa Zita';
+      else if (t.toLowerCase().includes('casa')) foco = 'Preferência com quintal e garagem';
+      else if (t.toLowerCase().includes('comerc')) foco = 'Pontos e salas em ruas comerciais';
+      else if (t.toLowerCase().includes('kit')) foco = 'Imóveis compactos para estudantes e solteiros';
+      return {
+        tipo: t,
+        pct: `${pct}%`,
+        count,
+        foco
+      };
+    }).sort((a, b) => b.count - a.count).slice(0, 5);
+
+    // 3. Faixas de Aluguel Mais Buscadas
+    const faixas = {
+      'ate_1000': { label: 'Até R$ 1.000', count: 0, volume: 'Alto' },
+      '1000_1500': { label: 'R$ 1.000 a R$ 1.500', count: 0, volume: 'Altíssimo' },
+      '1500_2500': { label: 'R$ 1.500 a R$ 2.500', count: 0, volume: 'Médio' },
+      'acima_2500': { label: 'Acima de R$ 2.500', count: 0, volume: 'Seletivo' }
+    };
+
+    demandas.forEach(d => {
+      const val = Number(d.orcamentoValor || 0);
+      if (val > 0 && val <= 1000) faixas['ate_1000'].count++;
+      else if (val > 1000 && val <= 1500) faixas['1000_1500'].count++;
+      else if (val > 1500 && val <= 2500) faixas['1500_2500'].count++;
+      else if (val > 2500) faixas['acima_2500'].count++;
+      else {
+        const f = String(d.orcamentoFaixa || '');
+        if (f.includes('1000_1500') || f.includes('1500')) faixas['1000_1500'].count++;
+        else if (f.includes('500') || f.includes('800') || f.includes('1000')) faixas['ate_1000'].count++;
+        else if (f.includes('2000') || f.includes('2500')) faixas['1500_2500'].count++;
+        else faixas['acima_2500'].count++;
+      }
+    });
+
+    const faixasList = Object.values(faixas).map(f => ({
+      faixa: f.label,
+      volume: f.volume,
+      share: `${Math.round((f.count / total) * 100)}%`
+    }));
+
+    return {
+      bairros: bairrosList,
+      tipos: tiposList,
+      faixas: faixasList
+    };
+  }, [demandas, allRentalProperties]);
 
   return (
     <div style={{ padding: '1.5rem', maxWidth: '1600px', margin: '0 auto' }}>
@@ -704,7 +833,21 @@ export default function DemandaLocacao() {
               <option value="sem_pressa">Sem pressa</option>
             </select>
 
-            {(searchTerm || filterStatus !== 'todos' || filterTipo !== 'todos' || filterUrgencia !== 'todos') && (
+            {/* Origem Filter */}
+            <select
+              value={filterOrigem}
+              onChange={e => setFilterOrigem(e.target.value)}
+              className="form-input"
+              style={{ flex: '0 1 170px', fontSize: '0.82rem' }}
+            >
+              <option value="todos">Todas as Origens</option>
+              <option value="site_busca">🌐 Buscas no Site Oficial</option>
+              <option value="site_oficial">⭐ Leads do Site Oficial</option>
+              <option value="link_publico">🔗 Link Público</option>
+              <option value="manual_crm">📝 Manual CRM</option>
+            </select>
+
+            {(searchTerm || filterStatus !== 'todos' || filterTipo !== 'todos' || filterUrgencia !== 'todos' || filterOrigem !== 'todos') && (
               <button
                 type="button"
                 onClick={() => {
@@ -713,6 +856,7 @@ export default function DemandaLocacao() {
                   setFilterTipo('todos');
                   setFilterBairro('todos');
                   setFilterUrgencia('todos');
+                  setFilterOrigem('todos');
                 }}
                 className="btn btn-secondary"
                 style={{ fontSize: '0.78rem', padding: '0.45rem 0.75rem' }}
@@ -753,19 +897,49 @@ export default function DemandaLocacao() {
                           className="table-row-hover"
                         >
                           <td style={{ padding: '0.85rem 1rem', fontWeight: '700', color: 'var(--text-primary)' }}>
-                            {demanda.codigo}
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                              <span>{demanda.codigo}</span>
+                              {demanda.origem === 'site_busca' && (
+                                <span style={{
+                                  fontSize: '0.62rem',
+                                  fontWeight: '800',
+                                  padding: '1px 5px',
+                                  borderRadius: '3px',
+                                  backgroundColor: 'rgba(56, 189, 248, 0.15)',
+                                  color: '#38bdf8',
+                                  border: '1px solid rgba(56, 189, 248, 0.3)',
+                                  width: 'fit-content'
+                                }}>
+                                  🌐 Busca Site
+                                </span>
+                              )}
+                              {demanda.origem === 'site_oficial' && (
+                                <span style={{
+                                  fontSize: '0.62rem',
+                                  fontWeight: '800',
+                                  padding: '1px 5px',
+                                  borderRadius: '3px',
+                                  backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                                  color: '#34d399',
+                                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                                  width: 'fit-content'
+                                }}>
+                                  ⭐ Lead Site
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td style={{ padding: '0.85rem 1rem' }}>
                             <strong style={{ display: 'block', color: 'var(--text-primary)' }}>
                               {demanda.nomeCliente}
                             </strong>
                             <a
-                              href={`https://wa.me/55${(demanda.telefoneCliente || '').replace(/\D/g, '')}`}
-                              target="_blank"
+                              href={demanda.origem === 'site_busca' ? '#' : `https://wa.me/55${(demanda.telefoneCliente || '').replace(/\D/g, '')}`}
+                              target={demanda.origem === 'site_busca' ? '_self' : '_blank'}
                               rel="noopener noreferrer"
                               style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                             >
-                              <Phone size={12} style={{ color: '#10b981' }} /> {demanda.telefoneCliente}
+                              <Phone size={12} style={{ color: demanda.origem === 'site_busca' ? '#38bdf8' : '#10b981' }} /> {demanda.telefoneCliente}
                             </a>
                           </td>
                           <td style={{ padding: '0.85rem 1rem' }}>
@@ -966,6 +1140,12 @@ export default function DemandaLocacao() {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                               <span style={{ fontSize: '0.7rem', fontWeight: '700', color: 'var(--text-tertiary)' }}>
                                 {item.codigo}
+                                {item.origem === 'site_busca' && (
+                                  <span style={{ marginLeft: '5px', fontSize: '0.6rem', color: '#38bdf8', fontWeight: '800' }}>🌐 Busca Site</span>
+                                )}
+                                {item.origem === 'site_oficial' && (
+                                  <span style={{ marginLeft: '5px', fontSize: '0.6rem', color: '#34d399', fontWeight: '800' }}>⭐ Lead Site</span>
+                                )}
                               </span>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                                 {item.urgencia === 'imediata' && (
@@ -1193,12 +1373,30 @@ export default function DemandaLocacao() {
       {activeTab === 'oportunidades' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <div className="glass-panel" style={{ padding: '1.25rem' }}>
-            <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <TrendingUp size={20} /> Oportunidades de Captação Direcionada
-            </h3>
-            <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              Identifique exatamente o que os clientes estão buscando em Caratinga e onde há escassez de imóveis para alugar. Use estas informações para orientar seus corretores na captação de novos proprietários.
-            </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div>
+                <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <TrendingUp size={20} /> Oportunidades de Captação Direcionada
+                </h3>
+                <p style={{ margin: '0.3rem 0 0', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
+                  Identifique exatamente o que os clientes estão buscando em Caratinga e onde há escassez de imóveis para alugar. Use estas informações para orientar seus corretores na captação de novos proprietários.
+                </p>
+              </div>
+              <span style={{
+                fontSize: '0.72rem',
+                fontWeight: '700',
+                padding: '4px 10px',
+                borderRadius: '6px',
+                backgroundColor: 'rgba(56, 189, 248, 0.15)',
+                color: '#38bdf8',
+                border: '1px solid rgba(56, 189, 248, 0.3)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px'
+              }}>
+                🌐 Conectado ao Site Oficial (araujoimoveiscaratinga.com.br)
+              </span>
+            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
@@ -1208,20 +1406,14 @@ export default function DemandaLocacao() {
                 <MapPin size={16} /> Bairros com Maior Procura de Locação
               </h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {[
-                  { bairro: 'Centro', demandas: 8, oferta: 4, deficit: true },
-                  { bairro: 'Santa Zita', demandas: 6, oferta: 2, deficit: true },
-                  { bairro: 'Esperança', demandas: 4, oferta: 3, deficit: false },
-                  { bairro: 'Limoeiro', demandas: 3, oferta: 1, deficit: true },
-                  { bairro: 'Dário Grossi', demandas: 2, oferta: 0, deficit: true }
-                ].map((item, idx) => (
+                {dynamicMetrics.bairros.map((item, idx) => (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', borderRadius: '6px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--glass-border)' }}>
                     <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{item.bairro}</strong>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{item.demandas} clientes</span>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{item.demandas} buscas/demandas</span>
                       {item.deficit && (
                         <span style={{ fontSize: '0.65rem', padding: '1px 5px', borderRadius: '3px', backgroundColor: 'rgba(239, 68, 68, 0.15)', color: '#f87171', fontWeight: '700' }}>
-                          Falta Imóvel
+                          Falta Imóvel ({item.oferta} na carteira)
                         </span>
                       )}
                     </div>
@@ -1236,16 +1428,11 @@ export default function DemandaLocacao() {
                 <Building2 size={16} /> Tipos de Imóveis Mais Desejados
               </h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {[
-                  { tipo: 'Apartamento (2 Quartos)', pct: '48%', foco: 'Captação prioritária no Centro' },
-                  { tipo: 'Casa com Quintal (Pet Friendly)', pct: '28%', foco: 'Bairros residenciais' },
-                  { tipo: 'Kitnet / Studio compacto', pct: '14%', foco: 'Próximo a faculdades' },
-                  { tipo: 'Sala / Loja Comercial', pct: '10%', foco: 'Ruas comerciais principais' }
-                ].map((item, idx) => (
+                {dynamicMetrics.tipos.map((item, idx) => (
                   <div key={idx} style={{ padding: '0.5rem 0.75rem', borderRadius: '6px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--glass-border)' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '2px' }}>
                       <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{item.tipo}</strong>
-                      <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>{item.pct}</span>
+                      <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>{item.pct} ({item.count})</span>
                     </div>
                     <span style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>{item.foco}</span>
                   </div>
@@ -1259,12 +1446,7 @@ export default function DemandaLocacao() {
                 <DollarSign size={16} /> Faixas de Aluguel Mais Buscadas
               </h4>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                {[
-                  { faixa: 'R$ 1.000 a R$ 1.500', volume: 'Altíssimo', share: '45%' },
-                  { faixa: 'R$ 800 a R$ 1.000', volume: 'Alto', share: '25%' },
-                  { faixa: 'R$ 1.500 a R$ 2.000', volume: 'Médio', share: '18%' },
-                  { faixa: 'Acima de R$ 2.000', volume: 'Seletivo', share: '12%' }
-                ].map((item, idx) => (
+                {dynamicMetrics.faixas.map((item, idx) => (
                   <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '0.5rem 0.75rem', borderRadius: '6px', backgroundColor: 'var(--bg-tertiary)', border: '1px solid var(--glass-border)' }}>
                     <div>
                       <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>{item.faixa}</strong>
@@ -1395,7 +1577,7 @@ export default function DemandaLocacao() {
                     {selectedDemand.urgencia === 'imediata' ? '🚨 Imediatamente' : selectedDemand.urgencia}
                   </strong>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                    Cadastrado em {new Date(selectedDemand.createdAt).toLocaleDateString('pt-BR')}
+                    Cadastrado em {new Date(selectedDemand.createdAt).toLocaleDateString('pt-BR')} • {selectedDemand.origem === 'site_busca' ? '🌐 Busca no Site' : (selectedDemand.origem === 'site_oficial' ? '⭐ Lead do Site' : 'Interno CRM')}
                   </div>
                 </div>
               </div>

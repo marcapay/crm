@@ -21,6 +21,8 @@ function decodeBase64Url(safeStr) {
 // In-memory cache for fast serverless responses
 let memoryCache = null;
 let memoryFichasCache = null;
+let memoryDemandasCache = null;
+let memoryDeletedDemandaIdsCache = null;
 
 // Fallback high-resolution photos by property type
 const FALLBACK_IMAGES_BY_TYPE = {
@@ -138,11 +140,13 @@ async function sanitizeProperty(prop) {
 }
 
 async function fetchFullCloudData() {
-  if (memoryCache && memoryFichasCache) {
+  if (memoryCache && memoryFichasCache && memoryDemandasCache) {
     return {
       list: memoryCache,
       fichas: memoryFichasCache,
-      deletedFichaIds: []
+      demandas: memoryDemandasCache,
+      deletedFichaIds: [],
+      deletedDemandaIds: memoryDeletedDemandaIdsCache || []
     };
   }
 
@@ -159,9 +163,13 @@ async function fetchFullCloudData() {
             const list = Array.isArray(json?.list) ? json.list : [];
             const fichas = Array.isArray(json?.fichas) ? json.fichas : [];
             const deleted = Array.isArray(json?.deletedFichaIds) ? json.deletedFichaIds : [];
+            const demandas = Array.isArray(json?.demandas) ? json.demandas : [];
+            const deletedDemandas = Array.isArray(json?.deletedDemandaIds) ? json.deletedDemandaIds : [];
             memoryCache = list;
             memoryFichasCache = fichas;
-            return { list, fichas, deletedFichaIds: deleted };
+            memoryDemandasCache = demandas;
+            memoryDeletedDemandaIdsCache = deletedDemandas;
+            return { list, fichas, deletedFichaIds: deleted, demandas, deletedDemandaIds: deletedDemandas };
           }
         }
       }
@@ -173,25 +181,33 @@ async function fetchFullCloudData() {
   return {
     list: memoryCache || [],
     fichas: memoryFichasCache || [],
-    deletedFichaIds: []
+    deletedFichaIds: [],
+    demandas: memoryDemandasCache || [],
+    deletedDemandaIds: memoryDeletedDemandaIdsCache || []
   };
 }
 
-async function saveFullCloudData({ list, fichas, deletedFichaIds }) {
+async function saveFullCloudData({ list, fichas, deletedFichaIds, demandas, deletedDemandaIds }) {
   try {
     const current = await fetchFullCloudData();
     const nextList = list !== undefined ? list : current.list;
     const nextFichas = fichas !== undefined ? fichas : current.fichas;
     const nextDeleted = deletedFichaIds !== undefined ? deletedFichaIds : current.deletedFichaIds;
+    const nextDemandas = demandas !== undefined ? demandas : (current.demandas || []);
+    const nextDeletedDemandas = deletedDemandaIds !== undefined ? deletedDemandaIds : (current.deletedDemandaIds || []);
 
     memoryCache = nextList;
     memoryFichasCache = nextFichas;
+    memoryDemandasCache = nextDemandas;
+    memoryDeletedDemandaIdsCache = nextDeletedDemandas;
 
     const payload = {
       updatedAt: new Date().toISOString(),
       list: nextList,
       fichas: nextFichas,
-      deletedFichaIds: nextDeleted
+      deletedFichaIds: nextDeleted,
+      demandas: nextDemandas,
+      deletedDemandaIds: nextDeletedDemandas
     };
 
     const dpRes = await fetch('https://dpaste.org/api/', {
@@ -234,6 +250,12 @@ export default async function handler(req, res) {
         const deletedSet = new Set(cloudData.deletedFichaIds || []);
         const activeFichas = (cloudData.fichas || []).filter(f => f && f.id && !deletedSet.has(f.id));
         return res.status(200).json(activeFichas);
+      }
+
+      if (queryType === 'demandas') {
+        const deletedSet = new Set(cloudData.deletedDemandaIds || []);
+        const activeDemandas = (cloudData.demandas || []).filter(d => d && d.id && !deletedSet.has(d.id));
+        return res.status(200).json(activeDemandas);
       }
 
       return res.status(200).json(cloudData.list || []);
@@ -315,7 +337,112 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, ficha: fichaToSave, count: updatedFichas.length });
       }
 
-      // 2. Fluxo padrão de sincronização de imóveis publicados no site
+      // 2. Registrar Demanda ou Busca realizada no Site (ferramenta de busca ou formulário de interesse)
+      if (rawBody.action === 'add_demanda' || rawBody.action === 'log_site_search') {
+        const incoming = rawBody.demanda || rawBody.search || rawBody;
+        const cloudData = await fetchFullCloudData();
+        const currentDemandas = Array.isArray(cloudData.demandas) ? cloudData.demandas : [];
+        const deletedSet = new Set(cloudData.deletedDemandaIds || []);
+
+        const nowIso = new Date().toISOString();
+        const isSearchLog = rawBody.action === 'log_site_search';
+
+        const tipo = incoming.tipo || incoming.type || 'Todos';
+        const tiposArray = Array.isArray(incoming.tiposImovel) 
+          ? incoming.tiposImovel 
+          : (tipo && tipo !== 'Todos' ? [tipo] : ['Apartamento', 'Casa']);
+
+        const bairro = incoming.bairro || incoming.neighborhood || 'Todos';
+        const bairrosArray = Array.isArray(incoming.bairros)
+          ? incoming.bairros
+          : (bairro && bairro !== 'Todos' ? [bairro] : ['Centro']);
+
+        const transacao = (incoming.transacao || incoming.transaction || 'alugar').toLowerCase();
+        const valorMax = incoming.orcamentoValor || incoming.precoMax || incoming.maxPrice || '';
+        const quartos = incoming.quartos || incoming.bedrooms || '';
+        const vagas = incoming.vagas || incoming.parking || '';
+
+        // If it's a completely blank search (all defaults: todos, todos, etc.) and it's anonymous, skip cluttering
+        if (isSearchLog && (!tipo || tipo === 'Todos') && (!bairro || bairro === 'Todos') && !valorMax && !quartos && !vagas) {
+          return res.status(200).json({ success: true, ignored: true, message: 'Pesquisa genérica sem filtros específicos ignorada' });
+        }
+
+        const nextNum = 1045 + currentDemandas.length;
+        const autoCode = incoming.codigo || `DL-${nextNum}`;
+
+        const demandaToSave = {
+          id: incoming.id || `demanda_site_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          codigo: autoCode,
+          createdAt: incoming.createdAt || nowIso,
+          status: incoming.status || 'nova',
+          nomeCliente: incoming.nomeCliente || (isSearchLog ? 'Busca no Site Oficial' : 'Lead do Site Oficial'),
+          telefoneCliente: incoming.telefoneCliente || (isSearchLog ? '(Pesquisa Online)' : '(Aguardando Contato)'),
+          emailCliente: incoming.emailCliente || '',
+          melhorHorario: incoming.melhorHorario || 'Comercial',
+          cidade: incoming.cidade || incoming.city || 'Caratinga',
+          bairros: bairrosArray,
+          semPreferenciaLocalizacao: bairrosArray.length === 0 || bairro === 'Todos',
+          aceitaOutrosBairros: true,
+          tiposImovel: tiposArray,
+          orcamentoFaixa: incoming.orcamentoFaixa || (valorMax ? `ate_${valorMax}` : 'aberto'),
+          orcamentoValor: valorMax ? String(valorMax) : '',
+          incluiCondominioIptu: true,
+          quartos: quartos ? String(quartos) : '',
+          quartosIndispensavel: Boolean(quartos),
+          banheiros: incoming.banheiros || '',
+          vagas: vagas ? String(vagas) : '',
+          vagasIndispensavel: Boolean(vagas),
+          caracteristicasIndispensaveis: incoming.caracteristicasIndispensaveis || [],
+          caracteristicasDesejaveis: incoming.caracteristicasDesejaveis || [],
+          urgencia: incoming.urgencia || (isSearchLog ? 'imediata' : '15_dias'),
+          finalidade: transacao,
+          observacoes: incoming.observacoes || (isSearchLog 
+            ? `Pesquisa no site www.araujoimoveiscaratinga.com.br: Finalidade: ${transacao.toUpperCase()} | Tipo: ${tipo} | Bairro: ${bairro} | Valor Máx: ${valorMax ? 'R$ ' + Number(valorMax).toLocaleString('pt-BR') : 'Sem teto'} | Quartos: ${quartos ? quartos + '+' : 'Indiferente'} | Vagas: ${vagas ? vagas + '+' : 'Indiferente'}`
+            : 'Cliente solicitou contato e busca personalizada via site oficial www.araujoimoveiscaratinga.com.br'
+          ),
+          origem: isSearchLog ? 'site_busca' : 'site_oficial',
+          historicoAtendimento: [
+            {
+              data: nowIso,
+              tipo: 'criacao',
+              descricao: isSearchLog
+                ? `Busca registrada pela ferramenta do site: ${transacao.toUpperCase()} - ${tipo} em ${bairro}`
+                : 'Demanda de locação enviada pelo formulário do site'
+            }
+          ]
+        };
+
+        const filteredDemandas = currentDemandas.filter(d => d && d.id !== demandaToSave.id && !deletedSet.has(d.id));
+        const updatedDemandas = [demandaToSave, ...filteredDemandas];
+
+        await saveFullCloudData({ demandas: updatedDemandas });
+        return res.status(200).json({ success: true, demanda: demandaToSave, count: updatedDemandas.length });
+      }
+
+      // 3. Sincronização em lote de Demandas do CRM para a nuvem
+      if (rawBody.action === 'sync_demandas') {
+        const incomingDemandas = Array.isArray(rawBody.demandas) ? rawBody.demandas : [];
+        const cloudData = await fetchFullCloudData();
+        const currentDemandas = Array.isArray(cloudData.demandas) ? cloudData.demandas : [];
+        const deletedSet = new Set(cloudData.deletedDemandaIds || []);
+
+        const map = new Map();
+        for (const d of currentDemandas) {
+          if (d && d.id && !deletedSet.has(d.id)) map.set(d.id, d);
+        }
+        for (const inc of incomingDemandas) {
+          if (inc && inc.id && !deletedSet.has(inc.id)) {
+            const existing = map.get(inc.id);
+            map.set(inc.id, { ...(existing || {}), ...inc });
+          }
+        }
+
+        const mergedDemandas = Array.from(map.values());
+        await saveFullCloudData({ demandas: mergedDemandas });
+        return res.status(200).json({ success: true, count: mergedDemandas.length, demandas: mergedDemandas });
+      }
+
+      // 4. Fluxo padrão de sincronização de imóveis publicados no site
       const isFullBatch = Array.isArray(rawBody) && rawBody.length > 1;
       const rawList = Array.isArray(rawBody) 
         ? rawBody 
@@ -377,6 +504,13 @@ export default async function handler(req, res) {
         const updatedDeleted = Array.from(new Set([...(cloudData.deletedFichaIds || []), targetId]));
         await saveFullCloudData({ fichas: updatedFichas, deletedFichaIds: updatedDeleted });
         return res.status(200).json({ success: true, remaining: updatedFichas.length });
+      }
+
+      if (targetType === 'demanda') {
+        const updatedDemandas = (cloudData.demandas || []).filter(d => d && d.id !== targetId && d.codigo !== targetId);
+        const updatedDeleted = Array.from(new Set([...(cloudData.deletedDemandaIds || []), targetId]));
+        await saveFullCloudData({ demandas: updatedDemandas, deletedDemandaIds: updatedDeleted });
+        return res.status(200).json({ success: true, remaining: updatedDemandas.length });
       }
 
       const updatedList = (cloudData.list || []).filter(p => p.id !== targetId && p.code !== targetId && p.fichaId !== targetId);
