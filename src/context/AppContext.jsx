@@ -869,7 +869,12 @@ export const AppProvider = ({ children }) => {
 
   const [demandasLocacao, setDemandasLocacao] = useState(() => {
     const saved = localStorage.getItem('araujo_demandas_locacao');
-    return safeJsonParse(saved, []);
+    const parsed = safeJsonParse(saved, []);
+    const clean = (parsed || []).filter(d => d && d.id !== 'demanda_1' && d.id !== 'demanda_2' && d.id !== 'demanda_3');
+    try {
+      localStorage.setItem('araujo_demandas_locacao', JSON.stringify(clean));
+    } catch (e) {}
+    return clean;
   });
   useEffect(() => { safeStorageSet('araujo_demandas_locacao', demandasLocacao); }, [demandasLocacao]);
 
@@ -923,88 +928,28 @@ export const AppProvider = ({ children }) => {
   const [imoveisContratos, setImoveisContratos] = useState(() => {
     const saved = localStorage.getItem('araujo_imoveis_contratos');
     const parsed = safeJsonParse(saved, null);
-    if (parsed && Array.isArray(parsed) && parsed.length > 0) return parsed;
-    return [
-      {
-        id: 'cnt_loc_101',
-        numero: 'CTR-2026-041',
-        tipo: 'locacao',
-        imovelId: 'ficha_1',
-        imovelCodigo: 'AI-1001',
-        valor: 1400,
-        dataInicio: '2026-03-01',
-        dataVencimento: '2027-02-28',
-        status: 'aguardando_assinaturas',
-        responsavel: 'Marcelo (Administrador)',
-        signatarios: [
-          { id: 'sig_1', papel: 'Locador (Proprietário)', nome: 'Roberto Alves Fonseca', email: 'roberto.fonseca@email.com', telefone: '(33) 99811-2233', obrigatoria: true, status: 'Assinada', dataAssinatura: '2026-03-02T10:30:00Z', documentoNome: 'contrato_assinado_locador.pdf' },
-          { id: 'sig_2', papel: 'Locatário (Inquilino)', nome: 'Lucas Henrique Mendes', email: 'lucas.mendes@email.com', telefone: '(33) 98844-1234', obrigatoria: true, status: 'Aguardando assinatura', dataAssinatura: null },
-          { id: 'sig_3', papel: 'Imobiliária (Intermediadora)', nome: 'Araújo Imóveis Caratinga', email: 'contato@araujoimoveiscaratinga.com.br', telefone: '(33) 3040-0919', obrigatoria: true, status: 'Assinada', dataAssinatura: '2026-03-01T14:00:00Z' },
-          { id: 'sig_4', papel: 'Fiador Solidário', nome: 'Mariana Castro Ribeiro', email: 'mari.castro@gmail.com', telefone: '(33) 99123-5566', obrigatoria: false, status: 'Não se aplica' },
-          { id: 'sig_5', papel: 'Testemunha 1', nome: 'Testemunha Araújo', email: '', telefone: '', obrigatoria: false, status: 'Assinada', dataAssinatura: '2026-03-01T14:15:00Z' },
-          { id: 'sig_6', papel: 'Testemunha 2', nome: 'Testemunha do Inquilino', email: '', telefone: '', obrigatoria: false, status: 'Aguardando assinatura' }
-        ],
-        createdAt: '2026-03-01T09:00:00Z'
-      },
-      {
-        id: 'cnt_ven_102',
-        numero: 'CTR-2026-042',
-        tipo: 'venda',
-        imovelId: 'ficha_2',
-        imovelCodigo: 'AI-1002',
-        valor: 450000,
-        dataInicio: '2026-02-15',
-        dataVencimento: '2026-05-15',
-        status: 'aguardando_assinaturas',
-        responsavel: 'Marcelo (Administrador)',
-        signatarios: [
-          { id: 'sig_v1', papel: 'Vendedor (Proprietário)', nome: 'Geraldo Magela Pires', email: 'geraldo.magela@gmail.com', telefone: '(33) 98777-6655', obrigatoria: true, status: 'Assinada', dataAssinatura: '2026-02-16T11:00:00Z', documentoNome: 'escritura_promessa_venda.pdf' },
-          { id: 'sig_v2', papel: 'Comprador', nome: 'Eduardo Silveira Costa', email: 'edu.silveira@email.com', telefone: '(33) 99888-4422', obrigatoria: true, status: 'Aguardando assinatura' },
-          { id: 'sig_v3', papel: 'Cônjuge do Vendedor (Outorga)', nome: 'Helena Pires', email: '', telefone: '', obrigatoria: false, status: 'Assinada', dataAssinatura: '2026-02-16T11:20:00Z' },
-          { id: 'sig_v4', papel: 'Imobiliária Intermediadora', nome: 'Araújo Imóveis Caratinga', email: 'contato@araujoimoveiscaratinga.com.br', telefone: '(33) 3040-0919', obrigatoria: true, status: 'Assinada', dataAssinatura: '2026-02-15T16:00:00Z' },
-          { id: 'sig_v5', papel: 'Testemunhas Instrumentais', nome: 'Testemunhas Oficiais', email: '', telefone: '', obrigatoria: false, status: 'Aguardando assinatura' }
-        ],
-        createdAt: '2026-02-15T10:00:00Z'
-      }
-    ];
+    if (parsed && Array.isArray(parsed)) {
+      const clean = parsed.filter(c => c && c.id !== 'cnt_loc_101' && c.id !== 'cnt_ven_102');
+      try {
+        localStorage.setItem('araujo_imoveis_contratos', JSON.stringify(clean));
+      } catch (e) {}
+      return clean;
+    }
+    return [];
   });
   useEffect(() => { safeStorageSet('araujo_imoveis_contratos', imoveisContratos); }, [imoveisContratos]);
 
   const [imoveisVistorias, setImoveisVistorias] = useState(() => {
     const saved = localStorage.getItem('araujo_imoveis_vistorias');
     const parsed = safeJsonParse(saved, null);
-    if (parsed && Array.isArray(parsed) && parsed.length > 0) return parsed;
-    return [
-      {
-        id: 'vist_101',
-        imovelId: 'ficha_1',
-        imovelCodigo: 'AI-1001',
-        tipo: 'entrada',
-        status: 'Aguardando assinatura da vistoria',
-        dataAgendada: '2026-03-02',
-        profissionalResponsavel: 'Perito Avaliador Carlos Araújo',
-        observacoes: 'Pintura nova em látex branco, piso porcelanato sem avarias, chaves testadas no portão e porta principal.',
-        laudoTexto: 'Imóvel residencial entregue em excelente estado de conservação. Registrados medidores de água (03842) e energia elétrica (10492). 14 tomadas testadas e operacionais.',
-        fotos: [
-          'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=500&auto=format&fit=crop',
-          'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=500&auto=format&fit=crop'
-        ],
-        createdAt: '2026-03-02T14:00:00Z'
-      },
-      {
-        id: 'vist_102',
-        imovelId: 'ficha_2',
-        imovelCodigo: 'AI-1002',
-        tipo: 'entrada',
-        status: 'Vistoria agendada',
-        dataAgendada: '2026-03-05',
-        profissionalResponsavel: 'Perito Técnico Araújo Imóveis',
-        observacoes: 'Agendada vistoria de avaliação técnica estrutural com o proprietário Sr. Geraldo Magela.',
-        laudoTexto: '',
-        fotos: [],
-        createdAt: '2026-03-01T11:00:00Z'
-      }
-    ];
+    if (parsed && Array.isArray(parsed)) {
+      const clean = parsed.filter(v => v && v.id !== 'vist_101' && v.id !== 'vist_102');
+      try {
+        localStorage.setItem('araujo_imoveis_vistorias', JSON.stringify(clean));
+      } catch (e) {}
+      return clean;
+    }
+    return [];
   });
   useEffect(() => { safeStorageSet('araujo_imoveis_vistorias', imoveisVistorias); }, [imoveisVistorias]);
 
@@ -1356,9 +1301,17 @@ export const AppProvider = ({ children }) => {
         if (incomingDemandas.length > 0) {
           const deletedRaw = localStorage.getItem('araujo_deleted_demandas');
           const localDeletedSet = new Set(safeJsonParse(deletedRaw, []));
+          localDeletedSet.add('demanda_1');
+          localDeletedSet.add('demanda_2');
+          localDeletedSet.add('demanda_3');
+          localDeletedSet.add('DL-1040');
+          localDeletedSet.add('DL-1041');
+          localDeletedSet.add('DL-1042');
 
           setDemandasLocacao(prev => {
-            const localList = Array.isArray(prev) ? prev : [];
+            const localList = (Array.isArray(prev) ? prev : []).filter(d => 
+              d && !localDeletedSet.has(d.id) && !localDeletedSet.has(d.codigo)
+            );
             const localMap = new Map();
             localList.forEach(d => {
               if (d && d.id) localMap.set(d.id, d);

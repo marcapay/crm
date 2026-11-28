@@ -58,101 +58,7 @@ export const STATUS_DEMANDAS = [
   { id: 'demanda_encerrada', label: 'Demanda encerrada', color: '#64748b' }
 ];
 
-export const INITIAL_MOCK_DEMANDAS = [
-  {
-    id: 'demanda_1',
-    codigo: 'DL-1042',
-    createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-    status: 'nova',
-    nomeCliente: 'Lucas Henrique Mendes',
-    telefoneCliente: '(33) 98844-1234',
-    emailCliente: 'lucas.mendes@email.com',
-    melhorHorario: 'Tarde (13:00 às 18:00)',
-    cidade: 'Caratinga',
-    bairros: ['Centro', 'Santa Zita'],
-    semPreferenciaLocalizacao: false,
-    aceitaOutrosBairros: true,
-    tiposImovel: ['Apartamento'],
-    orcamentoFaixa: '1000_1500',
-    orcamentoValor: '1400',
-    incluiCondominioIptu: true,
-    quartos: '2',
-    quartosIndispensavel: true,
-    banheiros: '1',
-    vagas: '1',
-    vagasIndispensavel: false,
-    caracteristicasIndispensaveis: ['Elevador'],
-    caracteristicasDesejaveis: ['Varanda / Sacada', 'Área de Serviço'],
-    urgencia: 'imediata',
-    observacoes: 'Precisa se mudar urgente pois foi transferido para trabalhar no centro de Caratinga.',
-    origem: 'link_publico',
-    historicoAtendimento: [
-      { data: new Date(Date.now() - 3600000 * 4).toISOString(), tipo: 'criacao', descricao: 'Demanda recebida pelo Link Público de Captação' }
-    ]
-  },
-  {
-    id: 'demanda_2',
-    codigo: 'DL-1041',
-    createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-    status: 'em_atendimento',
-    nomeCliente: 'Mariana Castro Ribeiro',
-    telefoneCliente: '(33) 99123-5566',
-    emailCliente: 'mari.castro@gmail.com',
-    melhorHorario: 'Manhã',
-    cidade: 'Caratinga',
-    bairros: ['Santa Zita', 'Esperança', 'Limoeiro'],
-    semPreferenciaLocalizacao: false,
-    aceitaOutrosBairros: false,
-    tiposImovel: ['Casa', 'Casa em condomínio'],
-    orcamentoFaixa: '1500_2000',
-    orcamentoValor: '1800',
-    incluiCondominioIptu: false,
-    quartos: '3',
-    quartosIndispensavel: true,
-    banheiros: '2',
-    vagas: '2',
-    vagasIndispensavel: true,
-    caracteristicasIndispensaveis: ['Área externa / Quintal', 'Aceita Animais (Pet Friendly)'],
-    caracteristicasDesejaveis: ['Área de Lazer / Piscina'],
-    urgencia: '15_dias',
-    observacoes: 'Família com 2 crianças e 1 cachorro de porte médio. Procura casa arejada com quintal.',
-    origem: 'whatsapp',
-    historicoAtendimento: [
-      { data: new Date(Date.now() - 3600000 * 24).toISOString(), tipo: 'criacao', descricao: 'Cadastrado pelo corretor via contato de WhatsApp' },
-      { data: new Date(Date.now() - 3600000 * 18).toISOString(), tipo: 'contato', descricao: 'Primeiro contato realizado. Cliente solicitou opções com quintal murado.' }
-    ]
-  },
-  {
-    id: 'demanda_3',
-    codigo: 'DL-1040',
-    createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-    status: 'imoveis_encontrados',
-    nomeCliente: 'Dr. Roberto Silveira',
-    telefoneCliente: '(33) 99876-0099',
-    emailCliente: 'consultorio.silveira@hotmail.com',
-    melhorHorario: 'Qualquer horário',
-    cidade: 'Caratinga',
-    bairros: ['Centro'],
-    semPreferenciaLocalizacao: false,
-    aceitaOutrosBairros: false,
-    tiposImovel: ['Sala comercial'],
-    orcamentoFaixa: '800_1000',
-    orcamentoValor: '900',
-    incluiCondominioIptu: true,
-    quartos: '0',
-    banheiros: '1',
-    vagas: '0',
-    caracteristicasIndispensaveis: ['Localização Central de Alto Fluxo', 'Banheiro para Clientes'],
-    caracteristicasDesejaveis: ['Acesso Direto pela Rua (Sem degraus)'],
-    atividadeComercial: 'Consultório de Psicologia',
-    urgencia: '30_dias',
-    observacoes: 'Procura sala silenciosa para atendimento clínico.',
-    origem: 'link_publico',
-    historicoAtendimento: [
-      { data: new Date(Date.now() - 3600000 * 48).toISOString(), tipo: 'criacao', descricao: 'Demanda recebida pelo Link Público' }
-    ]
-  }
-];
+export const INITIAL_MOCK_DEMANDAS = [];
 
 export default function DemandaLocacao() {
   const { 
@@ -169,30 +75,34 @@ export default function DemandaLocacao() {
       const saved = localStorage.getItem('araujo_demandas_locacao');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          const clean = parsed.filter(d => d && d.id !== 'demanda_1' && d.id !== 'demanda_2' && d.id !== 'demanda_3');
+          localStorage.setItem('araujo_demandas_locacao', JSON.stringify(clean));
+          return clean;
+        }
       }
     } catch (e) {}
-    return INITIAL_MOCK_DEMANDAS;
+    return [];
   });
 
   // Sync to localStorage
   const updateDemandasState = (newDemandas) => {
-    setDemandas(newDemandas);
+    const cleanList = (newDemandas || []).filter(d => d && d.id !== 'demanda_1' && d.id !== 'demanda_2' && d.id !== 'demanda_3');
+    setDemandas(cleanList);
     try {
-      localStorage.setItem('araujo_demandas_locacao', JSON.stringify(newDemandas));
+      localStorage.setItem('araujo_demandas_locacao', JSON.stringify(cleanList));
     } catch (e) {}
-    if (setContextDemandas) setContextDemandas(newDemandas);
+    if (setContextDemandas) setContextDemandas(cleanList);
   };
 
   // Keep local state in sync when AppContext receives new demands from the website cloud
   React.useEffect(() => {
-    if (Array.isArray(contextDemandas) && contextDemandas.length > 0) {
-      setDemandas(prev => {
-        const map = new Map();
-        (prev || []).forEach(d => { if (d && d.id) map.set(d.id, d); });
-        contextDemandas.forEach(d => { if (d && d.id) map.set(d.id, d); });
-        return Array.from(map.values());
-      });
+    if (Array.isArray(contextDemandas)) {
+      const cleanList = contextDemandas.filter(d => d && d.id !== 'demanda_1' && d.id !== 'demanda_2' && d.id !== 'demanda_3');
+      setDemandas(cleanList);
+      try {
+        localStorage.setItem('araujo_demandas_locacao', JSON.stringify(cleanList));
+      } catch (e) {}
     }
   }, [contextDemandas]);
 

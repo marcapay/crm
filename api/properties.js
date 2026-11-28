@@ -24,6 +24,8 @@ let memoryFichasCache = null;
 let memoryDemandasCache = null;
 let memoryDeletedDemandaIdsCache = null;
 
+const FAKE_DEMANDA_IDS = new Set(['demanda_1', 'demanda_2', 'demanda_3', 'DL-1040', 'DL-1041', 'DL-1042']);
+
 // Fallback high-resolution photos by property type
 const FALLBACK_IMAGES_BY_TYPE = {
   casa: [
@@ -163,13 +165,14 @@ async function fetchFullCloudData() {
             const list = Array.isArray(json?.list) ? json.list : [];
             const fichas = Array.isArray(json?.fichas) ? json.fichas : [];
             const deleted = Array.isArray(json?.deletedFichaIds) ? json.deletedFichaIds : [];
-            const demandas = Array.isArray(json?.demandas) ? json.demandas : [];
+            const rawDemandas = Array.isArray(json?.demandas) ? json.demandas : [];
+            const cleanDemandas = rawDemandas.filter(d => d && !FAKE_DEMANDA_IDS.has(d.id) && !FAKE_DEMANDA_IDS.has(d.codigo));
             const deletedDemandas = Array.isArray(json?.deletedDemandaIds) ? json.deletedDemandaIds : [];
             memoryCache = list;
             memoryFichasCache = fichas;
-            memoryDemandasCache = demandas;
+            memoryDemandasCache = cleanDemandas;
             memoryDeletedDemandaIdsCache = deletedDemandas;
-            return { list, fichas, deletedFichaIds: deleted, demandas, deletedDemandaIds: deletedDemandas };
+            return { list, fichas, deletedFichaIds: deleted, demandas: cleanDemandas, deletedDemandaIds: deletedDemandas };
           }
         }
       }
@@ -253,8 +256,8 @@ export default async function handler(req, res) {
       }
 
       if (queryType === 'demandas') {
-        const deletedSet = new Set(cloudData.deletedDemandaIds || []);
-        const activeDemandas = (cloudData.demandas || []).filter(d => d && d.id && !deletedSet.has(d.id));
+        const deletedSet = new Set([...(cloudData.deletedDemandaIds || []), ...FAKE_DEMANDA_IDS]);
+        const activeDemandas = (cloudData.demandas || []).filter(d => d && d.id && !deletedSet.has(d.id) && !deletedSet.has(d.codigo));
         return res.status(200).json(activeDemandas);
       }
 
