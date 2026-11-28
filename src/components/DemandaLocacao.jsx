@@ -698,19 +698,6 @@ export default function DemandaLocacao() {
               />
             </div>
 
-            {/* Status Filter */}
-            <select
-              value={filterStatus}
-              onChange={e => setFilterStatus(e.target.value)}
-              className="form-input"
-              style={{ flex: '0 1 170px', fontSize: '0.82rem' }}
-            >
-              <option value="todos">Todos os Status</option>
-              {STATUS_DEMANDAS.map(s => (
-                <option key={s.id} value={s.id}>{s.label}</option>
-              ))}
-            </select>
-
             {/* Tipo Imóvel Filter */}
             <select
               value={filterTipo}
@@ -728,21 +715,6 @@ export default function DemandaLocacao() {
               <option value="Sala comercial">Sala Comercial</option>
             </select>
 
-            {/* Urgência Filter */}
-            <select
-              value={filterUrgencia}
-              onChange={e => setFilterUrgencia(e.target.value)}
-              className="form-input"
-              style={{ flex: '0 1 140px', fontSize: '0.82rem' }}
-            >
-              <option value="todos">Qualquer Urgência</option>
-              <option value="imediata">🚨 Imediata</option>
-              <option value="7_dias">Dentro de 7 dias</option>
-              <option value="15_dias">Dentro de 15 dias</option>
-              <option value="30_dias">Dentro de 30 dias</option>
-              <option value="sem_pressa">Sem pressa</option>
-            </select>
-
             {/* Origem Filter */}
             <select
               value={filterOrigem}
@@ -757,7 +729,7 @@ export default function DemandaLocacao() {
               <option value="manual_crm">📝 Manual CRM</option>
             </select>
 
-            {(searchTerm || filterStatus !== 'todos' || filterTipo !== 'todos' || filterUrgencia !== 'todos' || filterOrigem !== 'todos') && (
+            {(searchTerm || filterTipo !== 'todos' || filterOrigem !== 'todos') && (
               <button
                 type="button"
                 onClick={() => {
@@ -787,9 +759,7 @@ export default function DemandaLocacao() {
                     <th style={{ padding: '0.75rem 1rem', fontWeight: '600' }}>Imóvel Desejado</th>
                     <th style={{ padding: '0.75rem 1rem', fontWeight: '600' }}>Bairros de Preferência</th>
                     <th style={{ padding: '0.75rem 1rem', fontWeight: '600' }}>Orçamento</th>
-                    <th style={{ padding: '0.75rem 1rem', fontWeight: '600' }}>Urgência</th>
                     <th style={{ padding: '0.75rem 1rem', fontWeight: '600' }}>Compatibilidade</th>
-                    <th style={{ padding: '0.75rem 1rem', fontWeight: '600' }}>Status</th>
                     <th style={{ padding: '0.75rem 1rem', fontWeight: '600', textAlign: 'right' }}>Ações</th>
                   </tr>
                 </thead>
@@ -886,19 +856,6 @@ export default function DemandaLocacao() {
                               : parsePriceRange(demanda.orcamentoFaixa).label}
                           </td>
                           <td style={{ padding: '0.85rem 1rem' }}>
-                            <span style={{
-                              fontSize: '0.72rem',
-                              fontWeight: '600',
-                              padding: '2px 7px',
-                              borderRadius: '4px',
-                              backgroundColor: demanda.urgencia === 'imediata' ? 'rgba(239, 68, 68, 0.15)' : 'var(--glass-highlight)',
-                              color: demanda.urgencia === 'imediata' ? '#f87171' : 'var(--text-secondary)',
-                              border: demanda.urgencia === 'imediata' ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid var(--glass-border)'
-                            }}>
-                              {demanda.urgencia === 'imediata' ? '🚨 Imediata' : (demanda.urgencia || 'Normal')}
-                            </span>
-                          </td>
-                          <td style={{ padding: '0.85rem 1rem' }}>
                             {bestMatch && bestMatch.score >= 50 ? (
                               <span 
                                 onClick={() => setSelectedDemand(demanda)}
@@ -924,26 +881,6 @@ export default function DemandaLocacao() {
                                 Sem match direto
                               </span>
                             )}
-                          </td>
-                          <td style={{ padding: '0.85rem 1rem' }}>
-                            <select
-                              value={demanda.status}
-                              onChange={e => handleChangeStatus(demanda.id, e.target.value)}
-                              style={{
-                                padding: '3px 8px',
-                                borderRadius: '4px',
-                                fontSize: '0.75rem',
-                                fontWeight: '600',
-                                border: '1px solid var(--glass-border)',
-                                backgroundColor: 'var(--bg-tertiary)',
-                                color: statusObj.color,
-                                cursor: 'pointer'
-                              }}
-                            >
-                              {STATUS_DEMANDAS.map(s => (
-                                <option key={s.id} value={s.id}>{s.label}</option>
-                              ))}
-                            </select>
                           </td>
                           <td style={{ padding: '0.85rem 1rem', textAlign: 'right' }}>
                             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', justifyContent: 'flex-end' }}>
@@ -974,7 +911,7 @@ export default function DemandaLocacao() {
                     })
                   ) : (
                     <tr>
-                      <td colSpan={9} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
+                      <td colSpan={7} style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
                         Nenhuma demanda de locação encontrada com os filtros atuais.
                       </td>
                     </tr>
@@ -1415,18 +1352,7 @@ export default function DemandaLocacao() {
             }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span style={{ fontSize: '0.72rem', fontWeight: '800', color: 'var(--text-tertiary)' }}>{selectedDemand.codigo}</span>
-                  <span style={{
-                    fontSize: '0.7rem',
-                    fontWeight: '700',
-                    padding: '2px 8px',
-                    borderRadius: '4px',
-                    backgroundColor: 'var(--bg-tertiary)',
-                    color: STATUS_DEMANDAS.find(s => s.id === selectedDemand.status)?.color || 'var(--text-primary)',
-                    border: '1px solid var(--glass-border)'
-                  }}>
-                    {STATUS_DEMANDAS.find(s => s.id === selectedDemand.status)?.label}
-                  </span>
+                  <span style={{ fontSize: '0.75rem', fontWeight: '800', color: 'var(--text-tertiary)' }}>{selectedDemand.codigo}</span>
                 </div>
                 <h3 style={{ fontSize: '1.25rem', fontWeight: '800', color: 'var(--text-primary)', margin: '0.2rem 0 0' }}>
                   {selectedDemand.nomeCliente}
@@ -1444,66 +1370,6 @@ export default function DemandaLocacao() {
 
             {/* Modal Body */}
             <div style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
-              {/* Quick Info Grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
-                <div style={{ padding: '0.75rem', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', border: '1px solid var(--glass-border)' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'block' }}>CONTATO & WHATSAPP</span>
-                  <a 
-                    href={`https://wa.me/55${(selectedDemand.telefoneCliente || '').replace(/\D/g, '')}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ fontSize: '0.9rem', fontWeight: '700', color: '#10b981', textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '4px' }}
-                  >
-                    <MessageSquare size={14} /> {selectedDemand.telefoneCliente}
-                  </a>
-                  <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Melhor horário: {selectedDemand.melhorHorario || 'Qualquer'}
-                  </span>
-                </div>
-
-                <div style={{ padding: '0.75rem', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', border: '1px solid var(--glass-border)' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'block' }}>LOCALIZAÇÃO DESEJADA</span>
-                  <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                    {selectedDemand.cidade || 'Caratinga'}
-                  </strong>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    Bairros: {selectedDemand.bairros && selectedDemand.bairros.length ? selectedDemand.bairros.join(', ') : 'Qualquer bairro'}
-                  </div>
-                </div>
-
-                <div style={{ padding: '0.75rem', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', border: '1px solid var(--glass-border)' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'block' }}>ORÇAMENTO MENSAL</span>
-                  <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)' }}>
-                    {selectedDemand.orcamentoValor ? `R$ ${selectedDemand.orcamentoValor}` : parsePriceRange(selectedDemand.orcamentoFaixa).label}
-                  </strong>
-                  <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    {selectedDemand.incluiCondominioIptu ? 'Inclui condomínio e IPTU' : 'Apenas aluguel'}
-                  </div>
-                </div>
-
-                <div style={{ padding: '0.75rem', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', border: '1px solid var(--glass-border)' }}>
-                  <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', display: 'block' }}>URGÊNCIA DA MUDANÇA</span>
-                  <strong style={{ fontSize: '0.9rem', color: selectedDemand.urgencia === 'imediata' ? '#f87171' : 'var(--text-primary)' }}>
-                    {selectedDemand.urgencia === 'imediata' ? '🚨 Imediatamente' : selectedDemand.urgencia}
-                  </strong>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
-                    Cadastrado em {new Date(selectedDemand.createdAt).toLocaleDateString('pt-BR')} • {selectedDemand.origem === 'site_busca' ? '🌐 Busca no Site' : (selectedDemand.origem === 'site_oficial' ? '⭐ Lead do Site' : 'Interno CRM')}
-                  </div>
-                </div>
-              </div>
-
-              {/* Observações / Descrição Livre do Cliente */}
-              {selectedDemand.observacoes && (
-                <div style={{ padding: '0.85rem 1rem', backgroundColor: 'var(--glass-highlight)', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: '700', display: 'block', marginBottom: '2px' }}>
-                    CARACTERÍSTICAS ESPECIAIS DESCRITAS PELO CLIENTE:
-                  </span>
-                  <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-primary)', lineHeight: '1.4' }}>
-                    "{selectedDemand.observacoes}"
-                  </p>
-                </div>
-              )}
-
               {/* IMÓVEIS COMPATÍVEIS DA CARTEIRA (SMART MATCHING) */}
               <div>
                 <h4 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
