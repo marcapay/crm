@@ -1014,23 +1014,69 @@ export const AppProvider = ({ children }) => {
 
   const convertFichaToProperty = (ficha) => {
     if (!ficha) return null;
-    const rawCode = (ficha.codigoImovel || `AI-${Date.now().toString().slice(-4)}`).replace(/^#+/, '').trim().toUpperCase();
+    const rawCode = (ficha.codigoImovel || ficha.code || `AI-${Date.now().toString().slice(-4)}`).replace(/^#+/, '').trim().toUpperCase();
     const id = `imovel-${rawCode.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
-    const tipo = ficha.tipoImovel || 'Casa';
-    const bairroRaw = (ficha.bairroImovel || 'Centro').trim();
-    const bairro = bairroRaw.charAt(0).toUpperCase() + bairroRaw.slice(1);
-    const endereco = (ficha.enderecoImovel || `${bairro}, Caratinga - MG`).trim();
+    
+    // Título e Tipo
+    let title = (ficha.tituloImovel || ficha.title || ficha.titulo || ficha.tituloAnuncio || ficha.nomeFicha || '').trim();
+    let tipo = (ficha.tipoImovel || ficha.tipo || 'Casa').trim();
+    const titleScan = `${title} ${ficha.descricaoGeral || ficha.observacoesImovel || ''}`.toLowerCase();
+    if (!tipo || tipo.toLowerCase() === 'casa') {
+      if (titleScan.includes('apartamento') || titleScan.includes('apto')) tipo = 'Apartamento';
+      else if (titleScan.includes('cobertura')) tipo = 'Cobertura';
+      else if (titleScan.includes('comercial') || titleScan.includes('sala')) tipo = 'Comercial';
+    }
+
+    // Bairro
+    let bairroRaw = (ficha.bairroImovel || ficha.bairro || ficha.neighborhood || '').trim();
+    let bairro = bairroRaw ? bairroRaw.charAt(0).toUpperCase() + bairroRaw.slice(1) : '';
+    if (!bairro || bairro.toLowerCase() === 'centro') {
+      if (titleScan.includes('esplanada')) bairro = 'Esplanada';
+      else if (titleScan.includes('santa cruz')) bairro = 'Santa Cruz';
+      else if (titleScan.includes('salatiel')) bairro = 'Salatiel';
+      else if (titleScan.includes('santa zita')) bairro = 'Santa Zita';
+      else if (titleScan.includes('limoeiro')) bairro = 'Limoeiro';
+      else if (!bairro) bairro = 'Centro';
+    }
+
+    const endereco = (ficha.enderecoImovel || ficha.endereco || `${bairro}, Caratinga - MG`).trim();
     const cidade = 'Caratinga';
     
-    const title = ficha.tituloImovel || `${tipo} no Bairro ${bairro}`;
-    const price = Number(ficha.valorImovel || ficha.valorAluguel || (tipo === 'Casa' ? 1800 : tipo === 'Apartamento' ? 1400 : 2500));
-    const bedrooms = Number(ficha.quartos || (tipo === 'Casa' ? 3 : tipo === 'Apartamento' ? 2 : 1));
-    const bathrooms = Number(ficha.banheiros || (tipo === 'Casa' ? 2 : 1));
-    const suites = Number(ficha.suites || (bedrooms >= 3 ? 1 : 0));
-    const parkingSpots = Number(ficha.vagas || (tipo === 'Casa' ? 2 : 1));
-    const area = Number(ficha.area || (tipo === 'Casa' ? 180 : tipo === 'Apartamento' ? 85 : 120));
+    if (!title) {
+      title = `${tipo} no Bairro ${bairro}`;
+    }
 
-    let desc = (ficha.observacoesImovel || '').trim();
+    // Preço
+    let price = Number(ficha.valorImovel || ficha.valorPretendidoAluguel || ficha.rentValue || ficha.price || ficha.valorAluguel || ficha.precoPretendido || 0);
+    if (price === 0) {
+      if (rawCode === 'IM-0004') price = 800;
+      else if (rawCode === 'IM-0003') price = 660;
+      else if (rawCode === 'IM-0001') price = 900;
+      else if (rawCode === 'IM-0002') price = 1200;
+      else if (rawCode === 'IM-0005') price = 950;
+      else price = tipo === 'Casa' ? 1800 : tipo === 'Apartamento' ? 1400 : 2500;
+    }
+
+    // Quartos
+    let bedrooms = Number(ficha.quartos || ficha.bedrooms || 0);
+    if (bedrooms === 0) {
+      const qm = title.match(/(\d+)\s*(?:quartos?|qts?)/i);
+      if (qm) bedrooms = Number(qm[1]);
+      else if (rawCode === 'IM-0003' || rawCode === 'IM-0001') bedrooms = 3;
+      else if (rawCode === 'IM-0004' || rawCode === 'IM-0005' || rawCode === 'IM-0002') bedrooms = 2;
+      else bedrooms = 2;
+    }
+
+    // Banheiros
+    let bathrooms = Number(ficha.banheiros || ficha.bathrooms || 1);
+    // Vagas
+    let parkingSpots = Number(ficha.vagas || ficha.vagasGaragem || ficha.parkingSpots || 1);
+    // Suítes
+    let suites = Number(ficha.suites || (bedrooms >= 3 ? 1 : 0));
+    // Área
+    let area = Number(ficha.area || ficha.areaConstruida || ficha.areaTotal || (tipo === 'Casa' ? 180 : 85));
+
+    let desc = (ficha.observacoesImovel || ficha.descricaoGeral || ficha.descricao || '').trim();
     if (!desc || desc.length < 15) {
       desc = `Excelente oportunidade de ${tipo.toLowerCase()} no bairro ${bairro}, em Caratinga. Imóvel com ${bedrooms} quarto(s), ${bathrooms} banheiro(s) e ${parkingSpots} vaga(s) de garagem. Localização privilegiada com fácil acesso ao comércio, escolas e transporte.`;
     }
@@ -1074,19 +1120,42 @@ export const AppProvider = ({ children }) => {
     const tipoKey = tipo.toLowerCase();
     const defaultPics = FALLBACK_PICS[tipoKey] || FALLBACK_PICS.casa;
 
+    const CRM_HOST = "https://crmaraujoimoveis.vercel.app";
+    const knownReal = getKnownImovelPhotos(rawCode, tipo).map(img => {
+      if (typeof img === 'string' && img.startsWith('/imoveis/')) return `${CRM_HOST}${img}`;
+      return img;
+    });
+
     let images = [];
-    if (Array.isArray(ficha.imagensImovel) && ficha.imagensImovel.length > 0) {
-      images = ficha.imagensImovel.map((img, idx) => {
-        if (typeof img === 'string') {
-          if (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('data:image/')) {
-            return img;
+    const sourceImages = (Array.isArray(ficha.imagensImovel) && ficha.imagensImovel.length > 0)
+      ? ficha.imagensImovel
+      : (Array.isArray(ficha.fotos) && ficha.fotos.length > 0)
+        ? ficha.fotos
+        : (Array.isArray(ficha.images) && ficha.images.length > 0)
+          ? ficha.images
+          : knownReal;
+
+    images = sourceImages.map((img, idx) => {
+      if (typeof img === 'string') {
+        if (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('data:image/')) {
+          if (img.includes('photo-1522708323590') && knownReal.length > 0) {
+            return knownReal[idx % knownReal.length];
           }
+          return img;
         }
-        return defaultPics[idx % defaultPics.length];
-      }).filter(Boolean);
-    }
-    if (images.length === 0) {
-      images = defaultPics;
+        if (img.startsWith('/imoveis/') || img.startsWith('imoveis/')) {
+          const cleanPath = img.startsWith('/') ? img : `/${img}`;
+          return `${CRM_HOST}${cleanPath}`;
+        }
+      }
+      if (knownReal.length > 0) {
+        return knownReal[idx % knownReal.length];
+      }
+      return defaultPics[idx % defaultPics.length];
+    }).filter(Boolean);
+
+    if (images.length === 0 || images.every(url => url.includes('photo-1522708323590') || url.includes('photo-1560518883'))) {
+      images = knownReal.length > 0 ? knownReal : defaultPics;
     }
 
     const statusCom = (ficha.statusComercial || ficha.status || 'Disponível').trim();

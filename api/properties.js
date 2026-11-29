@@ -26,6 +26,68 @@ let memoryDeletedDemandaIdsCache = null;
 
 const FAKE_DEMANDA_IDS = new Set(['demanda_1', 'demanda_2', 'demanda_3', 'DL-1040', 'DL-1041', 'DL-1042']);
 
+const CRM_HOST = "https://crmaraujoimoveis.vercel.app";
+
+const KNOWN_IMOVEIS_PHOTOS = {
+  "IM-0001": [
+    `${CRM_HOST}/imoveis/im-0001/foto_1.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_2.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_3.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_4.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_5.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_6.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_7.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_8.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_9.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_10.jpg`,
+    `${CRM_HOST}/imoveis/im-0001/foto_11.jpg`
+  ],
+  "IM-0002": [
+    `${CRM_HOST}/imoveis/im-0002/foto_1.jpg`,
+    `${CRM_HOST}/imoveis/im-0002/foto_2.jpg`,
+    `${CRM_HOST}/imoveis/im-0002/foto_3.jpg`,
+    `${CRM_HOST}/imoveis/im-0002/foto_4.jpg`,
+    `${CRM_HOST}/imoveis/im-0002/foto_5.jpg`,
+    `${CRM_HOST}/imoveis/im-0002/foto_6.jpg`,
+    `${CRM_HOST}/imoveis/im-0002/foto_7.jpg`,
+    `${CRM_HOST}/imoveis/im-0002/foto_8.jpg`
+  ],
+  "IM-0003": [
+    `${CRM_HOST}/imoveis/im-0003/foto_1.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_2.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_3.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_4.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_5.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_6.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_7.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_8.jpg`,
+    `${CRM_HOST}/imoveis/im-0003/foto_9.jpg`
+  ],
+  "IM-0004": [
+    `${CRM_HOST}/imoveis/im-0004/foto_1.jpg`,
+    `${CRM_HOST}/imoveis/im-0004/foto_2.jpg`,
+    `${CRM_HOST}/imoveis/im-0004/foto_3.jpg`,
+    `${CRM_HOST}/imoveis/im-0004/foto_4.jpg`,
+    `${CRM_HOST}/imoveis/im-0004/foto_5.jpg`,
+    `${CRM_HOST}/imoveis/im-0004/foto_6.jpg`,
+    `${CRM_HOST}/imoveis/im-0004/foto_7.jpg`
+  ],
+  "IM-0005": [
+    `${CRM_HOST}/imoveis/im-0005/foto_1.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_2.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_3.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_4.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_5.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_6.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_7.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_8.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_9.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_10.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_11.jpg`,
+    `${CRM_HOST}/imoveis/im-0005/foto_12.jpg`
+  ]
+};
+
 // Fallback high-resolution photos by property type
 const FALLBACK_IMAGES_BY_TYPE = {
   casa: [
@@ -76,14 +138,30 @@ async function uploadBase64ToCdn(b64String) {
   return null;
 }
 
-async function sanitizeImagesArray(rawImages, fallbackList = []) {
+async function sanitizeImagesArray(rawImages, fallbackList = [], code = '') {
+  const cleanCode = String(code || '').toUpperCase().replace(/^#+/, '').trim();
+  const knownPhotos = KNOWN_IMOVEIS_PHOTOS[cleanCode];
+
   const arr = Array.isArray(rawImages) ? rawImages.filter(Boolean) : [];
-  if (arr.length === 0) return fallbackList;
+  
+  // Se não tiver fotos ou se tiver apenas a imagem genérica de fallback, usa as fotos reais do imóvel
+  const isOnlyGeneric = arr.length === 0 || arr.every(img => typeof img === 'string' && (img.includes('photo-1522708323590') || img.includes('photo-1560518883') || img.includes('photo-1600596542815')));
+  if (isOnlyGeneric && knownPhotos && knownPhotos.length > 0) {
+    return knownPhotos;
+  }
 
   const processed = await Promise.all(arr.map(async (img, idx) => {
     if (typeof img === 'string') {
       if (img.startsWith('http://') || img.startsWith('https://')) {
+        // Se for a foto genérica do unsplash e tivermos a foto real deste código, substitui pela real
+        if (img.includes('photo-1522708323590') && knownPhotos && knownPhotos.length > 0) {
+          return knownPhotos[idx % knownPhotos.length];
+        }
         return img;
+      }
+      if (img.startsWith('/imoveis/') || img.startsWith('imoveis/')) {
+        const cleanPath = img.startsWith('/') ? img : `/${img}`;
+        return `${CRM_HOST}${cleanPath}`;
       }
       if (img.startsWith('data:image/')) {
         const cdnUrl = await uploadBase64ToCdn(img);
@@ -91,18 +169,21 @@ async function sanitizeImagesArray(rawImages, fallbackList = []) {
         return img;
       }
     }
+    if (knownPhotos && knownPhotos.length > 0) {
+      return knownPhotos[idx % knownPhotos.length];
+    }
     return fallbackList[idx % Math.max(1, fallbackList.length)] || null;
   }));
 
   const clean = processed.filter(Boolean);
-  return clean.length > 0 ? clean : fallbackList;
+  return clean.length > 0 ? clean : (knownPhotos || fallbackList);
 }
 
 async function sanitizeProperty(prop) {
   if (!prop) return null;
   const tipoKey = (prop.type || 'casa').toLowerCase();
   const fallbackList = FALLBACK_IMAGES_BY_TYPE[tipoKey] || FALLBACK_IMAGES_BY_TYPE.casa;
-  const cleanImages = await sanitizeImagesArray(prop.images, fallbackList);
+  const cleanImages = await sanitizeImagesArray(prop.images, fallbackList, prop.code || prop.id);
 
   return {
     id: String(prop.id || `prop_${Date.now()}`),
@@ -261,7 +342,23 @@ export default async function handler(req, res) {
         return res.status(200).json(activeDemandas);
       }
 
-      return res.status(200).json(cloudData.list || []);
+      const activeList = (cloudData.list || []).map(p => {
+        const codeUpper = String(p.code || p.id || '').toUpperCase().replace(/^#+/, '').trim();
+        const known = KNOWN_IMOVEIS_PHOTOS[codeUpper];
+        if (known && known.length > 0) {
+          const imgs = Array.isArray(p.images) ? p.images : [];
+          const hasOnlyGeneric = imgs.length === 0 || imgs.every(url => typeof url === 'string' && (url.includes('photo-1522708323590') || url.includes('photo-1560518883') || url.includes('photo-1600596542815')));
+          if (hasOnlyGeneric) {
+            return {
+              ...p,
+              images: known
+            };
+          }
+        }
+        return p;
+      });
+
+      return res.status(200).json(activeList);
     }
 
     if (req.method === 'POST') {
