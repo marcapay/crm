@@ -1,7 +1,24 @@
 // Serverless endpoint to manage system users globally across all devices
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 
-const defaultUsers = [];
+const defaultUsers = [
+  {
+    id: "u_1787097965702",
+    name: "Marcelo",
+    email: "marcaiasolucoes@gmail.com",
+    role: "Administrador",
+    status: "Ativo",
+    password: "123456"
+  },
+  {
+    id: "u_miguel_colaborador",
+    name: "Miguel",
+    email: "miguelmr.pessoal@gmail.com",
+    role: "Colaborador",
+    status: "Ativo",
+    password: "123456"
+  }
+];
 
 function encodeBase64Url(str) {
   return Buffer.from(str, 'utf-8').toString('base64')
@@ -73,6 +90,30 @@ export default async function handler(req, res) {
           }));
 
           const activeUsers = users.filter(u => u !== null);
+          // Ensure default essential users (Marcelo and Miguel) are present
+          let listModified = false;
+          defaultUsers.forEach(defUser => {
+            const exists = activeUsers.some(u => (u.email || '').trim().toLowerCase() === defUser.email.toLowerCase());
+            if (!exists) {
+              activeUsers.push(defUser);
+              listModified = true;
+            }
+          });
+
+          if (listModified) {
+            try {
+              const ids = activeUsers.map(u => u && u.id).filter(Boolean);
+              const encodedList = encodeBase64Url(JSON.stringify(ids));
+              await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/users_list/${encodedList}`, { method: 'POST' });
+              await Promise.all(defaultUsers.map(async (u) => {
+                const encoded = encodeBase64Url(JSON.stringify(u));
+                await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/user_${u.id}/${encoded}`, { method: 'POST' });
+              }));
+            } catch (syncErr) {
+              console.error("Error auto-syncing missing default users:", syncErr);
+            }
+          }
+
           if (activeUsers.length > 0) {
             return res.status(200).json(activeUsers);
           }

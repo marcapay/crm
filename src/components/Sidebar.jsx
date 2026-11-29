@@ -61,13 +61,14 @@ export default function Sidebar({ isOpen, onClose }) {
   ];
 
   const menuItems = allMenuItems.filter(item => {
-    if (userRole === 'normal' || userRole === 'colaborador') {
-      // Usuário Colaborador/Normal vê apenas Dashboard e Atalhos Rápidos
-      return item.id === 'dashboard' || item.id === 'links-rapidos';
-    }
     if (userRole === 'proprietario' || userRole === 'inquilino') {
       // Proprietário e Inquilino veem apenas o módulo de Portais
       return item.id === 'gestao-portais';
+    }
+    if (userRole === 'normal' || userRole === 'colaborador') {
+      // Usuário Colaborador/Normal tem acesso à operação (Imóveis, Demandas, Kanban, Conversas, Clientes, Dashboard e Atalhos)
+      // Apenas Configurações é restrita à administração
+      return item.id !== 'configuracoes';
     }
     // Administrador vê tudo
     return true;
@@ -136,7 +137,7 @@ export default function Sidebar({ isOpen, onClose }) {
           </div>
 
           {/* Notification Bell Icon on Far Right */}
-          {userRole !== 'normal' && userRole !== 'colaborador' && (
+          {userRole !== 'proprietario' && userRole !== 'inquilino' && (
             <div 
               style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', cursor: 'pointer', marginLeft: 'auto' }}
               onClick={(e) => {

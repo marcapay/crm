@@ -60,8 +60,8 @@ export default function App() {
 
   // 2. Admin / Imobiliária View
   const renderActiveModule = () => {
-    // Usuário de cargo 'Colaborador' ou 'Normal' vê apenas Dashboard, Atalhos Rápidos e Perfil
-    if ((normalizedRole === 'normal' || normalizedRole === 'colaborador') && !['dashboard', 'links-rapidos', 'perfil'].includes(activeModule)) {
+    // Usuário de cargo 'Colaborador' ou 'Normal' tem acesso a todos os módulos operacionais (Imóveis, Demandas, Kanban, Conversas, Clientes, etc.); apenas Configurações é restrita a Administrador
+    if ((normalizedRole === 'normal' || normalizedRole === 'colaborador') && activeModule === 'configuracoes') {
       return <Dashboard />;
     }
 

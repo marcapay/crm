@@ -1223,10 +1223,134 @@ export const AppProvider = ({ children }) => {
     };
   };
 
+  const hasLoadedCloudPropertiesRef = useRef(false);
+
+  // Auto-fetch official registered properties from the cloud (/api/properties) to ensure all devices see all properties
+  useEffect(() => {
+    let isMounted = true;
+    const fetchCloudProperties = async () => {
+      try {
+        const res = await fetch('/api/properties', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!Array.isArray(data) || data.length === 0) return;
+        if (!isMounted) return;
+        hasLoadedCloudPropertiesRef.current = true;
+
+        // 1. Atualiza lista de properties do AppContext
+        setProperties(prev => {
+          const prevList = Array.isArray(prev) ? prev : [];
+          const codeMap = new Map();
+          data.forEach(p => {
+            const key = (p.code || p.id || '').toUpperCase();
+            if (key) codeMap.set(key, p);
+          });
+          prevList.forEach(p => {
+            const key = (p.code || p.id || '').toUpperCase();
+            if (key && !codeMap.has(key)) codeMap.set(key, p);
+          });
+          const merged = Array.from(codeMap.values());
+          try {
+            localStorage.setItem('araujo_portal_properties', JSON.stringify(merged));
+            localStorage.setItem('araujo_imoveis_cadastrados', JSON.stringify(merged));
+          } catch (e) {}
+          return merged;
+        });
+
+        // 2. Salva fotos em IndexedDB
+        data.forEach(prop => {
+          if (prop && prop.id) {
+            const imgs = Array.isArray(prop.images) && prop.images.length > 0 ? prop.images : (prop.photo ? [prop.photo] : []);
+            if (imgs.length > 0) {
+              savePhotosToIndexedDB(prop.id, imgs);
+              if (prop.code) savePhotosToIndexedDB(prop.code, imgs);
+            }
+          }
+        });
+
+        // 3. Garante que fichasVisita receba os imóveis cadastrados para a Carteira de Imóveis
+        setFichasVisita(prev => {
+          const list = Array.isArray(prev) ? [...prev] : [];
+          const existingCodes = new Set(list.map(f => (f.codigoImovel || f.code || f.id || '').toUpperCase()));
+          let added = false;
+
+          data.forEach(p => {
+            const pCode = (p.code || p.codigoImovel || p.id || '').toUpperCase();
+            if (pCode && !existingCodes.has(pCode)) {
+              existingCodes.add(pCode);
+              added = true;
+              list.push({
+                id: p.fichaId || `ficha_${pCode.toLowerCase()}`,
+                codigoImovel: p.code || pCode,
+                code: p.code || pCode,
+                tituloImovel: p.title || `${p.type} no ${p.neighborhood} - ${p.city}`,
+                title: p.title,
+                tipoImovel: p.type || 'Casa',
+                tipo: p.type || 'Casa',
+                usoImovel: 'Residencial',
+                finalidadeImovel: p.transaction === 'comprar' ? 'Para venda' : 'Para locação',
+                statusComercial: p.status || 'Disponível para locação',
+                status: p.status || 'Disponível',
+                bairroImovel: p.neighborhood || 'Centro',
+                bairro: p.neighborhood || 'Centro',
+                enderecoImovel: p.address || '',
+                endereco: p.address || '',
+                cidadeImovel: p.city || 'Caratinga',
+                cidade: p.city || 'Caratinga',
+                nomeProprietario: p.nomeProprietario || 'Proprietário a Definir',
+                telefoneProprietario: p.telefoneProprietario || '',
+                valorImovel: Number(p.price || 0),
+                valorPretendidoAluguel: Number(p.price || 0),
+                valorPretendidoVenda: Number(p.price || 0),
+                valorCondominio: Number(p.condoFee || 0),
+                iptu: Number(p.iptu || 0),
+                quartos: String(p.bedrooms || '0'),
+                banheiros: String(p.bathrooms || '0'),
+                suites: String(p.suites || '0'),
+                vagas: String(p.parkingSpots || '0'),
+                areaConstruida: String(p.area || ''),
+                areaTotal: String(p.area || ''),
+                caracteristicasDiferenciais: Array.isArray(p.features) ? p.features : [],
+                descricaoGeral: p.description || '',
+                imagensImovel: Array.isArray(p.images) ? p.images : [],
+                fotos: Array.isArray(p.images) ? p.images : [],
+                photo: (Array.isArray(p.images) && p.images[0]) || '',
+                publicarNoSite: p.publicarNoSite !== false,
+                corretorResponsavel: p.corretorResponsavel || 'Marcelo',
+                origemCadastroImovel: true,
+                createdAt: p.createdAt || new Date().toISOString()
+              });
+            }
+          });
+
+          if (added) {
+            try {
+              localStorage.setItem('crmbase_fichas_visita', JSON.stringify(list));
+            } catch (e) {}
+            return list;
+          }
+          return prev;
+        });
+      } catch (err) {
+        console.warn("Erro ao buscar imóveis cadastrados da nuvem:", err);
+      }
+    };
+
+    fetchCloudProperties();
+    window.addEventListener('focus', fetchCloudProperties);
+    const propInterval = setInterval(fetchCloudProperties, 30000);
+    return () => {
+      isMounted = false;
+      window.removeEventListener('focus', fetchCloudProperties);
+      clearInterval(propInterval);
+    };
+  }, []);
+
   // Auto-sync properties from fichas de visita to cloud API for the official website
   useEffect(() => {
     const syncPropsToCloud = async () => {
       try {
+        if (!hasLoadedCloudPropertiesRef.current) return;
         if (!Array.isArray(fichasVisita) || fichasVisita.length === 0) return;
         const activeProps = fichasVisita
           .filter(f => f && f.publicarNoSite === true && f.status !== 'Cancelado')
@@ -1813,12 +1937,33 @@ export const AppProvider = ({ children }) => {
     registerActivityLog(profile?.name || 'Imobiliária', `Efetuou repasse financeiro ao proprietário (Reg: ${recordId})`);
   };
 
+  const DEFAULT_INITIAL_SYSTEM_USERS = [
+    {
+      id: "u_1787097965702",
+      name: "Marcelo",
+      email: "marcaiasolucoes@gmail.com",
+      role: "Administrador",
+      status: "Ativo",
+      password: "123456",
+      color: "#3b82f6"
+    },
+    {
+      id: "u_miguel_colaborador",
+      name: "Miguel",
+      email: "miguelmr.pessoal@gmail.com",
+      role: "Colaborador",
+      status: "Ativo",
+      password: "123456",
+      color: "#10b981"
+    }
+  ];
+
   const [systemUsers, setSystemUsersState] = useState(() => {
     const saved = localStorage.getItem('crmbase_system_users');
+    const deleted = getDeletedUsers();
     if (saved) {
       try {
         let parsed = JSON.parse(saved);
-        const deleted = getDeletedUsers();
         // Filter out legacy default user accounts and deleted users
         parsed = parsed.filter(u => 
           u && u.email !== 'mqssolucao@gmail.com' && 
@@ -1827,12 +1972,18 @@ export const AppProvider = ({ children }) => {
           u.id !== 'default_u2' && u.id !== 'default_u3' && u.id !== 'default_u4' && u.id !== 'u1' && u.id !== 'u3' && u.id !== 'u4' &&
           !isUserDeleted(u, deleted)
         );
+        // Garante que Marcelo e Miguel estejam presentes mesmo se localStorage for antigo
+        DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
+          if (!parsed.some(u => (u.email || '').toLowerCase().trim() === defU.email.toLowerCase()) && !isUserDeleted(defU, deleted)) {
+            parsed.push(defU);
+          }
+        });
         return parsed;
       } catch (e) {
         console.error("Error parsing system users", e);
       }
     }
-    return [];
+    return DEFAULT_INITIAL_SYSTEM_USERS.filter(u => !isUserDeleted(u, deleted));
   });
 
   const setSystemUsers = (newUsersOrFn) => {
@@ -1857,10 +2008,10 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const res = await fetch('/api/users');
+        const res = await fetch('/api/users', { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
+          if (Array.isArray(data)) {
             const deleted = getDeletedUsers();
             const cleanCloudUsers = data.filter(u => !isUserDeleted(u, deleted));
 
@@ -1871,7 +2022,7 @@ export const AppProvider = ({ children }) => {
               // 1. Add non-deleted cloud users to map
               cleanCloudUsers.forEach(u => {
                 if (u && (u.id || u.email)) {
-                  const key = (u.id || u.email).toString().toLowerCase();
+                  const key = (u.email || u.id).toString().toLowerCase().trim();
                   mergedMap.set(key, u);
                 }
               });
@@ -1879,9 +2030,17 @@ export const AppProvider = ({ children }) => {
               // 2. Overlay non-deleted local users
               localUsers.forEach(u => {
                 if (u && (u.id || u.email)) {
-                  const key = (u.id || u.email).toString().toLowerCase();
+                  const key = (u.email || u.id).toString().toLowerCase().trim();
                   const existing = mergedMap.get(key) || {};
                   mergedMap.set(key, { ...existing, ...u });
+                }
+              });
+
+              // 3. Ensure essential default users exist across all devices
+              DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
+                const key = defU.email.toLowerCase().trim();
+                if (!mergedMap.has(key) && !isUserDeleted(defU, deleted)) {
+                  mergedMap.set(key, defU);
                 }
               });
 
@@ -1890,8 +2049,8 @@ export const AppProvider = ({ children }) => {
                 localStorage.setItem('crmbase_system_users', JSON.stringify(mergedUsers));
               } catch (e) {}
 
-              // 3. If cloud returned deleted users, purge them from cloud immediately
-              if (data.length > cleanCloudUsers.length) {
+              // 4. Se a nuvem estiver com menos usuários ou usuários desatualizados, sincroniza de volta
+              if (cleanCloudUsers.length !== mergedUsers.length || data.length > cleanCloudUsers.length) {
                 fetch('/api/users', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
@@ -1907,7 +2066,14 @@ export const AppProvider = ({ children }) => {
         console.error("Failed to fetch system users from cloud:", err);
       }
     };
+
     fetchUsers();
+    window.addEventListener('focus', fetchUsers);
+    const userSyncInterval = setInterval(fetchUsers, 30000);
+    return () => {
+      window.removeEventListener('focus', fetchUsers);
+      clearInterval(userSyncInterval);
+    };
   }, []);
 
   const [agentEnabled, setAgentEnabled] = useState(() => {

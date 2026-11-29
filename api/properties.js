@@ -557,29 +557,29 @@ export default async function handler(req, res) {
       const cloudData = await fetchFullCloudData();
       
       let mergedList = [];
-      if (isFullBatch) {
+      const currentList = cloudData.list || [];
+      const map = new Map();
+      for (const p of currentList) {
+        if (p && p.id) map.set(p.id, p);
+        if (p && p.code) map.set(p.code, p);
+      }
+      for (const inc of sanitizedIncoming) {
+        map.set(inc.id, inc);
+        if (inc.code) map.set(inc.code, inc);
+      }
+      
+      const unique = [];
+      const seenIds = new Set();
+      for (const item of map.values()) {
+        if (!seenIds.has(item.id)) {
+          seenIds.add(item.id);
+          unique.push(item);
+        }
+      }
+
+      if (isFullBatch && sanitizedIncoming.length >= currentList.length) {
         mergedList = sanitizedIncoming;
       } else {
-        const currentList = cloudData.list || [];
-        const map = new Map();
-        for (const p of currentList) {
-          if (p && p.id) map.set(p.id, p);
-          if (p && p.code) map.set(p.code, p);
-        }
-        for (const inc of sanitizedIncoming) {
-          map.set(inc.id, inc);
-          if (inc.code) map.set(inc.code, inc);
-        }
-        
-        const unique = [];
-        const seenIds = new Set();
-        for (const item of map.values()) {
-          if (!seenIds.has(item.id)) {
-            seenIds.add(item.id);
-            unique.push(item);
-          }
-        }
-
         const incomingIds = new Set(sanitizedIncoming.map(p => p.id));
         const head = unique.filter(p => incomingIds.has(p.id));
         const rest = unique.filter(p => !incomingIds.has(p.id));
