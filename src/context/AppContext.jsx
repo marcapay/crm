@@ -1120,7 +1120,7 @@ export const AppProvider = ({ children }) => {
     const tipoKey = tipo.toLowerCase();
     const defaultPics = FALLBACK_PICS[tipoKey] || FALLBACK_PICS.casa;
 
-    const CRM_HOST = "https://crmaraujoimoveis.vercel.app";
+    const CRM_HOST = typeof window !== 'undefined' && window.location.origin ? window.location.origin : "https://crm.araujoimoveiscaratinga.com.br";
     const knownReal = getKnownImovelPhotos(rawCode, tipo).map(img => {
       if (typeof img === 'string' && img.startsWith('/imoveis/')) return `${CRM_HOST}${img}`;
       return img;

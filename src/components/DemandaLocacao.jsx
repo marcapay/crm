@@ -450,7 +450,7 @@ export default function DemandaLocacao() {
   // Public Link URLs
   const publicLink = typeof window !== 'undefined'
     ? `${window.location.origin}/demanda-de-locacao`
-    : 'https://crmaraujoimoveis.vercel.app/demanda-de-locacao';
+    : 'https://crm.araujoimoveiscaratinga.com.br/demanda-de-locacao';
 
   const handleCopyLink = () => {
     if (navigator.clipboard) {

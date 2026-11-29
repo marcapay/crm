@@ -1,5 +1,5 @@
 // Serverless endpoint to manage properties/fichas globally for Araújo Imóveis
-// Synchronizes CRM (crmaraujoimoveis.vercel.app) with the official Site (www.araujoimoveiscaratinga.com.br)
+// Synchronizes CRM (crm.araujoimoveiscaratinga.com.br) with the official Site (www.araujoimoveiscaratinga.com.br)
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const POINTER_KEY = "araujo_properties_store_ptr";
@@ -26,7 +26,7 @@ let memoryDeletedDemandaIdsCache = null;
 
 const FAKE_DEMANDA_IDS = new Set(['demanda_1', 'demanda_2', 'demanda_3', 'DL-1040', 'DL-1041', 'DL-1042']);
 
-const CRM_HOST = "https://crmaraujoimoveis.vercel.app";
+const CRM_HOST = process.env.NEXT_PUBLIC_CRM_URL || "https://crm.araujoimoveiscaratinga.com.br";
 
 const KNOWN_IMOVEIS_PHOTOS = {
   "IM-0001": [
