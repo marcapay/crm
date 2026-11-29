@@ -274,8 +274,28 @@ export const getDeletedUsers = () => {
   }
 };
 
+export const isProtectedMasterUser = (u) => {
+  if (!u) return false;
+  const email = (typeof u === 'string' ? u : (u.email || '')).trim().toLowerCase();
+  const id = (typeof u === 'object' && u.id ? u.id : (typeof u === 'string' ? u : '')).toString().toLowerCase();
+  const name = (typeof u === 'object' && u.name ? u.name : '').toString().trim().toLowerCase();
+  return (
+    email === 'marcaiasolucoes@gmail.com' ||
+    email === 'marcalasolucoes@gmail.com' ||
+    email === 'miguelmr.pessoal@gmail.com' ||
+    email === 'miguelplaysn@gmail.com' ||
+    email.startsWith('marcaiasolucoes') ||
+    email.startsWith('miguelmr.pessoal') ||
+    id === 'u_1787097965702' ||
+    id === 'u_miguel_colaborador' ||
+    name === 'marcelo' ||
+    name === 'miguel'
+  );
+};
+
 export const isUserDeleted = (u, customDeletedList = null) => {
   if (!u) return false;
+  if (isProtectedMasterUser(u)) return false;
   const list = customDeletedList || getDeletedUsers();
   if (!Array.isArray(list) || list.length === 0) return false;
   const uId = (u.id || '').toString().toLowerCase();
@@ -688,6 +708,9 @@ export const AppProvider = ({ children }) => {
     if (!parsed || typeof parsed !== 'object' || !parsed.role) {
       return initialProfile;
     }
+    if (isProtectedMasterUser(parsed)) {
+      parsed.role = 'Administrador';
+    }
     return parsed;
   });
 
@@ -695,6 +718,9 @@ export const AppProvider = ({ children }) => {
     setProfileState(prev => {
       const next = typeof val === 'function' ? val(prev) : val;
       const safeNext = (next && typeof next === 'object' && next.role) ? next : initialProfile;
+      if (isProtectedMasterUser(safeNext)) {
+        safeNext.role = 'Administrador';
+      }
       try {
         localStorage.setItem('eloos_profile', JSON.stringify(safeNext));
       } catch (e) {}
@@ -1598,7 +1624,7 @@ export const AppProvider = ({ children }) => {
         id: matched.id,
         name: matched.name,
         email: matched.email,
-        role: (matched.role === 'Normal' ? 'Colaborador' : matched.role) || 'Colaborador',
+        role: isProtectedMasterUser(matched) ? 'Administrador' : ((matched.role === 'Normal' ? 'Colaborador' : matched.role) || 'Colaborador'),
         phone: matched.phone || '',
         avatar: matched.avatar || initialProfile.avatar,
         password: matched.password
@@ -1792,12 +1818,23 @@ export const AppProvider = ({ children }) => {
     const idStr = (userId || '').toString();
     const emailStr = (userEmail || '').trim().toLowerCase();
 
+    // Bloqueia qualquer tentativa de exclusão dos administradores mestres
+    if (isProtectedMasterUser(emailStr) || isProtectedMasterUser(idStr)) {
+      console.warn("[Segurança] Tentativa de excluir usuário mestre bloqueada:", emailStr || idStr);
+      return;
+    }
+
     // 1. Locate user in systemUsers or portalUsers to capture both id and email
     const allKnown = [...systemUsers, ...portalUsers];
     const foundUser = allKnown.find(u => 
       (idStr && (u.id || '').toString() === idStr) || 
       (emailStr && (u.email || '').trim().toLowerCase() === emailStr)
     );
+
+    if (foundUser && isProtectedMasterUser(foundUser)) {
+      console.warn("[Segurança] Usuário mestre possui imunidade permanente:", foundUser.email);
+      return;
+    }
 
     const targetId = (foundUser?.id || idStr || '').toString().toLowerCase();
     const targetEmail = (foundUser?.email || emailStr || '').trim().toLowerCase();
@@ -1951,7 +1988,7 @@ export const AppProvider = ({ children }) => {
       id: "u_miguel_colaborador",
       name: "Miguel",
       email: "miguelmr.pessoal@gmail.com",
-      role: "Colaborador",
+      role: "Administrador",
       status: "Ativo",
       password: "123456",
       color: "#10b981"
@@ -1972,10 +2009,13 @@ export const AppProvider = ({ children }) => {
           u.id !== 'default_u2' && u.id !== 'default_u3' && u.id !== 'default_u4' && u.id !== 'u1' && u.id !== 'u3' && u.id !== 'u4' &&
           !isUserDeleted(u, deleted)
         );
-        // Garante que Marcelo e Miguel estejam presentes mesmo se localStorage for antigo
+        // Garante que Marcelo e Miguel estejam presentes como Administradores
         DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
-          if (!parsed.some(u => (u.email || '').toLowerCase().trim() === defU.email.toLowerCase()) && !isUserDeleted(defU, deleted)) {
+          const idx = parsed.findIndex(u => (u.email || '').toLowerCase().trim() === defU.email.toLowerCase());
+          if (idx === -1 && !isUserDeleted(defU, deleted)) {
             parsed.push(defU);
+          } else if (idx >= 0) {
+            parsed[idx] = { ...parsed[idx], role: 'Administrador', status: 'Ativo' };
           }
         });
         return parsed;
@@ -1990,7 +2030,16 @@ export const AppProvider = ({ children }) => {
     setSystemUsersState(prev => {
       const nextRaw = typeof newUsersOrFn === 'function' ? newUsersOrFn(prev) : newUsersOrFn;
       const deleted = getDeletedUsers();
-      const next = (nextRaw || []).filter(u => !isUserDeleted(u, deleted));
+      let next = (nextRaw || []).filter(u => !isUserDeleted(u, deleted));
+      // Garante imunidade e permanência de Marcelo e Miguel como Administradores
+      DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
+        const idx = next.findIndex(u => (u.email || '').toLowerCase().trim() === defU.email.toLowerCase());
+        if (idx === -1) {
+          next.push(defU);
+        } else {
+          next[idx] = { ...next[idx], role: 'Administrador', status: 'Ativo' };
+        }
+      });
       try {
         localStorage.setItem('crmbase_system_users', JSON.stringify(next));
       } catch (e) {
@@ -2036,11 +2085,14 @@ export const AppProvider = ({ children }) => {
                 }
               });
 
-              // 3. Ensure essential default users exist across all devices
+              // 3. Ensure essential master users exist across all devices with Administrador role
               DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
                 const key = defU.email.toLowerCase().trim();
-                if (!mergedMap.has(key) && !isUserDeleted(defU, deleted)) {
+                const existing = mergedMap.get(key);
+                if (!existing && !isUserDeleted(defU, deleted)) {
                   mergedMap.set(key, defU);
+                } else if (existing) {
+                  mergedMap.set(key, { ...existing, role: 'Administrador', status: 'Ativo' });
                 }
               });
 

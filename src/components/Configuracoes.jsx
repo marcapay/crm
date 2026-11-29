@@ -31,8 +31,28 @@ import {
   Copy,
   CopyCheck,
   Plus,
-  LogOut
+  LogOut,
+  ShieldCheck
 } from 'lucide-react';
+
+const isProtectedMasterUser = (u) => {
+  if (!u) return false;
+  const email = (typeof u === 'string' ? u : (u.email || '')).trim().toLowerCase();
+  const id = (typeof u === 'object' && u.id ? u.id : (typeof u === 'string' ? u : '')).toString().toLowerCase();
+  const name = (typeof u === 'object' && u.name ? u.name : '').toString().trim().toLowerCase();
+  return (
+    email === 'marcaiasolucoes@gmail.com' ||
+    email === 'marcalasolucoes@gmail.com' ||
+    email === 'miguelmr.pessoal@gmail.com' ||
+    email === 'miguelplaysn@gmail.com' ||
+    email.startsWith('marcaiasolucoes') ||
+    email.startsWith('miguelmr.pessoal') ||
+    id === 'u_1787097965702' ||
+    id === 'u_miguel_colaborador' ||
+    name === 'marcelo' ||
+    name === 'miguel'
+  );
+};
 
 const clientName = import.meta.env.VITE_CLIENT_NAME || 'CRM Base';
 const instanceName = import.meta.env.VITE_EVO_INSTANCE_NAME || clientName;
@@ -496,8 +516,9 @@ export default function Configuracoes() {
     setEditingUser(user);
     setEditUserName(user.name);
     setEditUserEmail(user.email);
-    setEditUserRole((user.role === 'Normal' ? 'Colaborador' : user.role) || 'Colaborador');
-    setEditUserStatus(user.status || 'Ativo');
+    const isMaster = isProtectedMasterUser(user);
+    setEditUserRole(isMaster ? 'Administrador' : ((user.role === 'Normal' ? 'Colaborador' : user.role) || 'Colaborador'));
+    setEditUserStatus(isMaster ? 'Ativo' : (user.status || 'Ativo'));
     setEditUserPassword(user.password || '');
     setEditUserColor(user.color || '#3b82f6');
   };
@@ -506,14 +527,18 @@ export default function Configuracoes() {
     e.preventDefault();
     if (!editingUser) return;
 
+    const isMaster = isProtectedMasterUser(editingUser) || isProtectedMasterUser(editUserEmail);
+    const finalRole = isMaster ? 'Administrador' : editUserRole;
+    const finalStatus = isMaster ? 'Ativo' : editUserStatus;
+
     setSystemUsers(prev => prev.map(u => {
       if (u.id === editingUser.id) {
         return {
           ...u,
           name: editUserName.trim(),
           email: editUserEmail.trim().toLowerCase(),
-          role: editUserRole,
-          status: editUserStatus,
+          role: finalRole,
+          status: finalStatus,
           password: editUserPassword || u.password,
           color: editUserColor
         };
@@ -525,7 +550,7 @@ export default function Configuracoes() {
       updateProfile({
         name: editUserName.trim(),
         email: editUserEmail.trim().toLowerCase(),
-        role: editUserRole,
+        role: finalRole,
         password: editUserPassword || profile.password
       });
     }
@@ -536,6 +561,10 @@ export default function Configuracoes() {
   const handleDeleteUser = (userId) => {
     const user = systemUsers.find(u => u.id === userId);
     if (!user) return;
+    if (isProtectedMasterUser(user)) {
+      alert(`O usuário mestre "${user.name}" possui imunidade permanente de Administrador e não pode ser excluído.`);
+      return;
+    }
     if (confirm(`Deseja realmente revogar o acesso de "${user.name}"?`)) {
       if (typeof deleteUser === 'function') {
         deleteUser(user.id, user.email);
@@ -1405,7 +1434,9 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                           <td style={styles.td}><strong>{u.name}</strong></td>
                           <td style={styles.td}>{u.email}</td>
                           <td style={styles.td}>
-                            <span className="badge badge-primary">{u.role === 'Normal' ? 'Colaborador' : u.role}</span>
+                            <span className="badge badge-primary">
+                              {isProtectedMasterUser(u) ? 'Administrador' : (u.role === 'Normal' ? 'Colaborador' : u.role)}
+                            </span>
                           </td>
                           <td style={styles.td}>
                             <span className={u.status === 'Ativo' ? 'badge badge-success' : 'badge badge-secondary'}>
@@ -1430,14 +1461,25 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                               >
                                 <Edit2 size={13} />
                               </button>
-                              <button 
-                                onClick={() => handleDeleteUser(u.id)}
-                                style={styles.deleteUserBtn}
-                                title="Revogar Acesso"
-                                disabled={u.email === profile.email}
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              {isProtectedMasterUser(u) ? (
+                                <button 
+                                  type="button"
+                                  style={{ ...styles.actionUserBtn, opacity: 0.7, cursor: 'not-allowed', color: 'var(--accent-cyan)' }}
+                                  title="Administrador Mestre Protegido (Imune a exclusão)"
+                                  disabled
+                                >
+                                  <ShieldCheck size={14} />
+                                </button>
+                              ) : (
+                                <button 
+                                  onClick={() => handleDeleteUser(u.id)}
+                                  style={styles.deleteUserBtn}
+                                  title="Revogar Acesso"
+                                  disabled={u.email === profile.email}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1502,30 +1544,50 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                         <div className="input-group">
                           <label style={styles.inputLabel}>Função</label>
-                          <select
-                            className="input-field"
-                            value={editUserRole}
-                            onChange={e => setEditUserRole(e.target.value)}
-                            style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
-                          >
-                            <option value="Administrador">Administrador</option>
-                            <option value="Colaborador">Colaborador</option>
-                            <option value="Proprietário">Proprietário</option>
-                            <option value="Inquilino">Inquilino</option>
-                          </select>
+                          {isProtectedMasterUser(editingUser) ? (
+                            <input
+                              type="text"
+                              className="input-field"
+                              value="Administrador (Mestre Protegido)"
+                              disabled
+                              style={{ background: 'rgba(59, 130, 246, 0.1)', color: '#60a5fa', cursor: 'not-allowed', fontWeight: '600' }}
+                            />
+                          ) : (
+                            <select
+                              className="input-field"
+                              value={editUserRole}
+                              onChange={e => setEditUserRole(e.target.value)}
+                              style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
+                            >
+                              <option value="Administrador">Administrador</option>
+                              <option value="Colaborador">Colaborador</option>
+                              <option value="Proprietário">Proprietário</option>
+                              <option value="Inquilino">Inquilino</option>
+                            </select>
+                          )}
                         </div>
 
                         <div className="input-group">
                           <label style={styles.inputLabel}>Status</label>
-                          <select
-                            className="input-field"
-                            value={editUserStatus}
-                            onChange={e => setEditUserStatus(e.target.value)}
-                            style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
-                          >
-                            <option value="Ativo">Ativo</option>
-                            <option value="Inativo">Inativo</option>
-                          </select>
+                          {isProtectedMasterUser(editingUser) ? (
+                            <input
+                              type="text"
+                              className="input-field"
+                              value="Ativo (Permanente)"
+                              disabled
+                              style={{ background: 'rgba(16, 185, 129, 0.1)', color: '#34d399', cursor: 'not-allowed', fontWeight: '600' }}
+                            />
+                          ) : (
+                            <select
+                              className="input-field"
+                              value={editUserStatus}
+                              onChange={e => setEditUserStatus(e.target.value)}
+                              style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
+                            >
+                              <option value="Ativo">Ativo</option>
+                              <option value="Inativo">Inativo</option>
+                            </select>
+                          )}
                         </div>
                       </div>
 

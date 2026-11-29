@@ -14,7 +14,7 @@ const defaultUsers = [
     id: "u_miguel_colaborador",
     name: "Miguel",
     email: "miguelmr.pessoal@gmail.com",
-    role: "Colaborador",
+    role: "Administrador",
     status: "Ativo",
     password: "123456"
   }
@@ -90,13 +90,20 @@ export default async function handler(req, res) {
           }));
 
           const activeUsers = users.filter(u => u !== null);
-          // Ensure default essential users (Marcelo and Miguel) are present
+          // Ensure default essential master users (Marcelo and Miguel) are present and have Administrador role
           let listModified = false;
           defaultUsers.forEach(defUser => {
-            const exists = activeUsers.some(u => (u.email || '').trim().toLowerCase() === defUser.email.toLowerCase());
-            if (!exists) {
+            const idx = activeUsers.findIndex(u => (u.email || '').trim().toLowerCase() === defUser.email.toLowerCase());
+            if (idx === -1) {
               activeUsers.push(defUser);
               listModified = true;
+            } else {
+              // Garante que Marcelo e Miguel sejam Administradores permanentes
+              if (activeUsers[idx].role !== 'Administrador' || activeUsers[idx].status !== 'Ativo') {
+                activeUsers[idx].role = 'Administrador';
+                activeUsers[idx].status = 'Ativo';
+                listModified = true;
+              }
             }
           });
 
@@ -105,7 +112,7 @@ export default async function handler(req, res) {
               const ids = activeUsers.map(u => u && u.id).filter(Boolean);
               const encodedList = encodeBase64Url(JSON.stringify(ids));
               await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/users_list/${encodedList}`, { method: 'POST' });
-              await Promise.all(defaultUsers.map(async (u) => {
+              await Promise.all(activeUsers.map(async (u) => {
                 const encoded = encodeBase64Url(JSON.stringify(u));
                 await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/user_${u.id}/${encoded}`, { method: 'POST' });
               }));
@@ -126,10 +133,21 @@ export default async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
-      const users = Array.isArray(req.body) ? req.body : (req.body?.users && Array.isArray(req.body.users) ? req.body.users : null);
-      if (!users) {
+      const rawUsers = Array.isArray(req.body) ? req.body : (req.body?.users && Array.isArray(req.body.users) ? req.body.users : null);
+      if (!rawUsers) {
         return res.status(400).json({ error: 'Body must be an array of users' });
       }
+
+      // Garante imunidade e permanência de Marcelo e Miguel como Administradores
+      const users = [...rawUsers];
+      defaultUsers.forEach(defUser => {
+        const idx = users.findIndex(u => (u.email || '').trim().toLowerCase() === defUser.email.toLowerCase());
+        if (idx === -1) {
+          users.push(defUser);
+        } else {
+          users[idx] = { ...users[idx], role: 'Administrador', status: 'Ativo' };
+        }
+      });
 
       const ids = users.map(u => u && u.id).filter(Boolean);
       const encodedList = encodeBase64Url(JSON.stringify(ids));
@@ -150,12 +168,27 @@ export default async function handler(req, res) {
         }
       }));
 
-      return res.status(200).json({ success: true, count: users.length });
+      return res.status(200).json({ success: true, count: users.length, users });
     }
 
     if (req.method === 'DELETE') {
-      const targetId = req.query?.id || req.body?.id;
-      if (!targetId) return res.status(400).json({ error: 'Missing user id' });
+      const targetId = (req.query?.id || req.body?.id || '').toString().toLowerCase().trim();
+      const targetEmail = (req.query?.email || req.body?.email || '').toString().toLowerCase().trim();
+      if (!targetId && !targetEmail) return res.status(400).json({ error: 'Missing user id or email' });
+
+      // Bloqueio de exclusão para administradores mestres
+      if (
+        targetId.includes('marcelo') ||
+        targetId.includes('miguel') ||
+        targetId === 'u_1787097965702' ||
+        targetId === 'u_miguel_colaborador' ||
+        targetEmail.includes('marcaiasolucoes') ||
+        targetEmail.includes('marcalasolucoes') ||
+        targetEmail.includes('miguelmr.pessoal') ||
+        targetEmail.includes('miguelplaysn')
+      ) {
+        return res.status(403).json({ error: 'Usuários mestres (Marcelo e Miguel) possuem imunidade e não podem ser excluídos.' });
+      }
 
       const listRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/users_list`);
       if (listRes.ok) {
