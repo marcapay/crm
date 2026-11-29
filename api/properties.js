@@ -83,8 +83,7 @@ const KNOWN_IMOVEIS_PHOTOS = {
     `${CRM_HOST}/imoveis/im-0005/foto_8.jpg`,
     `${CRM_HOST}/imoveis/im-0005/foto_9.jpg`,
     `${CRM_HOST}/imoveis/im-0005/foto_10.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_11.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_12.jpg`
+    `${CRM_HOST}/imoveis/im-0005/foto_11.jpg`
   ]
 };
 
