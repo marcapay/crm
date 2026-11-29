@@ -20,7 +20,7 @@ function decodeBase64Url(safeStr) {
 
 const DEFAULT_BANNER_DATA = {
   settings: {
-    rotationInterval: 7000,
+    rotationInterval: 4500, // 4.5 segundos para transição ágil e dinâmica
     approvalMode: "automatic", // "automatic" or "manual"
     pauseOnHover: true,
     showBadges: true,

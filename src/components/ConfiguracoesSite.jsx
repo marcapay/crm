@@ -38,7 +38,7 @@ export default function ConfiguracoesSite() {
   // Dados do carrossel carregados da API
   const [siteData, setSiteData] = useState({
     settings: {
-      rotationInterval: 7000,
+      rotationInterval: 4500,
       approvalMode: "automatic",
       pauseOnHover: true,
       showBadges: true
@@ -1071,7 +1071,7 @@ export default function ConfiguracoesSite() {
                   </div>
                 </div>
 
-                {/* Mockup do Banner */}
+                {/* Mockup do Banner (Formato Compacto) */}
                 <div style={{
                   maxWidth: previewDevice === 'mobile' ? '300px' : '100%',
                   margin: '0 auto',
@@ -1079,21 +1079,21 @@ export default function ConfiguracoesSite() {
                 }}>
                   <div style={{
                     width: '100%',
-                    height: previewDevice === 'mobile' ? '280px' : '220px',
+                    height: previewDevice === 'mobile' ? '200px' : '155px',
                     borderRadius: '8px',
                     overflow: 'hidden',
                     position: 'relative',
                     backgroundImage: `url(${bannerForm.imageUrl || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop'})`,
                     backgroundSize: 'cover',
                     backgroundPosition: 'center',
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.5)'
+                    boxShadow: '0 4px 16px rgba(0,0,0,0.4)'
                   }}>
                     {/* Overlay Escuro com intensidade configurável */}
                     <div style={{
                       position: 'absolute',
                       inset: 0,
                       backgroundColor: `rgba(0, 0, 0, ${bannerForm.overlayOpacity / 100})`,
-                      padding: previewDevice === 'mobile' ? '1rem' : '1.25rem',
+                      padding: previewDevice === 'mobile' ? '0.75rem' : '0.875rem',
                       display: 'flex',
                       flexDirection: 'column',
                       justifyContent: 'space-between'
@@ -1102,12 +1102,12 @@ export default function ConfiguracoesSite() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                         {bannerForm.badge && (
                           <span style={{
-                            padding: '0.25rem 0.5rem',
+                            padding: '0.15rem 0.4rem',
                             backgroundColor: '#3b82f6',
                             color: '#fff',
-                            fontSize: '0.6875rem',
+                            fontSize: '0.625rem',
                             fontWeight: '700',
-                            borderRadius: '4px',
+                            borderRadius: '3px',
                             textTransform: 'uppercase',
                             letterSpacing: '0.5px'
                           }}>
@@ -1117,12 +1117,12 @@ export default function ConfiguracoesSite() {
 
                         {bannerForm.showPrice && bannerForm.price > 0 && (
                           <span style={{
-                            padding: '0.25rem 0.5rem',
+                            padding: '0.15rem 0.4rem',
                             backgroundColor: 'rgba(16, 185, 129, 0.9)',
                             color: '#fff',
-                            fontSize: '0.75rem',
+                            fontSize: '0.6875rem',
                             fontWeight: '700',
-                            borderRadius: '4px'
+                            borderRadius: '3px'
                           }}>
                             R$ {bannerForm.price.toLocaleString('pt-BR')}
                           </span>
@@ -1133,10 +1133,10 @@ export default function ConfiguracoesSite() {
                       <div>
                         <h2 style={{
                           color: '#fff',
-                          fontSize: previewDevice === 'mobile' ? '1rem' : '1.25rem',
+                          fontSize: previewDevice === 'mobile' ? '0.8125rem' : '0.9375rem',
                           fontWeight: '700',
                           lineHeight: '1.25',
-                          margin: '0 0 0.375rem 0',
+                          margin: '0 0 0.25rem 0',
                           textShadow: '0 2px 4px rgba(0,0,0,0.8)'
                         }}>
                           {bannerForm.title || 'Título do Banner'}
@@ -1144,9 +1144,9 @@ export default function ConfiguracoesSite() {
 
                         <p style={{
                           color: 'rgba(255,255,255,0.85)',
-                          fontSize: previewDevice === 'mobile' ? '0.75rem' : '0.8125rem',
-                          lineHeight: '1.35',
-                          margin: '0 0 0.75rem 0',
+                          fontSize: '0.6875rem',
+                          lineHeight: '1.3',
+                          margin: '0 0 0.5rem 0',
                           display: '-webkit-box',
                           WebkitLineClamp: 2,
                           WebkitBoxOrient: 'vertical',
@@ -1159,21 +1159,21 @@ export default function ConfiguracoesSite() {
                         <button
                           type="button"
                           style={{
-                            padding: '0.45rem 0.875rem',
+                            padding: '0.3rem 0.625rem',
                             backgroundColor: '#10b981',
                             color: '#fff',
                             border: 'none',
-                            borderRadius: '4px',
-                            fontSize: '0.75rem',
+                            borderRadius: '3px',
+                            fontSize: '0.6875rem',
                             fontWeight: '600',
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '0.375rem',
+                            gap: '0.25rem',
                             cursor: 'pointer'
                           }}
                         >
                           <span>{bannerForm.ctaText || 'Saiba Mais'}</span>
-                          <ArrowRight size={13} />
+                          <ArrowRight size={11} />
                         </button>
                       </div>
                     </div>
@@ -1336,14 +1336,14 @@ export default function ConfiguracoesSite() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', backgroundColor: 'var(--bg-tertiary)', padding: '1rem', borderRadius: '8px', border: '1px solid var(--glass-border)' }}>
             <div>
               <label style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.25rem' }}>
-                Tempo de Transição entre Banners: <strong>{(siteData.settings?.rotationInterval || 7000) / 1000} segundos</strong>
+                Tempo de Transição entre Banners: <strong>{((siteData.settings?.rotationInterval || 4500) / 1000).toFixed(1)} segundos</strong>
               </label>
               <input
                 type="range"
-                min="4000"
-                max="15000"
-                step="1000"
-                value={siteData.settings?.rotationInterval || 7000}
+                min="3000"
+                max="10000"
+                step="500"
+                value={siteData.settings?.rotationInterval || 4500}
                 onChange={e => {
                   const updated = { ...siteData.settings, rotationInterval: Number(e.target.value) };
                   setSiteData(prev => ({ ...prev, settings: updated }));
