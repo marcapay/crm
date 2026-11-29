@@ -16,6 +16,8 @@ import FichaVisitaTecnica from './components/FichaVisitaTecnica';
 import FichaPublicaCliente from './components/FichaPublicaCliente';
 import DemandaLocacao from './components/DemandaLocacao';
 import PaginaPublicaDemandaLocacao from './components/PaginaPublicaDemandaLocacao';
+import ConfiguracoesSite from './components/ConfiguracoesSite';
+import { Sparkles } from 'lucide-react';
 
 export default function App() {
   const { isAuthenticated, profile, activeModule } = useApp();
@@ -84,6 +86,26 @@ export default function App() {
       case 'locacao':
       case 'gestao-portais':
         return <PainelGestaoPortais />;
+      case 'estudio-site':
+      case 'estudio-araujo':
+      case 'site-studio':
+      case 'configuracoes-site':
+        return (
+          <div className="module-container" style={{ padding: '1.5rem', width: '100%', maxWidth: '1400px', margin: '0 auto' }}>
+            <div style={{ marginBottom: '1.25rem' }}>
+              <h2 style={{ fontSize: '1.375rem', fontWeight: '700', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
+                <Sparkles size={22} style={{ color: '#3b82f6' }} />
+                <span>Estúdio Araújo &amp; Central de Conteúdo</span>
+              </h2>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', margin: '0.25rem 0 0' }}>
+                Criação de banners com inteligência artificial, curadoria de notícias e gerenciamento do carrossel no site oficial.
+              </p>
+            </div>
+            <div className="glass-panel" style={{ padding: '1.25rem' }}>
+              <ConfiguracoesSite />
+            </div>
+          </div>
+        );
       case 'links-rapidos':
         return <LinksRapidos />;
       case 'configuracoes':

@@ -15,7 +15,9 @@ import {
   Bell,
   Building2,
   ClipboardList,
-  SearchCheck
+  SearchCheck,
+  Sparkles,
+  Globe
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -56,6 +58,7 @@ export default function Sidebar({ isOpen, onClose }) {
     { id: 'visita-tecnica', name: 'Imóveis', icon: ClipboardList },
     { id: 'demanda-locacao', name: 'Demanda de Locação', icon: SearchCheck },
     { id: 'gestao-portais', name: 'Gestão de Locação', icon: Building2 },
+    { id: 'estudio-site', name: 'Estúdio Araújo', icon: Sparkles },
     { id: 'links-rapidos', name: 'Atalhos Rápidos', icon: Link2 },
     { id: 'configuracoes', name: 'Configurações', icon: Settings },
   ];
