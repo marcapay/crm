@@ -6,7 +6,7 @@
 /**
  * Normaliza strings para comparação flexível (remove acentos, espaços extras e minúsculas)
  */
-function normalizeStr(str) {
+export function normalizeStr(str) {
   if (!str) return '';
   return String(str)
     .toLowerCase()
@@ -18,10 +18,11 @@ function normalizeStr(str) {
 /**
  * Extrai valor numérico de strings financeiras (ex: "R$ 1.800,00" -> 1800)
  */
-function parseCurrency(val) {
+export function parseCurrency(val) {
   if (!val) return 0;
   if (typeof val === 'number') return val;
-  const cleaned = String(val).replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
+  const str = String(val).trim();
+  const cleaned = str.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
   const num = parseFloat(cleaned);
   return isNaN(num) ? 0 : num;
 }
@@ -32,10 +33,18 @@ function parseCurrency(val) {
 export function parsePriceRange(rangeStr, customValue = null) {
   if (customValue && Number(customValue) > 0) {
     const val = Number(customValue);
-    return { min: val * 0.85, max: val * 1.15, label: `Em torno de R$ ${val.toLocaleString('pt-BR')}` };
+    return { min: 0, max: val * 1.10, label: `Até R$ ${val.toLocaleString('pt-BR')}` };
   }
 
   const range = String(rangeStr || '').toLowerCase();
+
+  const matchAte = range.match(/ate_?(\d+)/i);
+  if (matchAte) {
+    const maxVal = Number(matchAte[1]);
+    if (maxVal > 0) {
+      return { min: 0, max: maxVal * 1.10, label: `Até R$ ${maxVal.toLocaleString('pt-BR')}` };
+    }
+  }
 
   if (range.includes('500') && (range.includes('ate') || range.includes('menos'))) {
     return { min: 0, max: 600, label: 'Até R$ 500' };
@@ -59,31 +68,29 @@ export function parsePriceRange(rangeStr, customValue = null) {
     return { min: 2800, max: 5500, label: 'R$ 3.000 a R$ 5.000' };
   }
   if (range.includes('5000') && (range.includes('acima') || range.includes('mais'))) {
-    return { min: 4800, max: 999999, label: 'Acima de R$ 5.000' };
+    return { min: 4800, max: 9999999, label: 'Acima de R$ 5.000' };
   }
 
   // Padrão amplo
-  return { min: 0, max: 999999, label: 'Aberto a propostas' };
+  return { min: 0, max: 9999999, label: 'Aberto a propostas' };
 }
 
 /**
- * Calcula a compatibilidade entre uma demanda e um imóvel da carteira
+ * Calcula a compatibilidade precisa e realista entre uma demanda de cliente e um imóvel da carteira
  * @param {object} demanda - Objeto da demanda do cliente
- * @param {object} imovel - Objeto do imóvel (propriedade ou ficha de visita)
- * @returns {object} - Objeto com score, nível de compatibilidade, justificativas e alertas
+ * @param {object} imovel - Objeto do imóvel normalizado
+ * @returns {object} - Objeto com score (0-100), nível de compatibilidade, justificativas e alertas
  */
 export function calculateMatch(demanda, imovel) {
   if (!demanda || !imovel) {
     return { score: 0, level: 'baixa', reasons: [], warnings: [] };
   }
 
-  // Verifica se o imóvel está disponível para aluguel / locação
+  // 1. FINALIDADE (Locação vs Venda)
   const finalidadeImovel = normalizeStr(imovel.finalidade || imovel.finalidadeImovel || imovel.modalidadePretendida || '');
-  const isAluguel = finalidadeImovel.includes('alug') || finalidadeImovel.includes('loca') || !finalidadeImovel;
-  
-  if (!isAluguel && finalidadeImovel.includes('venda')) {
+  if (finalidadeImovel.includes('venda') && !finalidadeImovel.includes('loca') && !finalidadeImovel.includes('alug')) {
     return {
-      score: 10,
+      score: 5,
       level: 'incompativel',
       reasons: [],
       warnings: ['Imóvel cadastrado exclusivamente para Venda (não disponível para Locação)']
@@ -93,172 +100,146 @@ export function calculateMatch(demanda, imovel) {
   let totalScore = 0;
   const reasons = [];
   const warnings = [];
-  let violatedIndispensable = false;
 
-  // 1. TIPO DE IMÓVEL (Até 25 pontos)
-  const tiposDesejados = Array.isArray(demanda.tiposImovel) 
-    ? demanda.tiposImovel.map(normalizeStr) 
-    : [normalizeStr(demanda.tipoImovel || '')];
+  // 2. TIPO DE IMÓVEL (Até 30 pontos)
+  const rawTipos = Array.isArray(demanda.tiposImovel) 
+    ? demanda.tiposImovel 
+    : (demanda.tipoImovel ? [demanda.tipoImovel] : []);
   
+  const tiposDesejados = rawTipos.map(normalizeStr).filter(Boolean);
   const tipoImovel = normalizeStr(imovel.tipo || imovel.tipoImovel || '');
 
-  if (tiposDesejados.includes('ainda nao decidi') || tiposDesejados.includes('outro') || tiposDesejados.length === 0) {
-    totalScore += 20;
-    reasons.push(`Tipo ${imovel.tipo || imovel.tipoImovel || 'Imóvel'} aceito (cliente sem restrição rígida de tipo)`);
+  const semRestricaoTipo = tiposDesejados.length === 0 || 
+    tiposDesejados.includes('todos') || 
+    tiposDesejados.includes('ainda nao decidi') || 
+    tiposDesejados.includes('qualquer');
+
+  if (semRestricaoTipo) {
+    totalScore += 25;
+    reasons.push(`Tipo ${imovel.tipo || 'Imóvel'} (cliente sem restrição rígida de tipo)`);
   } else {
-    const matchTipo = tiposDesejados.some(t => t && (tipoImovel.includes(t) || t.includes(tipoImovel)));
-    if (matchTipo) {
-      totalScore += 25;
-      reasons.push(`Tipo ${imovel.tipo || imovel.tipoImovel} atende exatamente ao solicitado`);
+    const isImovelCasa = tipoImovel.includes('casa') || tipoImovel.includes('condominio');
+    const isImovelApto = tipoImovel.includes('apart') || tipoImovel.includes('apto') || tipoImovel.includes('cobertura') || tipoImovel.includes('kitnet') || tipoImovel.includes('studio');
+    const isImovelComercial = tipoImovel.includes('comercial') || tipoImovel.includes('sala') || tipoImovel.includes('loja') || tipoImovel.includes('galpao') || tipoImovel.includes('galpão');
+
+    const matchesSpecific = tiposDesejados.some(t => {
+      if (t.includes('casa') && isImovelCasa) return true;
+      if ((t.includes('apart') || t.includes('apto') || t.includes('cobertura') || t.includes('kitnet')) && isImovelApto) return true;
+      if ((t.includes('comercial') || t.includes('sala') || t.includes('loja') || t.includes('galpao')) && isImovelComercial) return true;
+      return tipoImovel.includes(t) || t.includes(tipoImovel);
+    });
+
+    if (matchesSpecific) {
+      totalScore += 30;
+      reasons.push(`Tipo ${imovel.tipo} atende exatamente ao solicitado`);
     } else {
-      warnings.push(`Tipo do imóvel é ${imovel.tipo || imovel.tipoImovel || 'diferente'}, cliente procurava ${demanda.tiposImovel?.join(', ')}`);
+      warnings.push(`Tipo do imóvel é ${imovel.tipo || 'diferente'} (cliente procura ${rawTipos.join(', ')})`);
     }
   }
 
-  // 2. LOCALIZAÇÃO (Até 25 pontos)
-  const cidadeImovel = normalizeStr(imovel.cidade || 'Caratinga');
-  const cidadeDesejada = normalizeStr(demanda.cidade || 'Caratinga');
-  const matchCidade = !cidadeDesejada || cidadeImovel.includes(cidadeDesejada) || cidadeDesejada.includes(cidadeImovel);
-
-  const bairrosDesejados = Array.isArray(demanda.bairros) 
-    ? demanda.bairros.map(normalizeStr) 
-    : [];
+  // 3. LOCALIZAÇÃO / BAIRRO (Até 25 pontos)
+  const rawBairros = Array.isArray(demanda.bairros) ? demanda.bairros : (demanda.bairro ? [demanda.bairro] : []);
+  const bairrosDesejados = rawBairros.map(normalizeStr).filter(b => b && b !== 'todos');
   const bairroImovel = normalizeStr(imovel.bairro || '');
 
-  if (!matchCidade) {
-    warnings.push(`Cidade diferente (${imovel.cidade || 'Caratinga'} vs ${demanda.cidade || 'Caratinga'})`);
-  } else if (demanda.semPreferenciaLocalizacao || bairrosDesejados.length === 0) {
+  const semRestricaoBairro = demanda.semPreferenciaLocalizacao || bairrosDesejados.length === 0;
+
+  if (semRestricaoBairro) {
     totalScore += 25;
-    reasons.push(`Localizado no bairro ${imovel.bairro || 'Centro'} (cliente sem preferência fixa de bairro)`);
+    reasons.push(`Localizado no bairro ${imovel.bairro || 'Centro'} (cliente sem restrição de bairro)`);
   } else {
     const matchBairro = bairrosDesejados.some(b => b && (bairroImovel.includes(b) || b.includes(bairroImovel)));
     if (matchBairro) {
       totalScore += 25;
-      reasons.push(`Localizado no bairro ${imovel.bairro} (um dos bairros preferidos do cliente)`);
+      reasons.push(`Localizado no bairro ${imovel.bairro} (bairro desejado pelo cliente)`);
     } else if (demanda.aceitaOutrosBairros) {
-      totalScore += 14;
-      reasons.push(`Bairro ${imovel.bairro || 'próximo'} (cliente informou que aceita outros bairros)`);
+      totalScore += 10;
+      reasons.push(`Bairro ${imovel.bairro} (cliente avalia outras regiões)`);
+      warnings.push(`Bairro ${imovel.bairro} não está na lista principal (${rawBairros.join(', ')})`);
     } else {
-      warnings.push(`Bairro ${imovel.bairro || 'atual'} não está na lista de preferência do cliente`);
+      warnings.push(`Bairro ${imovel.bairro} fora da lista de bairros desejados (${rawBairros.join(', ')})`);
     }
   }
 
-  // 3. ORÇAMENTO (Até 30 pontos)
-  const valorImovel = parseCurrency(imovel.valorImovel || imovel.valorPretendido || imovel.valorAluguel || 0);
-  const valorCondominio = parseCurrency(imovel.valorCondominio || 0);
-  const valorIptu = parseCurrency(imovel.iptuAnual || 0) / 12; // mensalizado
+  // 4. ORÇAMENTO / VALOR DO ALUGUEL (Até 25 pontos)
+  const valorImovel = parseCurrency(imovel.valorImovel);
+  const targetMax = demanda.orcamentoValor ? parseCurrency(demanda.orcamentoValor) : null;
+  const priceRange = parsePriceRange(demanda.orcamentoFaixa, targetMax);
 
-  // Custo total aproximado para o inquilino
-  const custoTotalInquilino = demanda.incluiCondominioIptu 
-    ? (valorImovel + valorCondominio + valorIptu) 
-    : valorImovel;
-
-  const priceRange = parsePriceRange(demanda.orcamentoFaixa, demanda.orcamentoValor);
-
-  if (priceRange.max >= 999999 && priceRange.min === 0) {
-    totalScore += 26;
-    reasons.push(`Valor de aluguel R$ ${valorImovel.toLocaleString('pt-BR')} (cliente aberto a propostas)`);
-  } else if (custoTotalInquilino >= priceRange.min && custoTotalInquilino <= priceRange.max) {
-    totalScore += 30;
-    reasons.push(`Valor de R$ ${valorImovel.toLocaleString('pt-BR')} dentro do orçamento (${priceRange.label})`);
-  } else if (custoTotalInquilino > 0 && custoTotalInquilino <= priceRange.max * 1.15) {
-    // Até 15% acima da faixa
-    totalScore += 18;
-    reasons.push(`Valor de R$ ${valorImovel.toLocaleString('pt-BR')} está próximo da faixa (${priceRange.label})`);
-    warnings.push(`Valor R$ ${valorImovel.toLocaleString('pt-BR')} ultrapassa levemente o teto desejado`);
-  } else if (custoTotalInquilino > 0 && custoTotalInquilino < priceRange.min) {
-    // Mais barato que a faixa
-    totalScore += 28;
-    reasons.push(`Excelente custo-benefício: R$ ${valorImovel.toLocaleString('pt-BR')} (abaixo do teto orçamentário)`);
+  if (valorImovel <= 0) {
+    totalScore += 10;
+    reasons.push('Valor de aluguel a consultar com o corretor');
+  } else if (targetMax && targetMax > 0) {
+    if (valorImovel <= targetMax) {
+      totalScore += 25;
+      reasons.push(`Aluguel de R$ ${valorImovel.toLocaleString('pt-BR')} dentro do orçamento`);
+    } else if (valorImovel <= targetMax * 1.15) {
+      totalScore += 12;
+      reasons.push(`Aluguel de R$ ${valorImovel.toLocaleString('pt-BR')} próximo ao orçamento`);
+      warnings.push(`Aluguel R$ ${valorImovel.toLocaleString('pt-BR')} ultrapassa levemente o teto (R$ ${targetMax.toLocaleString('pt-BR')})`);
+    } else {
+      warnings.push(`Aluguel R$ ${valorImovel.toLocaleString('pt-BR')} acima do orçamento solicitado (R$ ${targetMax.toLocaleString('pt-BR')})`);
+    }
+  } else if (priceRange.max < 999999) {
+    if (valorImovel <= priceRange.max) {
+      totalScore += 25;
+      reasons.push(`Aluguel de R$ ${valorImovel.toLocaleString('pt-BR')} dentro da faixa (${priceRange.label})`);
+    } else if (valorImovel <= priceRange.max * 1.15) {
+      totalScore += 12;
+      warnings.push(`Aluguel R$ ${valorImovel.toLocaleString('pt-BR')} ultrapassa levemente a faixa (${priceRange.label})`);
+    } else {
+      warnings.push(`Aluguel R$ ${valorImovel.toLocaleString('pt-BR')} acima da faixa (${priceRange.label})`);
+    }
   } else {
-    warnings.push(`Valor de R$ ${valorImovel.toLocaleString('pt-BR')} fora da faixa pretendida (${priceRange.label})`);
+    totalScore += 25;
+    reasons.push(`Aluguel de R$ ${valorImovel.toLocaleString('pt-BR')} (cliente aberto a propostas)`);
   }
 
-  // 4. CÔMODOS E CARACTERÍSTICAS (Até 20 pontos)
+  // 5. CÔMODOS (QUARTOS & VAGAS) (Até 20 pontos)
   const minQuartos = parseInt(demanda.quartos || 0, 10);
   const quartosImovel = parseInt(imovel.quartos || 0, 10);
+
   if (minQuartos > 0) {
     if (quartosImovel >= minQuartos) {
-      totalScore += 6;
+      totalScore += 10;
       reasons.push(`Possui ${quartosImovel} quarto(s) (atende aos ${minQuartos} solicitados)`);
+    } else if (quartosImovel > 0) {
+      const propScore = Math.max(2, Math.round((quartosImovel / minQuartos) * 6));
+      totalScore += propScore;
+      warnings.push(`Possui ${quartosImovel} quarto(s) (cliente solicitou no mínimo ${minQuartos})`);
     } else {
-      warnings.push(`Possui ${quartosImovel} quarto(s), mas o cliente solicitou no mínimo ${minQuartos}`);
-      if (demanda.quartosIndispensavel) {
-        violatedIndispensable = true;
-        warnings.push(`⚠️ Requisito indispensável não atendido: quantidade de quartos`);
-      }
+      warnings.push(`Quantidade de quartos a confirmar (cliente solicitou ${minQuartos})`);
     }
   } else {
-    totalScore += 6;
+    totalScore += 10;
   }
 
   const minVagas = parseInt(demanda.vagas || 0, 10);
   const vagasImovel = parseInt(imovel.vagas || 0, 10);
+
   if (minVagas > 0) {
     if (vagasImovel >= minVagas) {
-      totalScore += 6;
+      totalScore += 10;
       reasons.push(`Possui ${vagasImovel} vaga(s) de garagem`);
     } else {
-      warnings.push(`Possui ${vagasImovel} vaga(s) de garagem, cliente precisa de ${minVagas}`);
-      if (demanda.vagasIndispensavel) {
-        violatedIndispensable = true;
-        warnings.push(`⚠️ Requisito indispensável não atendido: vaga de garagem`);
-      }
+      warnings.push(`Possui ${vagasImovel} vaga(s) de garagem (cliente precisa de ${minVagas})`);
     }
   } else {
-    totalScore += 6;
+    totalScore += 10;
   }
 
-  // Diferenciais / Comodidades adicionais
-  const diferenciaisDemanda = Array.isArray(demanda.diferenciais) ? demanda.diferenciais : [];
-  const diferenciaisImovel = Array.isArray(imovel.diferenciais) 
-    ? imovel.diferenciais.map(normalizeStr) 
-    : [];
-
-  let matchedDiferenciaisCount = 0;
-  diferenciaisDemanda.forEach(dif => {
-    const nomeDif = typeof dif === 'object' ? dif.nome : dif;
-    const isIndispensavel = typeof dif === 'object' ? dif.indispensavel : false;
-    const norm = normalizeStr(nomeDif);
-
-    const hasFeature = diferenciaisImovel.some(d => d.includes(norm) || norm.includes(d)) ||
-      normalizeStr(imovel.descricao || '').includes(norm);
-
-    if (hasFeature) {
-      matchedDiferenciaisCount++;
-      reasons.push(`Conta com ${nomeDif}`);
-    } else if (isIndispensavel) {
-      violatedIndispensable = true;
-      warnings.push(`⚠️ Não atende requisito indispensável: ${nomeDif}`);
-    }
-  });
-
-  if (diferenciaisDemanda.length > 0) {
-    const ratio = matchedDiferenciaisCount / diferenciaisDemanda.length;
-    totalScore += Math.round(ratio * 8);
-  } else {
-    totalScore += 8;
-  }
-
-  // Penalização caso requisito indispensável tenha sido violado
-  if (violatedIndispensable) {
-    totalScore = Math.min(totalScore, 48); // Limita score se faltar item indispensável
-  }
-
-  // Normalização do score entre 10 e 98%
-  const finalScore = Math.min(Math.max(totalScore, 10), 98);
+  const finalScore = Math.min(Math.max(totalScore, 5), 100);
 
   let level = 'baixa';
   if (finalScore >= 80) level = 'excelente';
-  else if (finalScore >= 65) level = 'alta';
-  else if (finalScore >= 45) level = 'media';
+  else if (finalScore >= 60) level = 'alta';
+  else if (finalScore >= 40) level = 'media';
 
   return {
     score: finalScore,
     level,
     reasons: [...new Set(reasons)],
-    warnings: [...new Set(warnings)],
-    violatedIndispensable
+    warnings: [...new Set(warnings)]
   };
 }
 
@@ -279,7 +260,6 @@ export function findMatchesForDemand(demanda, allProperties = []) {
         ...matchResult
       };
     })
-    .filter(item => item.score >= 35) // Apenas com relevância mínima
     .sort((a, b) => b.score - a.score);
 
   return matches;
@@ -302,7 +282,6 @@ export function findDemandsForProperty(imovel, allDemands = []) {
         ...matchResult
       };
     })
-    .filter(item => item.score >= 45)
     .sort((a, b) => b.score - a.score);
 
   return matches;

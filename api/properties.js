@@ -353,12 +353,12 @@ export default async function handler(req, res) {
         const tipo = incoming.tipo || incoming.type || 'Todos';
         const tiposArray = Array.isArray(incoming.tiposImovel) 
           ? incoming.tiposImovel 
-          : (tipo && tipo !== 'Todos' ? [tipo] : ['Apartamento', 'Casa']);
+          : (tipo && tipo !== 'Todos' ? [tipo] : []);
 
         const bairro = incoming.bairro || incoming.neighborhood || 'Todos';
         const bairrosArray = Array.isArray(incoming.bairros)
           ? incoming.bairros
-          : (bairro && bairro !== 'Todos' ? [bairro] : ['Centro']);
+          : (bairro && bairro !== 'Todos' ? [bairro] : []);
 
         const transacao = (incoming.transacao || incoming.transaction || 'alugar').toLowerCase();
         const valorMax = incoming.orcamentoValor || incoming.precoMax || incoming.maxPrice || '';
@@ -385,7 +385,7 @@ export default async function handler(req, res) {
           cidade: incoming.cidade || incoming.city || 'Caratinga',
           bairros: bairrosArray,
           semPreferenciaLocalizacao: bairrosArray.length === 0 || bairro === 'Todos',
-          aceitaOutrosBairros: true,
+          aceitaOutrosBairros: incoming.aceitaOutrosBairros !== undefined ? Boolean(incoming.aceitaOutrosBairros) : (isSearchLog ? false : true),
           tiposImovel: tiposArray,
           orcamentoFaixa: incoming.orcamentoFaixa || (valorMax ? `ate_${valorMax}` : 'aberto'),
           orcamentoValor: valorMax ? String(valorMax) : '',

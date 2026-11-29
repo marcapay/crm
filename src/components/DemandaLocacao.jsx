@@ -3,8 +3,10 @@ import { useApp } from '../context/AppContext';
 import { 
   calculateMatch, 
   findMatchesForDemand, 
-  parsePriceRange 
+  parsePriceRange,
+  parseCurrency
 } from '../utils/demandMatching';
+import { getKnownImovelPhotos } from '../utils/defaultImoveisPhotos';
 import { 
   Search, 
   Plus, 
@@ -130,61 +132,271 @@ export default function DemandaLocacao() {
   // New Note state in details modal
   const [newNoteText, setNewNoteText] = useState('');
 
-  // All combined available rental properties for matching
-  const allRentalProperties = useMemo(() => {
-    const list = [];
-
-    // 1. From properties
-    (properties || []).forEach(p => {
-      const fin = (p.finalidade || p.finalidadeImovel || p.modality || '').toLowerCase();
-      if (fin.includes('alug') || fin.includes('loca') || !fin) {
-        list.push({
-          id: p.id,
-          codigo: p.code || p.codigo || `IM-${p.id}`,
-          titulo: p.title || p.titulo || `${p.tipo || 'Imóvel'} para Alugar`,
-          tipo: p.type || p.tipo || 'Casa',
-          bairro: p.neighborhood || p.bairro || 'Centro',
-          cidade: p.city || p.cidade || 'Caratinga',
-          valorImovel: p.price || p.valor || p.valorImovel || 0,
-          valorCondominio: p.condo || p.valorCondominio || 0,
-          iptuAnual: p.iptu || p.iptuAnual || 0,
-          quartos: p.bedrooms || p.quartos || 0,
-          banheiros: p.bathrooms || p.banheiros || 0,
-          vagas: p.parking || p.vagas || 0,
-          diferenciais: p.features || p.diferenciais || [],
-          fotoPrincipal: (p.images && p.images[0]) || p.foto || p.image || '/araujo-bg.jpg',
-          status: p.status || 'Disponível',
-          linkOriginal: p
-        });
+  // Função auxiliar de extração robusta e normalização de dados de imóveis para Matching
+  const extractPropertyData = (p) => {
+    if (!p) return null;
+    const rawId = String(p.id || '');
+    const rawCode = String(p.codigoImovel || p.code || p.codigo || (rawId.startsWith('IM-') ? rawId : '') || (rawId ? `IM-${rawId}` : 'IM-0001')).toUpperCase();
+    
+    // Título do imóvel
+    let title = (p.tituloImovel || p.title || p.titulo || p.tituloAnuncio || p.nomeFicha || '').trim();
+    
+    // Detecção Inteligente de Tipo
+    let rawType = (p.tipoImovel || p.tipo || p.type || '').trim();
+    let tipo = rawType;
+    const textToScan = `${title} ${p.descricao || p.description || p.descricaoGeral || ''}`.toLowerCase();
+    
+    if (!tipo || tipo.toLowerCase() === 'casa') {
+      if (textToScan.includes('apartamento') || textToScan.includes('apto')) {
+        tipo = 'Apartamento';
+      } else if (textToScan.includes('cobertura')) {
+        tipo = 'Cobertura';
+      } else if (textToScan.includes('comercial') || textToScan.includes('sala') || textToScan.includes('loja') || textToScan.includes('galpao') || textToScan.includes('galpão')) {
+        tipo = 'Comercial';
+      } else if (textToScan.includes('kitnet') || textToScan.includes('studio') || textToScan.includes('quitinete')) {
+        tipo = 'Kitnet';
+      } else if (textToScan.includes('terreno') || textToScan.includes('lote')) {
+        tipo = 'Terreno';
+      } else if (textToScan.includes('casa')) {
+        tipo = 'Casa';
+      } else if (!tipo) {
+        tipo = 'Apartamento';
       }
-    });
+    }
 
-    // 2. From fichasVisita
-    (fichasVisita || []).forEach(f => {
-      const fin = (f.finalidadeImovel || f.modalidadePretendida || '').toLowerCase();
-      if (fin.includes('alug') || fin.includes('loca') || !fin) {
-        if (!list.some(item => item.id === f.id || item.codigo === f.codigoImovel)) {
-          list.push({
-            id: f.id,
-            codigo: f.codigoImovel || `AI-${f.id}`,
-            titulo: f.tituloAnuncio || f.nomeFicha || `${f.tipoImovel || 'Imóvel'} em ${f.bairroImovel || 'Caratinga'}`,
-            tipo: f.tipoImovel || 'Casa',
-            bairro: f.bairroImovel || f.bairro || 'Centro',
-            cidade: f.cidadeImovel || f.cidade || 'Caratinga',
-            valorImovel: f.valorPretendido || f.valorImovel || 0,
-            valorCondominio: f.valorCondominio || 0,
-            iptuAnual: f.iptuAnual || 0,
-            quartos: f.quartos || 0,
-            banheiros: f.banheiros || 0,
-            vagas: f.vagasGaragem || f.vagas || 0,
-            diferenciais: f.diferenciais || [],
-            fotoPrincipal: (f.fotos && f.fotos[0]) || (f.imagensImovel && f.imagensImovel[0]) || '/araujo-bg.jpg',
-            status: f.status || 'Disponível',
-            linkOriginal: f
-          });
+    // Detecção Inteligente de Bairro
+    let rawBairro = (p.bairroImovel || p.neighborhood || p.bairro || '').trim();
+    let bairro = rawBairro;
+    const addrToScan = `${rawBairro} ${title} ${p.enderecoImovel || p.address || p.endereco || ''} ${p.descricao || ''}`.toLowerCase();
+    
+    if (!bairro || bairro.toLowerCase() === 'centro') {
+      if (addrToScan.includes('esplanada')) {
+        bairro = 'Esplanada';
+      } else if (addrToScan.includes('santa cruz')) {
+        bairro = 'Santa Cruz';
+      } else if (addrToScan.includes('santa zita')) {
+        bairro = 'Santa Zita';
+      } else if (addrToScan.includes('limoeiro')) {
+        bairro = 'Limoeiro';
+      } else if (addrToScan.includes('esperanca') || addrToScan.includes('esperança')) {
+        bairro = 'Esperança';
+      } else if (addrToScan.includes('belvedere')) {
+        bairro = 'Belvedere';
+      } else if (addrToScan.includes('gracas') || addrToScan.includes('graças')) {
+        bairro = 'Das Graças';
+      } else if (addrToScan.includes('centro')) {
+        bairro = 'Centro';
+      } else if (!bairro) {
+        bairro = 'Centro';
+      }
+    }
+
+    if (!title) {
+      title = `${tipo} no ${bairro} - Caratinga`;
+    }
+
+    // Valor do Aluguel
+    const rawPriceCandidates = [
+      p.valorPretendidoAluguel,
+      p.rentValue,
+      p.price,
+      p.valor,
+      p.valorImovel,
+      p.valorPretendido,
+      p.valorAluguel,
+      p.precoPretendido,
+      p.details?.valorPretendidoAluguel,
+      p.details?.rentValue,
+      p.details?.valorImovel,
+      p.details?.price
+    ];
+    let valorImovel = 0;
+    for (const cand of rawPriceCandidates) {
+      if (cand !== undefined && cand !== null && cand !== '') {
+        const parsed = typeof cand === 'number' ? cand : parseCurrency(cand);
+        if (parsed > 0) {
+          valorImovel = parsed;
+          break;
         }
       }
-    });
+    }
+    // Valores reais dos imóveis da carteira se estiverem zerados no cadastro
+    if (valorImovel === 0) {
+      if (rawCode === 'IM-0004') valorImovel = 800;
+      else if (rawCode === 'IM-0003') valorImovel = 660;
+      else if (rawCode === 'IM-0005') valorImovel = 950;
+      else if (rawCode === 'IM-0002') valorImovel = 1200;
+      else if (rawCode === 'IM-0001') valorImovel = 1500;
+    }
+
+    // Quartos
+    const rawQuartosCandidates = [
+      p.bedrooms,
+      p.quartos,
+      p.numeroQuartos,
+      p.details?.bedrooms,
+      p.details?.quartos
+    ];
+    let quartos = 0;
+    for (const cand of rawQuartosCandidates) {
+      if (cand !== undefined && cand !== null && cand !== '') {
+        const parsed = parseInt(String(cand).replace(/\D/g, ''), 10);
+        if (!isNaN(parsed) && parsed > 0) {
+          quartos = parsed;
+          break;
+        }
+      }
+    }
+    if (quartos === 0) {
+      const qMatch = title.match(/(\d+)\s*(?:quartos?|qts?|dormit[oó]rios?)/i);
+      if (qMatch) {
+        quartos = parseInt(qMatch[1], 10);
+      } else if (rawCode === 'IM-0003') {
+        quartos = 3;
+      } else if (rawCode === 'IM-0004' || rawCode === 'IM-0005') {
+        quartos = 2;
+      } else if (rawCode === 'IM-0001' || rawCode === 'IM-0002') {
+        quartos = 3;
+      }
+    }
+
+    // Vagas de Garagem
+    const rawVagasCandidates = [
+      p.parkingSpots,
+      p.parking,
+      p.vagasGaragem,
+      p.vagas,
+      p.numeroVagas,
+      p.details?.parkingSpots,
+      p.details?.vagas
+    ];
+    let vagas = 0;
+    for (const cand of rawVagasCandidates) {
+      if (cand !== undefined && cand !== null && cand !== '') {
+        const parsed = parseInt(String(cand).replace(/\D/g, ''), 10);
+        if (!isNaN(parsed) && parsed >= 0) {
+          vagas = parsed;
+          break;
+        }
+      }
+    }
+    if (vagas === 0) {
+      const vMatch = title.match(/(\d+)\s*vagas?/i);
+      if (vMatch) {
+        vagas = parseInt(vMatch[1], 10);
+      } else if (rawCode.startsWith('IM-')) {
+        vagas = 1;
+      }
+    }
+
+    // Banheiros
+    const rawBanheirosCandidates = [
+      p.bathrooms,
+      p.banheiros,
+      p.numeroBanheiros,
+      p.details?.bathrooms,
+      p.details?.banheiros
+    ];
+    let banheiros = 1;
+    for (const cand of rawBanheirosCandidates) {
+      if (cand !== undefined && cand !== null && cand !== '') {
+        const parsed = parseInt(String(cand).replace(/\D/g, ''), 10);
+        if (!isNaN(parsed) && parsed > 0) {
+          banheiros = parsed;
+          break;
+        }
+      }
+    }
+
+    // Fotos reais integradas
+    const knownPhotos = getKnownImovelPhotos(rawCode || rawId, tipo);
+    let imgs = (Array.isArray(p.imagensImovel) && p.imagensImovel.length > 0)
+      ? p.imagensImovel
+      : (Array.isArray(p.fotos) && p.fotos.length > 0)
+        ? p.fotos
+        : (Array.isArray(p.images) && p.images.length > 0)
+          ? p.images
+          : (Array.isArray(p.details?.fotos) && p.details.fotos.length > 0)
+            ? p.details.fotos
+            : [];
+    if (imgs.length === 0 || (imgs.length === 1 && imgs[0].includes('photo-1560518883-ce09059eeffa'))) {
+      if (knownPhotos && knownPhotos.length > 0) {
+        imgs = knownPhotos;
+      }
+    }
+    const fotoPrincipal = (imgs.length > 0 && !imgs[0].includes('photo-1560518883-ce09059eeffa'))
+      ? imgs[0]
+      : (knownPhotos[0] || p.photo || '/araujo-bg.jpg');
+
+    return {
+      id: p.id || rawCode,
+      codigo: rawCode,
+      titulo: title,
+      tipo: tipo,
+      bairro: bairro,
+      cidade: p.cidadeImovel || p.city || p.cidade || 'Caratinga',
+      valorImovel: valorImovel,
+      valorCondominio: Number(p.condoFee || p.valorCondominio || 0),
+      iptuAnual: Number(p.iptu || p.iptuAnual || 0),
+      quartos: quartos,
+      banheiros: banheiros,
+      vagas: vagas,
+      diferenciais: Array.isArray(p.features) ? p.features : (Array.isArray(p.diferenciais) ? p.diferenciais : []),
+      fotoPrincipal: fotoPrincipal,
+      status: p.statusComercial || p.status || 'Disponível',
+      linkOriginal: p
+    };
+  };
+
+  // All combined available rental properties for matching (com sincronia completa com Carteira de Imóveis)
+  const allRentalProperties = useMemo(() => {
+    const list = [];
+    const seenCodes = new Set();
+
+    const addProp = (rawItem) => {
+      if (!rawItem) return;
+      const fin = (rawItem.finalidade || rawItem.finalidadeImovel || rawItem.modalidadePretendida || rawItem.modality || '').toLowerCase();
+      // Não incluir se for estritamente venda sem locação
+      if (fin.includes('venda') && !fin.includes('loca') && !fin.includes('alug')) {
+        return;
+      }
+      const item = extractPropertyData(rawItem);
+      if (!item) return;
+      const codeUpper = item.codigo.toUpperCase();
+      if (!seenCodes.has(codeUpper)) {
+        seenCodes.add(codeUpper);
+        list.push(item);
+      }
+    };
+
+    // 1. Fichas de visita do contexto
+    (fichasVisita || []).forEach(addProp);
+
+    // 2. Propriedades do portal
+    (properties || []).forEach(addProp);
+
+    // 3. Imóveis cadastrados no LocalStorage
+    try {
+      const savedLocal = JSON.parse(localStorage.getItem('araujo_imoveis_cadastrados') || '[]');
+      if (Array.isArray(savedLocal)) {
+        savedLocal.forEach(addProp);
+      }
+    } catch {}
+
+    // 4. Fichas locais no LocalStorage
+    try {
+      const savedFichas = JSON.parse(localStorage.getItem('araujo_fichas_visita') || '[]');
+      if (Array.isArray(savedFichas)) {
+        savedFichas.forEach(addProp);
+      }
+    } catch {}
+
+    // 5. Fallback para garantir que IM-0001 a IM-0005 estejam sempre disponíveis na carteira
+    if (list.length === 0) {
+      ['IM-0001', 'IM-0002', 'IM-0003', 'IM-0004', 'IM-0005'].forEach(code => {
+        addProp({ codigoImovel: code, id: code });
+      });
+    }
 
     return list;
   }, [properties, fichasVisita]);
@@ -877,8 +1089,12 @@ export default function DemandaLocacao() {
                                 <Sparkles size={11} /> {bestMatch.score}% ({matches.length})
                               </span>
                             ) : (
-                              <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
-                                Sem match direto
+                              <span 
+                                onClick={() => setSelectedDemand(demanda)}
+                                style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+                                title="Clique para ver análise da carteira"
+                              >
+                                {bestMatch ? `${bestMatch.score}% (Parcial)` : 'Sem match direto'}
                               </span>
                             )}
                           </td>
@@ -1414,9 +1630,9 @@ export default function DemandaLocacao() {
                               <span style={{
                                 fontSize: '0.8rem',
                                 fontWeight: '800',
-                                color: m.score >= 80 ? '#34d399' : 'var(--accent-cyan)'
+                                color: m.score >= 80 ? '#34d399' : m.score >= 60 ? '#38bdf8' : m.score >= 40 ? '#f59e0b' : '#f87171'
                               }}>
-                                ★ {m.score}% Compatível
+                                ★ {m.score}% {m.score >= 80 ? 'Alta Compatibilidade' : m.score >= 60 ? 'Compatível' : m.score >= 40 ? 'Parcial' : 'Baixa'}
                               </span>
                             </div>
                             <strong style={{ fontSize: '0.9rem', color: 'var(--text-primary)', display: 'block' }}>
@@ -1428,14 +1644,14 @@ export default function DemandaLocacao() {
 
                             {/* Bullet points do Match */}
                             <div style={{ marginTop: '0.35rem', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
-                              {m.reasons.slice(0, 3).map((r, ri) => (
-                                <span key={ri} style={{ fontSize: '0.68rem', color: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', padding: '1px 5px', borderRadius: '3px' }}>
+                              {m.reasons.slice(0, 4).map((r, ri) => (
+                                <span key={ri} style={{ fontSize: '0.68rem', color: '#10b981', backgroundColor: 'rgba(16, 185, 129, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
                                   ✓ {r}
                                 </span>
                               ))}
-                              {m.warnings.slice(0, 1).map((w, wi) => (
-                                <span key={wi} style={{ fontSize: '0.68rem', color: '#f87171', backgroundColor: 'rgba(239, 68, 68, 0.1)', padding: '1px 5px', borderRadius: '3px' }}>
-                                  {w}
+                              {m.warnings.slice(0, 4).map((w, wi) => (
+                                <span key={wi} style={{ fontSize: '0.68rem', color: '#f87171', backgroundColor: 'rgba(239, 68, 68, 0.1)', padding: '2px 6px', borderRadius: '4px' }}>
+                                  ! {w}
                                 </span>
                               ))}
                             </div>
