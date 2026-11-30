@@ -1214,10 +1214,14 @@ export const AppProvider = ({ children }) => {
     }
 
     const siteStatus = statusCom === 'Reservado' ? 'Reservado' : 'Disponível';
+    const publicUrl = `https://www.araujoimoveiscaratinga.com.br/imoveis/${id}`;
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(publicUrl)}`;
 
     return {
       id,
       code: rawCode,
+      publicUrl,
+      qrCodeUrl,
       title,
       type: tipo,
       transaction: tx,
@@ -4163,9 +4167,16 @@ export const AppProvider = ({ children }) => {
       savePhotosToIndexedDB(autoCodigo, imgs);
     }
 
+    const rawCode = autoCodigo.replace(/^#+/, '').trim().toUpperCase();
+    const propertyId = `imovel-${rawCode.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+    const publicUrl = `https://www.araujoimoveiscaratinga.com.br/imoveis/${propertyId}`;
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(publicUrl)}`;
+
     const newFicha = {
       id: newId,
       codigoImovel: autoCodigo,
+      publicUrl,
+      qrCodeUrl,
       createdAt: now,
       updatedAt: now,
       createdBy: profile?.name || 'Usuário Sistema',
@@ -4290,9 +4301,15 @@ export const AppProvider = ({ children }) => {
     setFichasVisita(prev => (prev || []).map(f => {
       if (f.id === id) {
         const mergedImgs = imgs || f.imagensImovel || f.fotos || f.images || [];
+        const finalCode = (updatedFields.codigoImovel || f.codigoImovel || `AI-${id.slice(-4)}`).replace(/^#+/, '').trim().toUpperCase();
+        const propertyId = `imovel-${finalCode.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+        const publicUrl = f.publicUrl || `https://www.araujoimoveiscaratinga.com.br/imoveis/${propertyId}`;
+        const qrCodeUrl = f.qrCodeUrl || `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(publicUrl)}`;
         return {
           ...f,
           ...updatedFields,
+          publicUrl,
+          qrCodeUrl,
           imagensImovel: mergedImgs,
           fotos: mergedImgs,
           images: mergedImgs,

@@ -60,7 +60,9 @@ import {
   ShieldCheck,
   Filter,
   AlertTriangle,
-  Star
+  Star,
+  QrCode,
+  Download
 } from 'lucide-react';
 
 const formatLocationUrl = (urlOrCoords) => {
@@ -119,6 +121,41 @@ export default function FichaVisitaTecnica() {
   const [selectedPreviewImg, setSelectedPreviewImg] = useState(null);
   const [isWatermarking, setIsWatermarking] = useState(false);
   const [watermarkProgress, setWatermarkProgress] = useState({ current: 0, total: 0 });
+  const [selectedQrImovel, setSelectedQrImovel] = useState(null);
+
+  const getImovelPublicUrl = (imovel) => {
+    if (!imovel) return '';
+    const rawCode = (imovel.codigoImovel || imovel.code || `AI-${imovel.id || Date.now()}`).replace(/^#+/, '').trim().toUpperCase();
+    const propId = `imovel-${rawCode.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+    return imovel.publicUrl || `https://www.araujoimoveiscaratinga.com.br/imoveis/${propId}`;
+  };
+
+  const getImovelQrUrl = (imovel, size = 300) => {
+    if (!imovel) return '';
+    if (imovel.qrCodeUrl && size === 300) return imovel.qrCodeUrl;
+    const targetUrl = getImovelPublicUrl(imovel);
+    return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encodeURIComponent(targetUrl)}`;
+  };
+
+  const handleDownloadQrCode = async (imovel) => {
+    if (!imovel) return;
+    const qrUrl = getImovelQrUrl(imovel, 400);
+    const code = imovel.codigoImovel || imovel.code || 'imovel';
+    try {
+      const res = await fetch(qrUrl);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `QRCode_AraujoImoveis_${code}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(qrUrl, '_blank');
+    }
+  };
 
   // Identifica se uma ficha foi enviada pelo formulário "Anunciar Imóvel" do Site Oficial
   const isSiteFicha = (f) => {
@@ -1530,6 +1567,16 @@ export default function FichaVisitaTecnica() {
 
                             <button
                               type="button"
+                              onClick={() => setSelectedQrImovel(imovel)}
+                              className="btn btn-secondary"
+                              style={{ padding: '0.45rem 0.75rem', fontSize: '0.8rem', color: 'var(--accent-cyan)' }}
+                              title="Ver e Baixar QR Code do Imóvel"
+                            >
+                              <QrCode size={14} />
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => handleOpenEditForm(imovel)}
                               className="btn btn-secondary"
                               style={{ padding: '0.45rem 0.75rem', fontSize: '0.8rem' }}
@@ -2325,6 +2372,17 @@ export default function FichaVisitaTecnica() {
                 <span>Imprimir Preenchida</span>
               </button>
 
+              <button 
+                type="button" 
+                onClick={() => setSelectedQrImovel(formData)}
+                className="btn btn-secondary"
+                style={{ padding: '0.5rem 0.875rem', fontSize: '0.85rem', color: 'var(--accent-cyan)' }}
+                title="Visualizar e Baixar QR Code do Imóvel"
+              >
+                <QrCode size={15} />
+                <span>QR Code do Imóvel</span>
+              </button>
+
               {successMsg && (
                 <span style={{ color: '#10b981', fontWeight: '700', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                   <Check size={16} /> Ficha salva
@@ -2907,6 +2965,84 @@ export default function FichaVisitaTecnica() {
             </div>
           </div>
 
+          {/* Seção QR Code Oficial do Imóvel */}
+          <div className="glass-panel" style={{ padding: '1.25rem', marginBottom: '1.5rem', border: '1px solid rgba(56, 189, 248, 0.3)', backgroundColor: 'rgba(15, 23, 42, 0.6)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                <div 
+                  onClick={() => setSelectedQrImovel(formData)}
+                  style={{ padding: '0.4rem', backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #cbd5e1', boxShadow: '0 2px 4px rgba(0,0,0,0.2)', cursor: 'pointer' }}
+                  title="Clique para ampliar o QR Code"
+                >
+                  <img
+                    src={getImovelQrUrl(formData, 120)}
+                    alt="QR Code do Imóvel"
+                    style={{ width: '68px', height: '68px', display: 'block', objectFit: 'contain' }}
+                  />
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <QrCode size={18} style={{ color: 'var(--accent-cyan)' }} />
+                    <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                      QR Code Oficial do Imóvel no Site
+                    </h4>
+                    <span style={{ fontSize: '0.72rem', padding: '2px 8px', borderRadius: '4px', backgroundColor: 'rgba(56, 189, 248, 0.15)', color: 'var(--accent-cyan)', fontWeight: '700' }}>
+                      {formData.codigoImovel || 'Gerado Automaticamente'}
+                    </span>
+                  </div>
+                  <p style={{ margin: '0.25rem 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+                    Link público oficial: <span style={{ color: 'var(--text-primary)', fontFamily: 'monospace' }}>{getImovelPublicUrl(formData)}</span>
+                  </p>
+                  <p style={{ margin: '0.15rem 0 0', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                    Disponível instantaneamente para placas, impressões e no catálogo de imóveis do site oficial.
+                  </p>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadQrCode(formData)}
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.8rem', padding: '0.45rem 0.85rem' }}
+                >
+                  <Download size={14} />
+                  <span>Baixar QR (PNG)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = getImovelPublicUrl(formData);
+                    try {
+                      await navigator.clipboard.writeText(url);
+                      setSuccessMsg('Link público copiado!');
+                      setTimeout(() => setSuccessMsg(''), 3000);
+                    } catch {
+                      prompt('Copie o link público:', url);
+                    }
+                  }}
+                  className="btn btn-secondary"
+                  style={{ fontSize: '0.8rem', padding: '0.45rem 0.85rem' }}
+                >
+                  <Copy size={14} />
+                  <span>Copiar Link</span>
+                </button>
+
+                <a
+                  href={getImovelPublicUrl(formData)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary"
+                  style={{ fontSize: '0.8rem', padding: '0.45rem 0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', textDecoration: 'none' }}
+                >
+                  <ExternalLink size={14} />
+                  <span>Ver no Site</span>
+                </a>
+              </div>
+            </div>
+          </div>
+
           {/* Section 3: Agendamento */}
           <div className="glass-panel" style={{ padding: '1.5rem', marginBottom: '1.5rem' }}>
             <h3 style={{ fontSize: '1.125rem', marginBottom: '1.25rem', color: 'var(--accent-cyan)', display: 'flex', alignItems: 'center', gap: '0.5rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.75rem' }}>
@@ -3227,6 +3363,135 @@ export default function FichaVisitaTecnica() {
                 Fechar
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Interativo de QR Code do Imóvel */}
+      {selectedQrImovel && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.85)',
+            backdropFilter: 'blur(6px)',
+            zIndex: 9999,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem'
+          }}
+          onClick={() => setSelectedQrImovel(null)}
+        >
+          <div
+            style={{
+              backgroundColor: '#0f172a',
+              border: '1px solid rgba(56, 189, 248, 0.35)',
+              borderRadius: '20px',
+              maxWidth: '440px',
+              width: '100%',
+              padding: '1.75rem',
+              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+              position: 'relative',
+              textAlign: 'center',
+              color: '#f8fafc'
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setSelectedQrImovel(null)}
+              style={{
+                position: 'absolute',
+                top: '16px',
+                right: '16px',
+                background: 'none',
+                border: 'none',
+                color: '#94a3b8',
+                cursor: 'pointer',
+                padding: '4px'
+              }}
+              aria-label="Fechar"
+            >
+              <X size={20} />
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
+              <QrCode size={22} style={{ color: 'var(--accent-cyan)' }} />
+              <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: '800' }}>QR Code Oficial do Imóvel</h3>
+            </div>
+            <p style={{ margin: '0 0 1.25rem', fontSize: '0.85rem', color: '#94a3b8' }}>
+              #{selectedQrImovel.codigoImovel || selectedQrImovel.code || 'IM-0000'} • {selectedQrImovel.tituloImovel || selectedQrImovel.title || 'Imóvel Araújo'}
+            </p>
+
+            {/* QR Code Container */}
+            <div style={{
+              padding: '1.25rem',
+              backgroundColor: '#ffffff',
+              borderRadius: '16px',
+              display: 'inline-block',
+              margin: '0 auto 1.25rem',
+              boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.4)'
+            }}>
+              <img
+                src={getImovelQrUrl(selectedQrImovel, 280)}
+                alt="QR Code"
+                style={{ width: '220px', height: '220px', display: 'block', objectFit: 'contain' }}
+              />
+            </div>
+
+            <p style={{ fontSize: '0.8rem', color: '#cbd5e1', marginBottom: '1.25rem', lineHeight: '1.4' }}>
+              Aponte a câmera do celular para este QR Code para abrir o imóvel diretamente no site ou baixe a imagem para confecção de placas e anúncios.
+            </p>
+
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'center' }}>
+              <button
+                type="button"
+                onClick={() => handleDownloadQrCode(selectedQrImovel)}
+                className="btn btn-primary"
+                style={{ flex: 1, padding: '0.65rem 1rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+              >
+                <Download size={16} />
+                <span>Baixar PNG</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const url = getImovelPublicUrl(selectedQrImovel);
+                  try {
+                    await navigator.clipboard.writeText(url);
+                    setCopiedLink(true);
+                    setTimeout(() => setCopiedLink(false), 2500);
+                  } catch {
+                    prompt('Copie o link público:', url);
+                  }
+                }}
+                className="btn btn-secondary"
+                style={{ flex: 1, padding: '0.65rem 1rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+              >
+                {copiedLink ? <Check size={16} style={{ color: '#10b981' }} /> : <Copy size={16} />}
+                <span>{copiedLink ? 'Copiado!' : 'Copiar Link'}</span>
+              </button>
+            </div>
+
+            <a
+              href={getImovelPublicUrl(selectedQrImovel)}
+              target="_blank"
+              rel="noopener noreferrer"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                marginTop: '1.25rem',
+                fontSize: '0.825rem',
+                color: 'var(--accent-cyan)',
+                textDecoration: 'none'
+              }}
+            >
+              <span>Abrir anúncio no site oficial</span>
+              <ExternalLink size={13} />
+            </a>
           </div>
         </div>
       )}

@@ -66,9 +66,19 @@ export default function FichaPrintTemplate({ ficha, isBlank = false, onClose, on
             <h1 className="ficha-main-title">Agendamento de Visita Técnica</h1>
             <p className="ficha-subtitle">Araújo Imóveis — Gestão de Captação e Avaliação</p>
           </div>
-          <div className="header-code-area">
-            <span className="code-label">Código / Identificação</span>
-            <span className="code-value">{isBlank ? 'AI-____' : (data.nomeFicha || data.codigoImovel || 'AI-0000')}</span>
+          <div className="header-code-area" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div>
+              <span className="code-label">Código / Identificação</span>
+              <span className="code-value">{isBlank ? 'AI-____' : (data.nomeFicha || data.codigoImovel || 'AI-0000')}</span>
+            </div>
+            {!isBlank && (
+              <img
+                src={`https://api.qrserver.com/v1/create-qr-code/?size=120x120&margin=2&data=${encodeURIComponent(`https://www.araujoimoveiscaratinga.com.br/imoveis/imovel-${(data.codigoImovel || data.code || 'AI-0000').toLowerCase().replace(/[^a-z0-9]/g, '-')}`)}`}
+                alt="QR Code"
+                style={{ width: '46px', height: '46px', objectFit: 'contain', borderRadius: '4px', border: '1px solid #cbd5e1' }}
+                title="Acesse este imóvel online"
+              />
+            )}
           </div>
         </header>
 
