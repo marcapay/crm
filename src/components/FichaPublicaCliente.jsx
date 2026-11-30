@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import ClientLogo from './ClientLogo';
+import { applyWatermarkToImage, compressImageForStorage } from '../utils/watermark';
 import { 
   ClipboardCheck, 
   Send, 
@@ -15,7 +16,10 @@ import {
   Camera,
   Upload,
   X,
-  Trash2
+  Trash2,
+  Star,
+  ShieldCheck,
+  RefreshCw
 } from 'lucide-react';
 
 const formatLocationUrl = (urlOrCoords) => {
@@ -74,6 +78,8 @@ export default function FichaPublicaCliente() {
   });
 
   const [formErrors, setFormErrors] = useState({});
+  const [isWatermarking, setIsWatermarking] = useState(false);
+  const [watermarkProgress, setWatermarkProgress] = useState({ current: 0, total: 0 });
 
   const handleFieldChange = (field, value) => {
     setFormData(prev => ({ ...prev, [field]: value }));
@@ -82,45 +88,57 @@ export default function FichaPublicaCliente() {
     }
   };
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
 
-    files.forEach(file => {
-      if (!file.type.startsWith('image/')) return;
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement('canvas');
-          let width = img.width;
-          let height = img.height;
-          const maxDim = 1200;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+    setIsWatermarking(true);
+    setWatermarkProgress({ current: 0, total: files.length });
 
-          setFormData(prev => ({
-            ...prev,
-            imagensImovel: [...(prev.imagensImovel || []), compressedDataUrl]
-          }));
-        };
-        img.src = event.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (!file.type.startsWith('image/')) continue;
+
+      setWatermarkProgress({ current: i + 1, total: files.length });
+
+      try {
+        const rawDataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+        // Comprime para armazenamento eficiente
+        const compressed = await compressImageForStorage(rawDataUrl, 1200, 0.76);
+        // Aplica a Marca d'Água oficial da Araújo Imóveis
+        const watermarked = await applyWatermarkToImage(compressed);
+
+        setFormData(prev => ({
+          ...prev,
+          imagensImovel: [...(prev.imagensImovel || []), watermarked]
+        }));
+      } catch (err) {
+        console.error('Erro ao processar imagem:', err);
+      }
+    }
+
+    setIsWatermarking(false);
+    setWatermarkProgress({ current: 0, total: 0 });
     e.target.value = '';
+  };
+
+  const handleSetCoverImage = (indexToCover) => {
+    if (indexToCover === 0) return;
+    setFormData(prev => {
+      const currentList = [...(prev.imagensImovel || [])];
+      if (indexToCover < 0 || indexToCover >= currentList.length) return prev;
+      const [coverPhoto] = currentList.splice(indexToCover, 1);
+      return {
+        ...prev,
+        imagensImovel: [coverPhoto, ...currentList]
+      };
+    });
   };
 
   const handleRemoveImage = (indexToRemove) => {
@@ -846,54 +864,141 @@ export default function FichaPublicaCliente() {
                   </div>
                 </div>
 
-                {/* Previews Grid */}
+                {/* Previews Grid com Seleção de Capa e Marca d'Água */}
                 {(formData.imagensImovel || []).length > 0 && (
                   <div style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(85px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
                     gap: '0.75rem',
                     marginTop: '0.875rem'
                   }}>
-                    {(formData.imagensImovel || []).map((imgUrl, idx) => (
-                      <div key={idx} style={{
-                        position: 'relative',
-                        aspectRatio: '1',
-                        borderRadius: '8px',
-                        overflow: 'hidden',
-                        border: '1px solid var(--glass-border)',
-                        backgroundColor: 'var(--bg-tertiary)'
-                      }}>
-                        <img 
-                          src={imgUrl} 
-                          alt={`Foto ${idx + 1}`}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }} 
-                          onClick={() => window.open(imgUrl, '_blank')}
-                          title="Clique para abrir em tamanho real"
-                        />
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); handleRemoveImage(idx); }}
+                    {(formData.imagensImovel || []).map((imgUrl, idx) => {
+                      const isCover = idx === 0;
+
+                      return (
+                        <div 
+                          key={idx} 
                           style={{
+                            position: 'relative',
+                            aspectRatio: '1',
+                            borderRadius: '8px',
+                            overflow: 'hidden',
+                            border: isCover ? '2px solid var(--accent-cyan)' : '1px solid var(--glass-border)',
+                            boxShadow: isCover ? '0 0 10px rgba(56, 189, 248, 0.35)' : 'none',
+                            backgroundColor: 'var(--bg-tertiary)',
+                            transition: 'all 0.2s ease'
+                          }}
+                        >
+                          <img 
+                            src={imgUrl} 
+                            alt={`Foto ${idx + 1}`}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover', cursor: 'pointer' }} 
+                            onClick={() => window.open(imgUrl, '_blank')}
+                            title="Clique para abrir em tamanho real"
+                          />
+
+                          {/* Selo Marca */}
+                          <span style={{
                             position: 'absolute',
                             top: '4px',
-                            right: '4px',
-                            width: '22px',
-                            height: '22px',
-                            borderRadius: '50%',
-                            backgroundColor: 'rgba(239, 68, 68, 0.9)',
-                            color: '#ffffff',
-                            border: 'none',
+                            left: '4px',
+                            backgroundColor: 'rgba(8, 9, 13, 0.75)',
+                            color: 'var(--text-secondary)',
+                            fontSize: '0.6rem',
+                            fontWeight: '600',
+                            padding: '1px 5px',
+                            borderRadius: '3px',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'center',
-                            cursor: 'pointer'
-                          }}
-                          title="Remover foto"
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
-                    ))}
+                            gap: '2px',
+                            backdropFilter: 'blur(3px)',
+                            pointerEvents: 'none',
+                            zIndex: 2
+                          }}>
+                            <ShieldCheck size={9} style={{ color: 'var(--accent-cyan)' }} />
+                            <span>Marca</span>
+                          </span>
+
+                          {/* Botão de Excluir */}
+                          <button
+                            type="button"
+                            onClick={(e) => { e.stopPropagation(); handleRemoveImage(idx); }}
+                            style={{
+                              position: 'absolute',
+                              top: '4px',
+                              right: '4px',
+                              width: '22px',
+                              height: '22px',
+                              borderRadius: '50%',
+                              backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                              color: '#ffffff',
+                              border: 'none',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              cursor: 'pointer',
+                              zIndex: 3
+                            }}
+                            title="Remover foto"
+                          >
+                            <X size={12} />
+                          </button>
+
+                          {/* Badge de Capa Principal ou Botão Definir Capa */}
+                          {isCover ? (
+                            <div style={{
+                              position: 'absolute',
+                              bottom: 0,
+                              left: 0,
+                              right: 0,
+                              backgroundColor: 'var(--accent-cyan)',
+                              color: '#08090d',
+                              fontSize: '0.625rem',
+                              fontWeight: '800',
+                              padding: '2px 4px',
+                              textAlign: 'center',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '2px',
+                              zIndex: 2
+                            }}>
+                              <Star size={10} style={{ fill: '#08090d' }} />
+                              <span>CAPA PRINCIPAL</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); handleSetCoverImage(idx); }}
+                              style={{
+                                position: 'absolute',
+                                bottom: '4px',
+                                left: '4px',
+                                right: '4px',
+                                backgroundColor: 'rgba(8, 9, 13, 0.85)',
+                                color: '#ffffff',
+                                border: '1px solid rgba(255, 255, 255, 0.2)',
+                                borderRadius: '4px',
+                                fontSize: '0.625rem',
+                                fontWeight: '600',
+                                padding: '2px 4px',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: '3px',
+                                backdropFilter: 'blur(3px)',
+                                zIndex: 2
+                              }}
+                              title="Definir esta foto como a capa do imóvel"
+                            >
+                              <Star size={9} />
+                              <span>Definir Capa</span>
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
