@@ -61,12 +61,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9905-9842',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 1,
     status: 'Ativo',
-    observacoes: 'Pintor qualificado para pinturas residenciais e comerciais.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -76,12 +76,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9982-0378',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 2,
     status: 'Ativo',
-    observacoes: 'Pintor profissional com experiência em interiores e fachadas.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -91,12 +91,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9970-3932',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 3,
     status: 'Ativo',
-    observacoes: 'Pintura geral e acabamentos para entrega de imóveis.',
+    observacoes: '',
     historicoServicos: []
   },
 
@@ -108,12 +108,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9918-6707',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Visita técnica / sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 4,
     status: 'Ativo',
-    observacoes: 'Eletricista profissional para manutenção, quadros e instalações.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -123,12 +123,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 8841-8593',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Visita técnica / sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 5,
     status: 'Ativo',
-    observacoes: 'Serviços elétricos em geral, troca de fiação e disjuntores.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -138,12 +138,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9907-3623',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Visita técnica / sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 6,
     status: 'Ativo',
-    observacoes: 'Manutenção elétrica preventiva e corretiva.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -153,12 +153,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9968-4449',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Visita técnica / sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 7,
     status: 'Ativo',
-    observacoes: 'Instalações elétricas residenciais e comerciais.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -168,12 +168,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9996-5554',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 8,
     status: 'Ativo',
-    observacoes: 'Profissional versátil: atende elétrica, pequenos reparos e alvenaria.',
+    observacoes: '',
     historicoServicos: []
   },
 
@@ -185,12 +185,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9953-9315',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Diária ou empreitada',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 9,
     status: 'Ativo',
-    observacoes: 'Pedreiro qualificado para reformas, pisos e alvenaria.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -200,12 +200,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9972-7212',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Diária ou empreitada',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 10,
     status: 'Ativo',
-    observacoes: 'Construção, reformas em geral e acabamentos.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -215,12 +215,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(31) 9700-2215',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 11,
     status: 'Ativo',
-    observacoes: 'Atende alvenaria, reformas e instalações elétricas.',
+    observacoes: '',
     historicoServicos: []
   },
 
@@ -232,12 +232,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9963-8020',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 12,
     status: 'Ativo',
-    observacoes: 'Carpintaria geral, madeiramento e estruturas.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -247,12 +247,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9908-2552',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 13,
     status: 'Ativo',
-    observacoes: 'Especialista em assentamento de portas, fechaduras e guarnições.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -262,12 +262,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9910-7019',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 14,
     status: 'Ativo',
-    observacoes: 'Instalação, ajustes e alinhamento de portas e marcos.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -277,12 +277,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9988-5212',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 15,
     status: 'Ativo',
-    observacoes: 'Assentamento de portas, fechaduras e pequenos reparos em madeira.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -292,12 +292,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9951-3920',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 16,
     status: 'Ativo',
-    observacoes: 'Serviços de marcenaria e carpintaria em geral.',
+    observacoes: '',
     historicoServicos: []
   },
 
@@ -309,12 +309,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9917-2110',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Visita técnica / sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 17,
     status: 'Ativo',
-    observacoes: 'Instalações hidráulicas, vazamentos, registros e desentupimentos.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -324,12 +324,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9731-5955',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 18,
     status: 'Ativo',
-    observacoes: 'Bombeiro hidráulico e especialista em churrasqueiras.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -339,12 +339,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9997-0866',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 19,
     status: 'Ativo',
-    observacoes: 'Serviços hidráulicos rápidos, conserto de tubulações e caixas d\'água.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -354,12 +354,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9926-6829',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 20,
     status: 'Ativo',
-    observacoes: 'Serviços integrados de hidráulica e instalações elétricas.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -369,12 +369,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9979-5241',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 21,
     status: 'Ativo',
-    observacoes: 'Atendimento versátil: hidráulica, parte elétrica e reparos em gesso.',
+    observacoes: '',
     historicoServicos: []
   },
 
@@ -386,12 +386,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9973-6252',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento por m²',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 22,
     status: 'Ativo',
-    observacoes: 'Forros em gesso, molduras, sancas e acabamento liso.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -401,12 +401,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9931-7852',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 23,
     status: 'Ativo',
-    observacoes: 'Gesso liso, rebaixamentos e divisórias drywall.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -416,12 +416,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9982-9277',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 24,
     status: 'Ativo',
-    observacoes: 'Serviços rápidos de gesso, forro e reparos.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -431,12 +431,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9936-7233',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 25,
     status: 'Ativo',
-    observacoes: 'Colocação e reparos de molduras, placas e forros.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -446,12 +446,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9944-8245',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 26,
     status: 'Ativo',
-    observacoes: 'Serviços de acabamento em gesso e reparos.',
+    observacoes: '',
     historicoServicos: []
   },
 
@@ -463,12 +463,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9917-4911',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 27,
     status: 'Ativo',
-    observacoes: 'Portões, grades de segurança, esquadrias e soldas em geral.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -478,12 +478,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9973-1481',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 28,
     status: 'Ativo',
-    observacoes: 'Consertos rápidos de portões, fechaduras e estruturas metálicas.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -493,12 +493,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 9968-5114',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 29,
     status: 'Ativo',
-    observacoes: 'Serralheria pesada e leve, portões eletrônicos e reformas.',
+    observacoes: '',
     historicoServicos: []
   },
   {
@@ -508,12 +508,12 @@ const DEFAULT_PRESTADORES = [
     telefone: '(33) 8886-8260',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento',
-    estrelas: 5,
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
     prioridadeFila: 30,
     status: 'Ativo',
-    observacoes: 'Soldas no local, consertos de grades e portões.',
+    observacoes: '',
     historicoServicos: []
   }
 ];
@@ -987,16 +987,19 @@ export default function PainelGestaoPortais() {
   // ================= PRESTADORES DE SERVIÇOS (ADMIN EXCLUSIVO) =================
   const [serviceProviders, setServiceProviders] = useState(() => {
     try {
-      const stored = localStorage.getItem('araujo_prestadores_servico_v3');
+      // Limpa dados de versões anteriores para garantir perfis zerados
+      try {
+        localStorage.removeItem('araujo_prestadores_servico');
+        localStorage.removeItem('araujo_prestadores_servico_v2');
+        localStorage.removeItem('araujo_prestadores_servico_v3');
+        localStorage.removeItem('araujo_prestadores_servico_v4');
+      } catch (_) {}
+
+      const stored = localStorage.getItem('araujo_prestadores_servico_v5');
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
-      // Limpa dados fictícios antigos
-      try {
-        localStorage.removeItem('araujo_prestadores_servico');
-        localStorage.removeItem('araujo_prestadores_servico_v2');
-      } catch (_) {}
     } catch (e) {
       console.warn('Erro ao carregar prestadores do localStorage', e);
     }
@@ -1006,7 +1009,7 @@ export default function PainelGestaoPortais() {
   const saveProviders = (newProviders) => {
     setServiceProviders(newProviders);
     try {
-      localStorage.setItem('araujo_prestadores_servico_v3', JSON.stringify(newProviders));
+      localStorage.setItem('araujo_prestadores_servico_v5', JSON.stringify(newProviders));
     } catch (e) {
       console.error('Erro ao salvar prestadores', e);
     }
@@ -1022,13 +1025,13 @@ export default function PainelGestaoPortais() {
   const [editingProvider, setEditingProvider] = useState(null);
   const [providerFormData, setProviderFormData] = useState({
     nome: '',
-    especialidade: 'Eletricista',
+    especialidade: 'Pintor',
     telefone: '',
     telefoneSecundario: '',
     chavePix: '',
-    bairrosAtendidos: 'Caratinga e região',
+    bairrosAtendidos: '',
     precoMedio: '',
-    estrelas: 5,
+    estrelas: 0,
     prioridadeFila: 1,
     status: 'Ativo',
     observacoes: ''
@@ -1096,13 +1099,13 @@ export default function PainelGestaoPortais() {
     setEditingProvider(null);
     setProviderFormData({
       nome: '',
-      especialidade: providerSpecialtyFilter !== 'todas' ? providerSpecialtyFilter : 'Eletricista',
+      especialidade: providerSpecialtyFilter !== 'todas' ? providerSpecialtyFilter : 'Pintor',
       telefone: '',
       telefoneSecundario: '',
       chavePix: '',
-      bairrosAtendidos: 'Caratinga e região',
+      bairrosAtendidos: '',
       precoMedio: '',
-      estrelas: 5,
+      estrelas: 0,
       prioridadeFila: serviceProviders.length + 1,
       status: 'Ativo',
       observacoes: ''
@@ -1254,8 +1257,12 @@ export default function PainelGestaoPortais() {
           return false;
         }
         if (providerStarsFilter !== 'todas') {
-          const minStars = Number(providerStarsFilter);
-          if ((p.estrelas || 0) < minStars) return false;
+          if (providerStarsFilter === '0') {
+            if ((p.estrelas || 0) !== 0) return false;
+          } else {
+            const minStars = Number(providerStarsFilter);
+            if ((p.estrelas || 0) < minStars) return false;
+          }
         }
         if (providerSearch.trim()) {
           const q = providerSearch.toLowerCase().trim();
@@ -2567,7 +2574,7 @@ export default function PainelGestaoPortais() {
             </div>
 
             {/* Stars Filter */}
-            <div style={{ minWidth: '150px' }}>
+            <div style={{ minWidth: '160px' }}>
               <select
                 value={providerStarsFilter}
                 onChange={e => setProviderStarsFilter(e.target.value)}
@@ -2583,7 +2590,8 @@ export default function PainelGestaoPortais() {
                   cursor: 'pointer'
                 }}
               >
-                <option value="todas">Todas as Estrelas</option>
+                <option value="todas">Todas as Avaliações</option>
+                <option value="0">Aguardando Avaliação (Zerados)</option>
                 <option value="5">⭐⭐⭐⭐⭐ (5 Estrelas)</option>
                 <option value="4">⭐⭐⭐⭐ (4+ Estrelas)</option>
                 <option value="3">⭐⭐⭐ (3+ Estrelas)</option>
@@ -2804,8 +2812,8 @@ export default function PainelGestaoPortais() {
                         <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
                           Qualificação Geral:
                         </span>
-                        <span style={{ fontSize: '0.75rem', color: '#fbbf24', fontWeight: 700 }}>
-                          {provider.estrelas} / 5 Estrelas ({histCount} trabalho{histCount === 1 ? '' : 's'})
+                        <span style={{ fontSize: '0.75rem', color: (provider.estrelas || 0) > 0 ? '#fbbf24' : 'var(--text-tertiary)', fontWeight: 700 }}>
+                          {(provider.estrelas || 0) > 0 ? `${provider.estrelas} / 5 Estrelas` : 'Aguardando Avaliação'} ({histCount} trabalho{histCount === 1 ? '' : 's'})
                         </span>
                       </div>
 
