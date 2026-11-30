@@ -995,27 +995,19 @@ export default function PainelGestaoPortais() {
 
         {isUserAdmin && (
           <button 
-            style={{
-              ...styles.subTabBtn(activeSubTab === 'prestadores'),
-              borderColor: activeSubTab === 'prestadores' ? '#f59e0b' : 'rgba(245, 158, 11, 0.35)',
-              background: activeSubTab === 'prestadores' 
-                ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(217, 119, 6, 0.3) 100%)' 
-                : 'rgba(245, 158, 11, 0.08)',
-              color: activeSubTab === 'prestadores' ? '#fde68a' : '#fbbf24',
-              boxShadow: activeSubTab === 'prestadores' ? '0 0 16px rgba(245, 158, 11, 0.3)' : 'none'
-            }} 
+            style={styles.subTabBtn(activeSubTab === 'prestadores')} 
             onClick={() => setActiveSubTab('prestadores')}
             title="Aba exclusiva para Administradores: Cadastro de prestadores, avaliação 5 estrelas e ordem de chamada"
           >
             <HardHat size={18} />
-            <span style={{ fontWeight: 600 }}>Prestadores de Serviços</span>
+            <span>Prestadores de Serviços</span>
             <span style={{ 
               fontSize: '0.6875rem', 
-              padding: '0.15rem 0.5rem', 
+              padding: '0.15rem 0.45rem', 
               borderRadius: '999px', 
-              background: 'rgba(245, 158, 11, 0.3)', 
-              color: '#fef3c7',
-              border: '1px solid rgba(245, 158, 11, 0.5)',
+              background: activeSubTab === 'prestadores' ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.08)', 
+              color: activeSubTab === 'prestadores' ? 'var(--bg-primary)' : 'var(--text-tertiary)',
+              border: activeSubTab === 'prestadores' ? '1px solid rgba(0, 0, 0, 0.15)' : '1px solid var(--glass-border)',
               fontWeight: 700,
               letterSpacing: '0.5px'
             }}>
@@ -2121,75 +2113,36 @@ export default function PainelGestaoPortais() {
       {activeSubTab === 'prestadores' && isUserAdmin && (
         <div style={styles.tabSection}>
           {/* Section Header */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '1rem',
-            padding: '1.25rem',
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(30, 41, 59, 0.4) 100%)',
-            borderRadius: '14px',
-            border: '1px solid rgba(245, 158, 11, 0.25)',
-            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
-          }}>
+          <div style={styles.sectionTitleRow}>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '0.375rem' }}>
-                <div style={{
-                  width: '36px',
-                  height: '36px',
-                  borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#ffffff',
-                  boxShadow: '0 2px 10px rgba(245, 158, 11, 0.35)'
-                }}>
-                  <HardHat size={20} />
-                </div>
-                <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#fef3c7', fontWeight: 700 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '0.25rem' }}>
+                <HardHat size={20} style={{ color: 'var(--accent-cyan)' }} />
+                <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', fontWeight: 700 }}>
                   Cadastro de Prestadores de Serviços & Fila de Chamada
                 </h3>
                 <span style={{
                   fontSize: '0.6875rem',
-                  padding: '0.2rem 0.55rem',
+                  padding: '0.15rem 0.5rem',
                   borderRadius: '999px',
-                  background: 'rgba(245, 158, 11, 0.25)',
-                  color: '#fde68a',
-                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  color: 'var(--text-secondary)',
+                  border: '1px solid var(--glass-border)',
                   fontWeight: 700,
                   letterSpacing: '0.5px'
                 }}>
                   ADMIN EXCLUSIVO
                 </span>
               </div>
-              <p style={{ margin: 0, fontSize: '0.85rem', color: 'rgba(254, 243, 199, 0.75)' }}>
-                Avalie o prestador com <strong>5 estrelas</strong> conforme os serviços realizados e defina a <strong>ordem de prioridade</strong> (quem é o 1º a ser chamado e reservas subsequentes).
-              </p>
+              <span style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)' }}>
+                Avalie o prestador com 5 estrelas e defina a ordem de prioridade de chamados (1º a ser chamado e reservas subsequentes).
+              </span>
             </div>
 
             <button
               onClick={handleOpenAddProvider}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.75rem 1.25rem',
-                borderRadius: '10px',
-                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                color: '#ffffff',
-                border: 'none',
-                fontWeight: 700,
-                fontSize: '0.875rem',
-                cursor: 'pointer',
-                boxShadow: '0 4px 14px rgba(245, 158, 11, 0.35)',
-                transition: 'transform 0.15s ease'
-              }}
-              onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
-              onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+              style={styles.btnActionPrimary}
             >
-              <Plus size={18} />
+              <Plus size={16} />
               <span>Novo Prestador</span>
             </button>
           </div>
@@ -2337,13 +2290,11 @@ export default function PainelGestaoPortais() {
                     key={provider.id}
                     style={{
                       background: 'var(--bg-secondary)',
-                      borderRadius: '14px',
+                      borderRadius: 'var(--border-radius-md)',
                       border: isFirstToCall 
-                        ? '1px solid rgba(245, 158, 11, 0.45)' 
+                        ? '1px solid rgba(255, 255, 255, 0.28)' 
                         : '1px solid var(--glass-border)',
-                      boxShadow: isFirstToCall 
-                        ? '0 4px 20px rgba(245, 158, 11, 0.12)' 
-                        : 'var(--card-shadow)',
+                      boxShadow: 'var(--card-shadow)',
                       padding: '1.25rem',
                       display: 'flex',
                       flexDirection: 'column',
@@ -2359,36 +2310,34 @@ export default function PainelGestaoPortais() {
                       alignItems: 'center',
                       gap: '0.5rem',
                       background: isFirstToCall 
-                        ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(217, 119, 6, 0.3) 100%)' 
+                        ? 'rgba(255, 255, 255, 0.06)' 
                         : isSecondToCall 
-                        ? 'rgba(56, 189, 248, 0.12)' 
-                        : 'rgba(255, 255, 255, 0.04)',
+                        ? 'rgba(255, 255, 255, 0.04)' 
+                        : 'rgba(255, 255, 255, 0.02)',
                       padding: '0.45rem 0.75rem',
                       borderRadius: '8px',
                       border: isFirstToCall 
-                        ? '1px solid rgba(245, 158, 11, 0.4)' 
-                        : isSecondToCall 
-                        ? '1px solid rgba(56, 189, 248, 0.25)' 
-                        : '1px solid rgba(255, 255, 255, 0.08)'
+                        ? '1px solid rgba(255, 255, 255, 0.2)' 
+                        : '1px solid var(--glass-border)'
                     }}>
                       {/* Priority Title */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
                         {isFirstToCall ? (
                           <>
                             <Sparkles size={14} style={{ color: '#fbbf24' }} />
-                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#fef3c7', letterSpacing: '0.3px' }}>
+                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '0.3px' }}>
                               ★ 1º A SER CHAMADO (PRIORIDADE)
                             </span>
                           </>
                         ) : isSecondToCall ? (
                           <>
-                            <Award size={14} style={{ color: '#38bdf8' }} />
-                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#bae6fd' }}>
+                            <Award size={14} style={{ color: 'var(--accent-cyan)' }} />
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
                               2º na Fila (Reserva Imediata)
                             </span>
                           </>
                         ) : (
-                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)' }}>
                             #{provider.prioridadeFila}º na Fila de Chamada
                           </span>
                         )}
@@ -2404,8 +2353,8 @@ export default function PainelGestaoPortais() {
                           style={{
                             padding: '0.2rem 0.4rem',
                             borderRadius: '4px',
-                            background: provider.prioridadeFila <= 1 ? 'transparent' : 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                            background: provider.prioridadeFila <= 1 ? 'transparent' : 'rgba(255, 255, 255, 0.08)',
+                            border: '1px solid var(--glass-border)',
                             color: provider.prioridadeFila <= 1 ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
                             cursor: provider.prioridadeFila <= 1 ? 'not-allowed' : 'pointer',
                             display: 'inline-flex',
@@ -2425,8 +2374,8 @@ export default function PainelGestaoPortais() {
                           style={{
                             padding: '0.2rem 0.4rem',
                             borderRadius: '4px',
-                            background: provider.prioridadeFila >= serviceProviders.length ? 'transparent' : 'rgba(255, 255, 255, 0.1)',
-                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                            background: provider.prioridadeFila >= serviceProviders.length ? 'transparent' : 'rgba(255, 255, 255, 0.08)',
+                            border: '1px solid var(--glass-border)',
                             color: provider.prioridadeFila >= serviceProviders.length ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
                             cursor: provider.prioridadeFila >= serviceProviders.length ? 'not-allowed' : 'pointer',
                             display: 'inline-flex',
@@ -2464,9 +2413,9 @@ export default function PainelGestaoPortais() {
                           fontSize: '0.75rem',
                           padding: '0.2rem 0.55rem',
                           borderRadius: '6px',
-                          background: 'rgba(56, 189, 248, 0.12)',
-                          color: 'var(--accent-cyan)',
-                          border: '1px solid rgba(56, 189, 248, 0.25)',
+                          background: 'rgba(255, 255, 255, 0.08)',
+                          color: 'var(--text-primary)',
+                          border: '1px solid var(--glass-border)',
                           fontWeight: 600
                         }}>
                           {provider.especialidade}
@@ -2630,7 +2579,7 @@ export default function PainelGestaoPortais() {
                           gap: '0.375rem',
                           padding: '0.55rem 0.75rem',
                           borderRadius: '8px',
-                          background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                          background: 'var(--accent-success)',
                           color: '#ffffff',
                           border: 'none',
                           fontSize: '0.8125rem',
@@ -2655,9 +2604,9 @@ export default function PainelGestaoPortais() {
                           gap: '0.35rem',
                           padding: '0.55rem 0.75rem',
                           borderRadius: '8px',
-                          background: 'rgba(245, 158, 11, 0.15)',
-                          border: '1px solid rgba(245, 158, 11, 0.35)',
-                          color: '#fde68a',
+                          background: 'rgba(255, 255, 255, 0.06)',
+                          border: '1px solid var(--glass-border)',
+                          color: 'var(--text-primary)',
                           fontSize: '0.8125rem',
                           fontWeight: 600,
                           cursor: 'pointer'
@@ -2713,7 +2662,7 @@ export default function PainelGestaoPortais() {
               <div style={{ ...styles.modalCard, maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.75rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <HardHat size={20} style={{ color: '#f59e0b' }} />
+                    <HardHat size={20} style={{ color: 'var(--accent-cyan)' }} />
                     <h3 style={{ color: 'var(--text-primary)', margin: 0, fontSize: '1.15rem' }}>
                       {editingProvider ? 'Editar Prestador de Serviços' : 'Cadastrar Novo Prestador de Serviços'}
                     </h3>
@@ -2932,7 +2881,6 @@ export default function PainelGestaoPortais() {
                     <button
                       type="submit"
                       className="btn btn-primary"
-                      style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', borderColor: '#f59e0b', color: '#ffffff' }}
                     >
                       {editingProvider ? 'Salvar Alterações' : 'Cadastrar Prestador'}
                     </button>
@@ -2948,7 +2896,7 @@ export default function PainelGestaoPortais() {
               <div style={{ ...styles.modalCard, maxWidth: '540px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.75rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                    <Award size={20} style={{ color: '#fbbf24' }} />
+                    <Award size={20} style={{ color: 'var(--accent-cyan)' }} />
                     <h3 style={{ color: 'var(--text-primary)', margin: 0, fontSize: '1.15rem' }}>
                       Avaliar Trabalho Realizado
                     </h3>
@@ -2964,13 +2912,13 @@ export default function PainelGestaoPortais() {
 
                 <div style={{
                   padding: '0.75rem',
-                  background: 'rgba(245, 158, 11, 0.1)',
+                  background: 'var(--bg-tertiary)',
                   borderRadius: '8px',
-                  border: '1px solid rgba(245, 158, 11, 0.25)',
+                  border: '1px solid var(--glass-border)',
                   marginBottom: '1rem',
                   fontSize: '0.875rem'
                 }}>
-                  <strong style={{ color: '#fde68a' }}>Prestador:</strong> {providerForWorkLog.nome} ({providerForWorkLog.especialidade})
+                  <strong style={{ color: 'var(--text-primary)' }}>Prestador:</strong> {providerForWorkLog.nome} ({providerForWorkLog.especialidade})
                 </div>
 
                 <form onSubmit={handleSaveWorkLog} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -3076,7 +3024,6 @@ export default function PainelGestaoPortais() {
                     <button
                       type="submit"
                       className="btn btn-primary"
-                      style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', borderColor: '#f59e0b', color: '#ffffff' }}
                     >
                       Salvar Avaliação
                     </button>
