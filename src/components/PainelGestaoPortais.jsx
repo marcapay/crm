@@ -38,136 +38,482 @@ import {
 } from 'lucide-react';
 
 const ESPECIALIDADES_PRESTADORES = [
-  'Eletricista',
-  'Encanador / Hidráulica',
-  'Chaveiro',
   'Pintor',
+  'Eletricista',
   'Pedreiro / Alvenaria',
-  'Ar-Condicionado / Refrigeração',
-  'Vidraceiro / Esquadrias',
-  'Gesso / Drywall',
-  'Marceneiro / Móveis',
-  'Calheiro / Telhadista',
-  'Desentupidora',
-  'Limpeza / Diarista / Pós-Obra',
+  'Carpinteiro / Marceneiro',
+  'Bombeiro Hidráulico',
+  'Gesseiro / Drywall',
   'Serralheiro',
-  'Jardinagem / Paisagismo',
+  'Chaveiro',
+  'Ar-Condicionado / Refrigeração',
+  'Limpeza / Diarista / Pós-Obra',
+  'Vidraceiro / Esquadrias',
   'Outro'
 ];
 
 const DEFAULT_PRESTADORES = [
+  // ================= PINTOR =================
   {
-    id: 'prov_1',
-    nome: 'Carlos Henrique Eletricista',
-    especialidade: 'Eletricista',
-    telefone: '(33) 99981-4420',
-    telefoneSecundario: '(33) 98844-1230',
-    chavePix: '33999814420',
-    bairrosAtendidos: 'Todos os bairros de Caratinga',
-    precoMedio: 'R$ 90,00 (visita técnica / hora inicial)',
-    estrelas: 5,
-    prioridadeFila: 1,
-    status: 'Ativo',
-    observacoes: 'Excelente pontualidade, atende emergências de curto-circuito e padrão Cemig. Muito elogiado pelos proprietários.',
-    historicoServicos: [
-      { id: 1, data: '2026-11-20', imovel: 'IM-0005 (Apto Esplanada)', servico: 'Troca de disjuntor geral e revisão de tomadas', nota: 5, valor: '180,00' },
-      { id: 2, data: '2026-10-15', imovel: 'IM-0002 (Casa Centro)', servico: 'Instalação de chuveiro 220v e fiação nova', nota: 5, valor: '150,00' }
-    ]
-  },
-  {
-    id: 'prov_2',
-    nome: 'Marcos & Filhos Hidráulica',
-    especialidade: 'Encanador / Hidráulica',
-    telefone: '(33) 99872-3311',
-    telefoneSecundario: '',
-    chavePix: 'marcoshiraulica@gmail.com',
-    bairrosAtendidos: 'Caratinga e Santa Cruz',
-    precoMedio: 'R$ 80,00 (visita / diagnóstico)',
-    estrelas: 5,
-    prioridadeFila: 1,
-    status: 'Ativo',
-    observacoes: 'Especialista em detecção de vazamentos ocultos e troca de registros. Dá garantia de 90 dias.',
-    historicoServicos: [
-      { id: 3, data: '2026-11-18', imovel: 'IM-0004 (Apto Centro)', servico: 'Desentupimento de ralo e troca de sifão', nota: 5, valor: '120,00' }
-    ]
-  },
-  {
-    id: 'prov_3',
-    nome: 'Chaveiro Central 24 Horas',
-    especialidade: 'Chaveiro',
-    telefone: '(33) 99912-8877',
-    telefoneSecundario: '(33) 3321-4560',
-    chavePix: '33999128877',
-    bairrosAtendidos: 'Atendimento 24h em toda a cidade',
-    precoMedio: 'R$ 70,00 a R$ 120,00',
-    estrelas: 5,
-    prioridadeFila: 1,
-    status: 'Ativo',
-    observacoes: 'Abertura rápida de portas residenciais e cópia de chaves tetra/pantográfica.',
-    historicoServicos: [
-      { id: 4, data: '2026-11-05', imovel: 'IM-0001 (Casa Limoeiro)', servico: 'Abertura emergencial e troca de cilindro', nota: 5, valor: '90,00' }
-    ]
-  },
-  {
-    id: 'prov_4',
-    nome: 'Roberto Pinturas & Acabamentos',
+    id: 'prov_pintor_1',
+    nome: 'Marcos - Pintor (Gamba)',
     especialidade: 'Pintor',
-    telefone: '(33) 98765-4321',
+    telefone: '(33) 9905-9842',
     telefoneSecundario: '',
-    chavePix: 'robertopinturas@hotmail.com',
+    chavePix: '',
     bairrosAtendidos: 'Caratinga e região',
-    precoMedio: 'Sob orçamento por m²',
-    estrelas: 4,
-    prioridadeFila: 1,
-    status: 'Ativo',
-    observacoes: 'Pintura interna e externa para entrega de imóveis desocupados. Caprichoso.',
-    historicoServicos: [
-      { id: 5, data: '2026-09-28', imovel: 'IM-0003 (Apto Santa Cruz)', servico: 'Pintura geral das paredes e teto na desocupação', nota: 4, valor: '1400,00' }
-    ]
-  },
-  {
-    id: 'prov_5',
-    nome: 'Valdir Alvenaria & Reformas',
-    especialidade: 'Pedreiro / Alvenaria',
-    telefone: '(33) 99155-2200',
-    telefoneSecundario: '',
-    chavePix: 'valdirreformas@pix.com',
-    bairrosAtendidos: 'Todos os bairros',
-    precoMedio: 'Diária R$ 180,00 (ou empreitada)',
-    estrelas: 4,
-    prioridadeFila: 1,
-    status: 'Ativo',
-    observacoes: 'Reparos de infiltração, pisos, azulejos e calçadas.',
-    historicoServicos: []
-  },
-  {
-    id: 'prov_6',
-    nome: 'ClimaFrio Ar-Condicionado',
-    especialidade: 'Ar-Condicionado / Refrigeração',
-    telefone: '(33) 99888-9900',
-    telefoneSecundario: '',
-    chavePix: 'climafrio@empresa.com.br',
-    bairrosAtendidos: 'Caratinga e Inhapim',
-    precoMedio: 'R$ 150,00 (higienização) / R$ 350,00 (instalação)',
+    precoMedio: 'Sob orçamento',
     estrelas: 5,
     prioridadeFila: 1,
     status: 'Ativo',
-    observacoes: 'Instalação, carga de gás e limpeza preventiva autorizada.',
+    observacoes: 'Pintor qualificado para pinturas residenciais e comerciais.',
     historicoServicos: []
   },
   {
-    id: 'prov_7',
-    nome: 'Lucas EletroReparos (Reserva)',
-    especialidade: 'Eletricista',
-    telefone: '(33) 98411-9090',
+    id: 'prov_pintor_2',
+    nome: 'Marco Aurélio - Pintor',
+    especialidade: 'Pintor',
+    telefone: '(33) 9982-0378',
     telefoneSecundario: '',
-    chavePix: '33984119090',
-    bairrosAtendidos: 'Bairro Esplanada e Centro',
-    precoMedio: 'R$ 80,00 a R$ 100,00',
-    estrelas: 4,
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
     prioridadeFila: 2,
     status: 'Ativo',
-    observacoes: 'Opção de reserva imediata caso o Carlos Henrique esteja em outro atendimento.',
+    observacoes: 'Pintor profissional com experiência em interiores e fachadas.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_pintor_3',
+    nome: 'Cássio - Pintor',
+    especialidade: 'Pintor',
+    telefone: '(33) 9970-3932',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 3,
+    status: 'Ativo',
+    observacoes: 'Pintura geral e acabamentos para entrega de imóveis.',
+    historicoServicos: []
+  },
+
+  // ================= ELETRICISTA =================
+  {
+    id: 'prov_eletricista_1',
+    nome: 'Horlando - Eletricista',
+    especialidade: 'Eletricista',
+    telefone: '(33) 9918-6707',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Visita técnica / sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 4,
+    status: 'Ativo',
+    observacoes: 'Eletricista profissional para manutenção, quadros e instalações.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_eletricista_2',
+    nome: 'Geovane Eletricista',
+    especialidade: 'Eletricista',
+    telefone: '(33) 8841-8593',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Visita técnica / sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 5,
+    status: 'Ativo',
+    observacoes: 'Serviços elétricos em geral, troca de fiação e disjuntores.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_eletricista_3',
+    nome: 'Josué Eletricista',
+    especialidade: 'Eletricista',
+    telefone: '(33) 9907-3623',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Visita técnica / sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 6,
+    status: 'Ativo',
+    observacoes: 'Manutenção elétrica preventiva e corretiva.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_eletricista_4',
+    nome: 'Marcos - Eletricista',
+    especialidade: 'Eletricista',
+    telefone: '(33) 9968-4449',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Visita técnica / sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 7,
+    status: 'Ativo',
+    observacoes: 'Instalações elétricas residenciais e comerciais.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_eletricista_5',
+    nome: 'Maxssuel - Faz Tudo (Eletricista / Pedreiro)',
+    especialidade: 'Eletricista',
+    telefone: '(33) 9996-5554',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 8,
+    status: 'Ativo',
+    observacoes: 'Profissional versátil: atende elétrica, pequenos reparos e alvenaria.',
+    historicoServicos: []
+  },
+
+  // ================= PEDREIRO =================
+  {
+    id: 'prov_pedreiro_1',
+    nome: 'Elias - Pedreiro',
+    especialidade: 'Pedreiro / Alvenaria',
+    telefone: '(33) 9953-9315',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Diária ou empreitada',
+    estrelas: 5,
+    prioridadeFila: 9,
+    status: 'Ativo',
+    observacoes: 'Pedreiro qualificado para reformas, pisos e alvenaria.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_pedreiro_2',
+    nome: 'Carlinhos - Pedreiro',
+    especialidade: 'Pedreiro / Alvenaria',
+    telefone: '(33) 9972-7212',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Diária ou empreitada',
+    estrelas: 5,
+    prioridadeFila: 10,
+    status: 'Ativo',
+    observacoes: 'Construção, reformas em geral e acabamentos.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_pedreiro_3',
+    nome: 'Tião - Pedreiro e Eletricista',
+    especialidade: 'Pedreiro / Alvenaria',
+    telefone: '(31) 9700-2215',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 11,
+    status: 'Ativo',
+    observacoes: 'Atende alvenaria, reformas e instalações elétricas.',
+    historicoServicos: []
+  },
+
+  // ================= CARPINTEIRO / MARCENEIRO =================
+  {
+    id: 'prov_carpinteiro_1',
+    nome: 'Cabeção - Carpinteiro',
+    especialidade: 'Carpinteiro / Marceneiro',
+    telefone: '(33) 9963-8020',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 12,
+    status: 'Ativo',
+    observacoes: 'Carpintaria geral, madeiramento e estruturas.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_carpinteiro_2',
+    nome: 'Carlos - Marceneiro / Carpinteiro (Assentar Porta)',
+    especialidade: 'Carpinteiro / Marceneiro',
+    telefone: '(33) 9908-2552',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 13,
+    status: 'Ativo',
+    observacoes: 'Especialista em assentamento de portas, fechaduras e guarnições.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_carpinteiro_3',
+    nome: 'Carlos Henrique - Carpinteiro (Instalar Porta)',
+    especialidade: 'Carpinteiro / Marceneiro',
+    telefone: '(33) 9910-7019',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 14,
+    status: 'Ativo',
+    observacoes: 'Instalação, ajustes e alinhamento de portas e marcos.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_carpinteiro_4',
+    nome: 'Edim - Marceneiro / Carpinteiro (Assentar Porta)',
+    especialidade: 'Carpinteiro / Marceneiro',
+    telefone: '(33) 9988-5212',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 15,
+    status: 'Ativo',
+    observacoes: 'Assentamento de portas, fechaduras e pequenos reparos em madeira.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_carpinteiro_5',
+    nome: 'Chiquinho - Carpinteiro / Marceneiro',
+    especialidade: 'Carpinteiro / Marceneiro',
+    telefone: '(33) 9951-3920',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 16,
+    status: 'Ativo',
+    observacoes: 'Serviços de marcenaria e carpintaria em geral.',
+    historicoServicos: []
+  },
+
+  // ================= BOMBEIRO HIDRÁULICO =================
+  {
+    id: 'prov_hidraulico_1',
+    nome: 'Welington - Bombeiro Hidráulico',
+    especialidade: 'Bombeiro Hidráulico',
+    telefone: '(33) 9917-2110',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Visita técnica / sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 17,
+    status: 'Ativo',
+    observacoes: 'Instalações hidráulicas, vazamentos, registros e desentupimentos.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_hidraulico_2',
+    nome: 'Fabiano - Bombeiro Hidráulico (Churrasqueiro)',
+    especialidade: 'Bombeiro Hidráulico',
+    telefone: '(33) 9731-5955',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 18,
+    status: 'Ativo',
+    observacoes: 'Bombeiro hidráulico e especialista em churrasqueiras.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_hidraulico_3',
+    nome: 'Jhon Wesley - Bombeiro Hidráulico (Filho)',
+    especialidade: 'Bombeiro Hidráulico',
+    telefone: '(33) 9997-0866',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 19,
+    status: 'Ativo',
+    observacoes: 'Serviços hidráulicos rápidos, conserto de tubulações e caixas d\'água.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_hidraulico_4',
+    nome: 'Vinicius - Bombeiro Hidráulico / Eletricista',
+    especialidade: 'Bombeiro Hidráulico',
+    telefone: '(33) 9926-6829',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 20,
+    status: 'Ativo',
+    observacoes: 'Serviços integrados de hidráulica e instalações elétricas.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_hidraulico_5',
+    nome: 'Wesley - Bombeiro / Eletricista / Gesseiro',
+    especialidade: 'Bombeiro Hidráulico',
+    telefone: '(33) 9979-5241',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 21,
+    status: 'Ativo',
+    observacoes: 'Atendimento versátil: hidráulica, parte elétrica e reparos em gesso.',
+    historicoServicos: []
+  },
+
+  // ================= GESSEIRO =================
+  {
+    id: 'prov_gesseiro_1',
+    nome: 'Fernando - Gesseiro (Marido da Bárbara)',
+    especialidade: 'Gesseiro / Drywall',
+    telefone: '(33) 9973-6252',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento por m²',
+    estrelas: 5,
+    prioridadeFila: 22,
+    status: 'Ativo',
+    observacoes: 'Forros em gesso, molduras, sancas e acabamento liso.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_gesseiro_2',
+    nome: 'Romildo - Gesseiro',
+    especialidade: 'Gesseiro / Drywall',
+    telefone: '(33) 9931-7852',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 23,
+    status: 'Ativo',
+    observacoes: 'Gesso liso, rebaixamentos e divisórias drywall.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_gesseiro_3',
+    nome: 'Netinho Gesso',
+    especialidade: 'Gesseiro / Drywall',
+    telefone: '(33) 9982-9277',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 24,
+    status: 'Ativo',
+    observacoes: 'Serviços rápidos de gesso, forro e reparos.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_gesseiro_4',
+    nome: 'Duda Gesso',
+    especialidade: 'Gesseiro / Drywall',
+    telefone: '(33) 9936-7233',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 25,
+    status: 'Ativo',
+    observacoes: 'Colocação e reparos de molduras, placas e forros.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_gesseiro_5',
+    nome: 'Dirceu - Gesso',
+    especialidade: 'Gesseiro / Drywall',
+    telefone: '(33) 9944-8245',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 26,
+    status: 'Ativo',
+    observacoes: 'Serviços de acabamento em gesso e reparos.',
+    historicoServicos: []
+  },
+
+  // ================= SERRALHEIRO =================
+  {
+    id: 'prov_serralheiro_1',
+    nome: 'Edmar Serralheiro',
+    especialidade: 'Serralheiro',
+    telefone: '(33) 9917-4911',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 27,
+    status: 'Ativo',
+    observacoes: 'Portões, grades de segurança, esquadrias e soldas em geral.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_serralheiro_2',
+    nome: 'José Márcio - Serralheiro',
+    especialidade: 'Serralheiro',
+    telefone: '(33) 9973-1481',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 28,
+    status: 'Ativo',
+    observacoes: 'Consertos rápidos de portões, fechaduras e estruturas metálicas.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_serralheiro_3',
+    nome: 'Paulão - Serralheiro',
+    especialidade: 'Serralheiro',
+    telefone: '(33) 9968-5114',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 29,
+    status: 'Ativo',
+    observacoes: 'Serralheria pesada e leve, portões eletrônicos e reformas.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_serralheiro_4',
+    nome: 'Wander - Serralheiro (Gomes)',
+    especialidade: 'Serralheiro',
+    telefone: '(33) 8886-8260',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento',
+    estrelas: 5,
+    prioridadeFila: 30,
+    status: 'Ativo',
+    observacoes: 'Soldas no local, consertos de grades e portões.',
     historicoServicos: []
   }
 ];
@@ -641,11 +987,16 @@ export default function PainelGestaoPortais() {
   // ================= PRESTADORES DE SERVIÇOS (ADMIN EXCLUSIVO) =================
   const [serviceProviders, setServiceProviders] = useState(() => {
     try {
-      const stored = localStorage.getItem('araujo_prestadores_servico');
+      const stored = localStorage.getItem('araujo_prestadores_servico_v3');
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
+      // Limpa dados fictícios antigos
+      try {
+        localStorage.removeItem('araujo_prestadores_servico');
+        localStorage.removeItem('araujo_prestadores_servico_v2');
+      } catch (_) {}
     } catch (e) {
       console.warn('Erro ao carregar prestadores do localStorage', e);
     }
@@ -655,7 +1006,7 @@ export default function PainelGestaoPortais() {
   const saveProviders = (newProviders) => {
     setServiceProviders(newProviders);
     try {
-      localStorage.setItem('araujo_prestadores_servico', JSON.stringify(newProviders));
+      localStorage.setItem('araujo_prestadores_servico_v3', JSON.stringify(newProviders));
     } catch (e) {
       console.error('Erro ao salvar prestadores', e);
     }
@@ -2113,9 +2464,17 @@ export default function PainelGestaoPortais() {
       {activeSubTab === 'prestadores' && isUserAdmin && (
         <div style={styles.tabSection}>
           {/* Section Header */}
-          <div style={styles.sectionTitleRow}>
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '1rem',
+            paddingBottom: '0.75rem',
+            borderBottom: '1px solid var(--glass-border)'
+          }}>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '0.25rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
                 <HardHat size={20} style={{ color: 'var(--accent-cyan)' }} />
                 <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', fontWeight: 700 }}>
                   Cadastro de Prestadores de Serviços & Fila de Chamada
@@ -2140,7 +2499,11 @@ export default function PainelGestaoPortais() {
 
             <button
               onClick={handleOpenAddProvider}
-              style={styles.btnActionPrimary}
+              style={{
+                ...styles.btnActionPrimary,
+                padding: '0.625rem 1.15rem',
+                fontSize: '0.85rem'
+              }}
             >
               <Plus size={16} />
               <span>Novo Prestador</span>
