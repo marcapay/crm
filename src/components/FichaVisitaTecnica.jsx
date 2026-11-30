@@ -2841,10 +2841,11 @@ export default function FichaVisitaTecnica() {
                           style={{
                             position: 'relative',
                             aspectRatio: '1',
-                            borderRadius: '8px',
+                            minHeight: '115px',
+                            borderRadius: '10px',
                             overflow: 'hidden',
                             border: isCover ? '2px solid var(--accent-cyan)' : '1px solid var(--glass-border)',
-                            boxShadow: isCover ? '0 0 10px rgba(56, 189, 248, 0.35)' : 'none',
+                            boxShadow: isCover ? '0 0 12px rgba(56, 189, 248, 0.45)' : 'none',
                             backgroundColor: 'var(--bg-tertiary)',
                             transition: 'all 0.2s ease'
                           }}
@@ -2857,51 +2858,53 @@ export default function FichaVisitaTecnica() {
                             title="Clique para abrir em tamanho real"
                           />
 
-                          {/* Selo de Marca d'Água */}
+                          {/* Selo de Marca d'Água Oficial */}
                           <span style={{
                             position: 'absolute',
-                            top: '4px',
-                            left: '4px',
-                            backgroundColor: 'rgba(8, 9, 13, 0.75)',
-                            color: 'var(--text-secondary)',
-                            fontSize: '0.6rem',
-                            fontWeight: '600',
-                            padding: '1px 5px',
-                            borderRadius: '3px',
+                            top: '5px',
+                            left: '5px',
+                            backgroundColor: 'rgba(8, 9, 13, 0.85)',
+                            color: 'var(--accent-cyan)',
+                            border: '1px solid rgba(56, 189, 248, 0.35)',
+                            fontSize: '0.625rem',
+                            fontWeight: '700',
+                            padding: '2px 5px',
+                            borderRadius: '4px',
                             display: 'flex',
                             alignItems: 'center',
-                            gap: '2px',
-                            backdropFilter: 'blur(3px)',
+                            gap: '3px',
+                            backdropFilter: 'blur(4px)',
                             pointerEvents: 'none',
-                            zIndex: 2
+                            zIndex: 20
                           }}>
-                            <ShieldCheck size={9} style={{ color: 'var(--accent-cyan)' }} />
+                            <ShieldCheck size={10} style={{ color: 'var(--accent-cyan)' }} />
                             <span>Marca</span>
                           </span>
 
-                          {/* Botão de Excluir */}
+                          {/* Botão de Excluir Foto */}
                           <button
                             type="button"
                             onClick={(e) => { e.stopPropagation(); handleRemoveImage(idx); }}
                             style={{
                               position: 'absolute',
-                              top: '4px',
-                              right: '4px',
-                              width: '22px',
-                              height: '22px',
+                              top: '5px',
+                              right: '5px',
+                              width: '24px',
+                              height: '24px',
                               borderRadius: '50%',
-                              backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                              backgroundColor: 'rgba(239, 68, 68, 0.95)',
                               color: '#ffffff',
-                              border: 'none',
+                              border: '1px solid rgba(255, 255, 255, 0.3)',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               cursor: 'pointer',
-                              zIndex: 3
+                              zIndex: 25,
+                              boxShadow: '0 2px 4px rgba(0,0,0,0.5)'
                             }}
                             title="Remover foto"
                           >
-                            <X size={12} />
+                            <X size={13} />
                           </button>
 
                           {/* Badge de Capa Principal ou Botão Definir Capa */}
@@ -2913,17 +2916,19 @@ export default function FichaVisitaTecnica() {
                               right: 0,
                               backgroundColor: 'var(--accent-cyan)',
                               color: '#08090d',
-                              fontSize: '0.625rem',
-                              fontWeight: '800',
-                              padding: '2px 4px',
+                              fontSize: '0.65rem',
+                              fontWeight: '900',
+                              padding: '4px 6px',
                               textAlign: 'center',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              gap: '2px',
-                              zIndex: 2
+                              gap: '4px',
+                              zIndex: 20,
+                              boxShadow: '0 -2px 6px rgba(0,0,0,0.4)',
+                              letterSpacing: '0.3px'
                             }}>
-                              <Star size={10} style={{ fill: '#08090d' }} />
+                              <Star size={11} style={{ fill: '#08090d', stroke: '#08090d' }} />
                               <span>CAPA PRINCIPAL</span>
                             </div>
                           ) : (
@@ -2932,27 +2937,28 @@ export default function FichaVisitaTecnica() {
                               onClick={(e) => { e.stopPropagation(); handleSetCoverImage(idx); }}
                               style={{
                                 position: 'absolute',
-                                bottom: '4px',
-                                left: '4px',
-                                right: '4px',
-                                backgroundColor: 'rgba(8, 9, 13, 0.85)',
+                                bottom: '5px',
+                                left: '5px',
+                                right: '5px',
+                                backgroundColor: 'rgba(8, 9, 13, 0.9)',
                                 color: '#ffffff',
-                                border: '1px solid rgba(255, 255, 255, 0.2)',
-                                borderRadius: '4px',
-                                fontSize: '0.625rem',
-                                fontWeight: '600',
-                                padding: '2px 4px',
+                                border: '1px solid rgba(255, 255, 255, 0.35)',
+                                borderRadius: '5px',
+                                fontSize: '0.65rem',
+                                fontWeight: '700',
+                                padding: '3px 6px',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
-                                gap: '3px',
-                                backdropFilter: 'blur(3px)',
-                                zIndex: 2
+                                gap: '4px',
+                                backdropFilter: 'blur(4px)',
+                                zIndex: 20,
+                                boxShadow: '0 2px 5px rgba(0,0,0,0.5)'
                               }}
-                              title="Definir esta foto como a capa do imóvel"
+                              title="Definir esta foto como a capa principal do imóvel"
                             >
-                              <Star size={9} />
+                              <Star size={10} style={{ color: 'var(--accent-cyan)' }} />
                               <span>Definir Capa</span>
                             </button>
                           )}

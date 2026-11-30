@@ -23,10 +23,20 @@
       if (window.pdfjsLib) {
         window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
       }
+      // Garante desativação e limpeza de Service Worker/caches legados para sempre carregar os componentes mais recentes
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/sw.js').catch(() => {});
-        });
+        navigator.serviceWorker.getRegistrations().then(function(regs) {
+          for (let reg of regs) {
+            reg.unregister();
+          }
+        }).catch(function() {});
+      }
+      if ('caches' in window) {
+        caches.keys().then(function(keys) {
+          for (let key of keys) {
+            caches.delete(key);
+          }
+        }).catch(function() {});
       }
     </script>
   </head>
