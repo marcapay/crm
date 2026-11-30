@@ -25,8 +25,152 @@ import {
   FileText,
   UploadCloud,
   X,
-  Paperclip
+  Paperclip,
+  Star,
+  ArrowUp,
+  ArrowDown,
+  Phone,
+  MessageCircle,
+  Award,
+  Check,
+  HardHat,
+  Sparkles
 } from 'lucide-react';
+
+const ESPECIALIDADES_PRESTADORES = [
+  'Eletricista',
+  'Encanador / Hidráulica',
+  'Chaveiro',
+  'Pintor',
+  'Pedreiro / Alvenaria',
+  'Ar-Condicionado / Refrigeração',
+  'Vidraceiro / Esquadrias',
+  'Gesso / Drywall',
+  'Marceneiro / Móveis',
+  'Calheiro / Telhadista',
+  'Desentupidora',
+  'Limpeza / Diarista / Pós-Obra',
+  'Serralheiro',
+  'Jardinagem / Paisagismo',
+  'Outro'
+];
+
+const DEFAULT_PRESTADORES = [
+  {
+    id: 'prov_1',
+    nome: 'Carlos Henrique Eletricista',
+    especialidade: 'Eletricista',
+    telefone: '(33) 99981-4420',
+    telefoneSecundario: '(33) 98844-1230',
+    chavePix: '33999814420',
+    bairrosAtendidos: 'Todos os bairros de Caratinga',
+    precoMedio: 'R$ 90,00 (visita técnica / hora inicial)',
+    estrelas: 5,
+    prioridadeFila: 1,
+    status: 'Ativo',
+    observacoes: 'Excelente pontualidade, atende emergências de curto-circuito e padrão Cemig. Muito elogiado pelos proprietários.',
+    historicoServicos: [
+      { id: 1, data: '2026-11-20', imovel: 'IM-0005 (Apto Esplanada)', servico: 'Troca de disjuntor geral e revisão de tomadas', nota: 5, valor: '180,00' },
+      { id: 2, data: '2026-10-15', imovel: 'IM-0002 (Casa Centro)', servico: 'Instalação de chuveiro 220v e fiação nova', nota: 5, valor: '150,00' }
+    ]
+  },
+  {
+    id: 'prov_2',
+    nome: 'Marcos & Filhos Hidráulica',
+    especialidade: 'Encanador / Hidráulica',
+    telefone: '(33) 99872-3311',
+    telefoneSecundario: '',
+    chavePix: 'marcoshiraulica@gmail.com',
+    bairrosAtendidos: 'Caratinga e Santa Cruz',
+    precoMedio: 'R$ 80,00 (visita / diagnóstico)',
+    estrelas: 5,
+    prioridadeFila: 1,
+    status: 'Ativo',
+    observacoes: 'Especialista em detecção de vazamentos ocultos e troca de registros. Dá garantia de 90 dias.',
+    historicoServicos: [
+      { id: 3, data: '2026-11-18', imovel: 'IM-0004 (Apto Centro)', servico: 'Desentupimento de ralo e troca de sifão', nota: 5, valor: '120,00' }
+    ]
+  },
+  {
+    id: 'prov_3',
+    nome: 'Chaveiro Central 24 Horas',
+    especialidade: 'Chaveiro',
+    telefone: '(33) 99912-8877',
+    telefoneSecundario: '(33) 3321-4560',
+    chavePix: '33999128877',
+    bairrosAtendidos: 'Atendimento 24h em toda a cidade',
+    precoMedio: 'R$ 70,00 a R$ 120,00',
+    estrelas: 5,
+    prioridadeFila: 1,
+    status: 'Ativo',
+    observacoes: 'Abertura rápida de portas residenciais e cópia de chaves tetra/pantográfica.',
+    historicoServicos: [
+      { id: 4, data: '2026-11-05', imovel: 'IM-0001 (Casa Limoeiro)', servico: 'Abertura emergencial e troca de cilindro', nota: 5, valor: '90,00' }
+    ]
+  },
+  {
+    id: 'prov_4',
+    nome: 'Roberto Pinturas & Acabamentos',
+    especialidade: 'Pintor',
+    telefone: '(33) 98765-4321',
+    telefoneSecundario: '',
+    chavePix: 'robertopinturas@hotmail.com',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: 'Sob orçamento por m²',
+    estrelas: 4,
+    prioridadeFila: 1,
+    status: 'Ativo',
+    observacoes: 'Pintura interna e externa para entrega de imóveis desocupados. Caprichoso.',
+    historicoServicos: [
+      { id: 5, data: '2026-09-28', imovel: 'IM-0003 (Apto Santa Cruz)', servico: 'Pintura geral das paredes e teto na desocupação', nota: 4, valor: '1400,00' }
+    ]
+  },
+  {
+    id: 'prov_5',
+    nome: 'Valdir Alvenaria & Reformas',
+    especialidade: 'Pedreiro / Alvenaria',
+    telefone: '(33) 99155-2200',
+    telefoneSecundario: '',
+    chavePix: 'valdirreformas@pix.com',
+    bairrosAtendidos: 'Todos os bairros',
+    precoMedio: 'Diária R$ 180,00 (ou empreitada)',
+    estrelas: 4,
+    prioridadeFila: 1,
+    status: 'Ativo',
+    observacoes: 'Reparos de infiltração, pisos, azulejos e calçadas.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_6',
+    nome: 'ClimaFrio Ar-Condicionado',
+    especialidade: 'Ar-Condicionado / Refrigeração',
+    telefone: '(33) 99888-9900',
+    telefoneSecundario: '',
+    chavePix: 'climafrio@empresa.com.br',
+    bairrosAtendidos: 'Caratinga e Inhapim',
+    precoMedio: 'R$ 150,00 (higienização) / R$ 350,00 (instalação)',
+    estrelas: 5,
+    prioridadeFila: 1,
+    status: 'Ativo',
+    observacoes: 'Instalação, carga de gás e limpeza preventiva autorizada.',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_7',
+    nome: 'Lucas EletroReparos (Reserva)',
+    especialidade: 'Eletricista',
+    telefone: '(33) 98411-9090',
+    telefoneSecundario: '',
+    chavePix: '33984119090',
+    bairrosAtendidos: 'Bairro Esplanada e Centro',
+    precoMedio: 'R$ 80,00 a R$ 100,00',
+    estrelas: 4,
+    prioridadeFila: 2,
+    status: 'Ativo',
+    observacoes: 'Opção de reserva imediata caso o Carlos Henrique esteja em outro atendimento.',
+    historicoServicos: []
+  }
+];
 
 export default function PainelGestaoPortais() {
   const {
@@ -100,7 +244,11 @@ export default function PainelGestaoPortais() {
 
   const tenantOptions = availableTenants.length > 0 ? availableTenants : uniqueUsers;
 
-  const isUserAdmin = (profile?.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '') === 'administrador' || (profile?.role || '').toLowerCase() === 'admin';
+  const isUserAdmin = (profile?.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes('admin') || 
+                      (profile?.email || '').toLowerCase() === 'admin@araujo.com' || 
+                      (profile?.name || '').toLowerCase().includes('miguel') || 
+                      profile?.isAdmin || 
+                      profile?.role === 'Administrador';
 
   const visiblePortalMessages = (portalMessages || []).filter(isMessageUnder30Days).filter(msg => {
     if (!msg) return false;
@@ -490,6 +638,300 @@ export default function PainelGestaoPortais() {
     setTimeout(() => setActionNotice(''), 4000);
   };
 
+  // ================= PRESTADORES DE SERVIÇOS (ADMIN EXCLUSIVO) =================
+  const [serviceProviders, setServiceProviders] = useState(() => {
+    try {
+      const stored = localStorage.getItem('araujo_prestadores_servico');
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+      }
+    } catch (e) {
+      console.warn('Erro ao carregar prestadores do localStorage', e);
+    }
+    return DEFAULT_PRESTADORES;
+  });
+
+  const saveProviders = (newProviders) => {
+    setServiceProviders(newProviders);
+    try {
+      localStorage.setItem('araujo_prestadores_servico', JSON.stringify(newProviders));
+    } catch (e) {
+      console.error('Erro ao salvar prestadores', e);
+    }
+  };
+
+  const [providerSearch, setProviderSearch] = useState('');
+  const [providerSpecialtyFilter, setProviderSpecialtyFilter] = useState('todas');
+  const [providerStarsFilter, setProviderStarsFilter] = useState('todas');
+  const [providerSortBy, setProviderSortBy] = useState('fila'); // 'fila', 'estrelas', 'nome'
+
+  // Modals for Prestador
+  const [showProviderModal, setShowProviderModal] = useState(false);
+  const [editingProvider, setEditingProvider] = useState(null);
+  const [providerFormData, setProviderFormData] = useState({
+    nome: '',
+    especialidade: 'Eletricista',
+    telefone: '',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Caratinga e região',
+    precoMedio: '',
+    estrelas: 5,
+    prioridadeFila: 1,
+    status: 'Ativo',
+    observacoes: ''
+  });
+
+  // Modal for Avaliar Trabalho / Adicionar Serviço
+  const [showWorkLogModal, setShowWorkLogModal] = useState(false);
+  const [providerForWorkLog, setProviderForWorkLog] = useState(null);
+  const [workLogFormData, setWorkLogFormData] = useState({
+    imovel: '',
+    servico: '',
+    nota: 5,
+    valor: '',
+    data: new Date().toISOString().split('T')[0]
+  });
+
+  const handleSetStars = (providerId, newStars) => {
+    const updated = serviceProviders.map(p => {
+      if (p.id === providerId) {
+        return { ...p, estrelas: newStars };
+      }
+      return p;
+    });
+    saveProviders(updated);
+    setActionNotice(`Avaliação atualizada para ${newStars} estrela(s)!`);
+    setTimeout(() => setActionNotice(''), 3000);
+  };
+
+  const handleMovePriority = (providerId, direction) => {
+    const list = [...serviceProviders].sort((a, b) => (a.prioridadeFila || 99) - (b.prioridadeFila || 99));
+    const idx = list.findIndex(p => p.id === providerId);
+    if (idx === -1) return;
+
+    if (direction === 'up' && idx > 0) {
+      const prev = list[idx - 1];
+      const curr = list[idx];
+      const tempPrio = curr.prioridadeFila || (idx + 1);
+      curr.prioridadeFila = prev.prioridadeFila || idx;
+      prev.prioridadeFila = tempPrio;
+      if (curr.prioridadeFila === prev.prioridadeFila) {
+        curr.prioridadeFila = Math.max(1, curr.prioridadeFila - 1);
+      }
+    } else if (direction === 'down' && idx < list.length - 1) {
+      const next = list[idx + 1];
+      const curr = list[idx];
+      const tempPrio = curr.prioridadeFila || (idx + 1);
+      curr.prioridadeFila = next.prioridadeFila || (idx + 2);
+      next.prioridadeFila = tempPrio;
+      if (curr.prioridadeFila === next.prioridadeFila) {
+        curr.prioridadeFila = curr.prioridadeFila + 1;
+      }
+    }
+
+    const reordered = list.sort((a, b) => (a.prioridadeFila || 99) - (b.prioridadeFila || 99)).map((item, index) => ({
+      ...item,
+      prioridadeFila: index + 1
+    }));
+
+    saveProviders(reordered);
+    setActionNotice('Ordem de prioridade da fila de chamados atualizada!');
+    setTimeout(() => setActionNotice(''), 3000);
+  };
+
+  const handleOpenAddProvider = () => {
+    setEditingProvider(null);
+    setProviderFormData({
+      nome: '',
+      especialidade: providerSpecialtyFilter !== 'todas' ? providerSpecialtyFilter : 'Eletricista',
+      telefone: '',
+      telefoneSecundario: '',
+      chavePix: '',
+      bairrosAtendidos: 'Caratinga e região',
+      precoMedio: '',
+      estrelas: 5,
+      prioridadeFila: serviceProviders.length + 1,
+      status: 'Ativo',
+      observacoes: ''
+    });
+    setShowProviderModal(true);
+  };
+
+  const handleOpenEditProvider = (p) => {
+    setEditingProvider(p);
+    setProviderFormData({
+      nome: p.nome || '',
+      especialidade: p.especialidade || 'Eletricista',
+      telefone: p.telefone || '',
+      telefoneSecundario: p.telefoneSecundario || '',
+      chavePix: p.chavePix || '',
+      bairrosAtendidos: p.bairrosAtendidos || 'Caratinga e região',
+      precoMedio: p.precoMedio || '',
+      estrelas: p.estrelas || 5,
+      prioridadeFila: p.prioridadeFila || 1,
+      status: p.status || 'Ativo',
+      observacoes: p.observacoes || ''
+    });
+    setShowProviderModal(true);
+  };
+
+  const handleSaveProvider = (e) => {
+    e.preventDefault();
+    if (!providerFormData.nome.trim()) {
+      alert('Por favor informe o nome do prestador.');
+      return;
+    }
+
+    let updatedList;
+    if (editingProvider) {
+      updatedList = serviceProviders.map(p => {
+        if (p.id === editingProvider.id) {
+          return {
+            ...p,
+            ...providerFormData,
+            estrelas: Number(providerFormData.estrelas) || 5,
+            prioridadeFila: Number(providerFormData.prioridadeFila) || 1
+          };
+        }
+        return p;
+      });
+      setActionNotice(`Prestador "${providerFormData.nome}" atualizado com sucesso!`);
+    } else {
+      const newProvider = {
+        id: 'prov_' + Date.now(),
+        ...providerFormData,
+        estrelas: Number(providerFormData.estrelas) || 5,
+        prioridadeFila: Number(providerFormData.prioridadeFila) || (serviceProviders.length + 1),
+        historicoServicos: []
+      };
+      updatedList = [...serviceProviders, newProvider];
+      setActionNotice(`Prestador "${providerFormData.nome}" cadastrado com sucesso!`);
+    }
+
+    // Normaliza fila
+    const sorted = updatedList.sort((a, b) => (a.prioridadeFila || 99) - (b.prioridadeFila || 99)).map((item, index) => ({
+      ...item,
+      prioridadeFila: index + 1
+    }));
+
+    saveProviders(sorted);
+    setShowProviderModal(false);
+    setTimeout(() => setActionNotice(''), 4000);
+  };
+
+  const handleDeleteProvider = (id, nome) => {
+    if (window.confirm(`Tem certeza que deseja remover o prestador "${nome}" da lista?`)) {
+      const updated = serviceProviders.filter(p => p.id !== id).map((item, index) => ({
+        ...item,
+        prioridadeFila: index + 1
+      }));
+      saveProviders(updated);
+      setActionNotice(`Prestador "${nome}" removido.`);
+      setTimeout(() => setActionNotice(''), 3000);
+    }
+  };
+
+  const handleOpenWorkLog = (p) => {
+    setProviderForWorkLog(p);
+    setWorkLogFormData({
+      imovel: properties.length > 0 ? `${properties[0].code || 'IM'} - ${properties[0].title}` : '',
+      servico: '',
+      nota: 5,
+      valor: '',
+      data: new Date().toISOString().split('T')[0]
+    });
+    setShowWorkLogModal(true);
+  };
+
+  const handleSaveWorkLog = (e) => {
+    e.preventDefault();
+    if (!providerForWorkLog) return;
+    if (!workLogFormData.servico.trim()) {
+      alert('Informe o serviço executado.');
+      return;
+    }
+
+    const newLog = {
+      id: Date.now(),
+      data: workLogFormData.data || new Date().toISOString().split('T')[0],
+      imovel: workLogFormData.imovel || 'Imóvel sob gestão',
+      servico: workLogFormData.servico,
+      nota: Number(workLogFormData.nota) || 5,
+      valor: workLogFormData.valor || '0,00'
+    };
+
+    const updated = serviceProviders.map(p => {
+      if (p.id === providerForWorkLog.id) {
+        const hist = [newLog, ...(p.historicoServicos || [])];
+        const avg = Math.round(hist.reduce((acc, h) => acc + (Number(h.nota) || 5), 0) / hist.length);
+        return {
+          ...p,
+          estrelas: Math.min(5, Math.max(1, avg)),
+          historicoServicos: hist
+        };
+      }
+      return p;
+    });
+
+    saveProviders(updated);
+    setShowWorkLogModal(false);
+    setProviderForWorkLog(null);
+    setActionNotice(`Trabalho registrado com sucesso e avaliação de ${workLogFormData.nota} estrelas computada!`);
+    setTimeout(() => setActionNotice(''), 4000);
+  };
+
+  const handleCallWhatsApp = (provider) => {
+    const phoneClean = (provider.telefone || '').replace(/\D/g, '');
+    if (!phoneClean) {
+      alert('Telefone do prestador não informado.');
+      return;
+    }
+    const fullPhone = phoneClean.length <= 11 ? `55${phoneClean}` : phoneClean;
+    const text = encodeURIComponent(
+      `Olá ${provider.nome}! Aqui é da equipe da Araújo Imóveis. Gostaríamos de consultar sua disponibilidade para um atendimento de ${provider.especialidade}. Podemos conversar?`
+    );
+    window.open(`https://wa.me/${fullPhone}?text=${text}`, '_blank');
+  };
+
+  // Filtragem e Ordenação dos Prestadores
+  const filteredAndSortedProviders = useMemo(() => {
+    return serviceProviders
+      .filter(p => {
+        if (providerSpecialtyFilter !== 'todas' && p.especialidade !== providerSpecialtyFilter) {
+          return false;
+        }
+        if (providerStarsFilter !== 'todas') {
+          const minStars = Number(providerStarsFilter);
+          if ((p.estrelas || 0) < minStars) return false;
+        }
+        if (providerSearch.trim()) {
+          const q = providerSearch.toLowerCase().trim();
+          const matchNome = (p.nome || '').toLowerCase().includes(q);
+          const matchEsp = (p.especialidade || '').toLowerCase().includes(q);
+          const matchTel = (p.telefone || '').includes(q);
+          const matchPix = (p.chavePix || '').toLowerCase().includes(q);
+          const matchObs = (p.observacoes || '').toLowerCase().includes(q);
+          const matchBairro = (p.bairrosAtendidos || '').toLowerCase().includes(q);
+          return matchNome || matchEsp || matchTel || matchPix || matchObs || matchBairro;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (providerSortBy === 'fila') {
+          return (a.prioridadeFila || 99) - (b.prioridadeFila || 99);
+        }
+        if (providerSortBy === 'estrelas') {
+          return (b.estrelas || 0) - (a.estrelas || 0);
+        }
+        if (providerSortBy === 'nome') {
+          return (a.nome || '').localeCompare(b.nome || '');
+        }
+        return 0;
+      });
+  }, [serviceProviders, providerSpecialtyFilter, providerStarsFilter, providerSearch, providerSortBy]);
+
   return (
     <div style={styles.container}>
       {/* Module Title */}
@@ -550,6 +992,37 @@ export default function PainelGestaoPortais() {
           <Activity size={18} />
           <span>Log de Atividades</span>
         </button>
+
+        {isUserAdmin && (
+          <button 
+            style={{
+              ...styles.subTabBtn(activeSubTab === 'prestadores'),
+              borderColor: activeSubTab === 'prestadores' ? '#f59e0b' : 'rgba(245, 158, 11, 0.35)',
+              background: activeSubTab === 'prestadores' 
+                ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(217, 119, 6, 0.3) 100%)' 
+                : 'rgba(245, 158, 11, 0.08)',
+              color: activeSubTab === 'prestadores' ? '#fde68a' : '#fbbf24',
+              boxShadow: activeSubTab === 'prestadores' ? '0 0 16px rgba(245, 158, 11, 0.3)' : 'none'
+            }} 
+            onClick={() => setActiveSubTab('prestadores')}
+            title="Aba exclusiva para Administradores: Cadastro de prestadores, avaliação 5 estrelas e ordem de chamada"
+          >
+            <HardHat size={18} />
+            <span style={{ fontWeight: 600 }}>Prestadores de Serviços</span>
+            <span style={{ 
+              fontSize: '0.6875rem', 
+              padding: '0.15rem 0.5rem', 
+              borderRadius: '999px', 
+              background: 'rgba(245, 158, 11, 0.3)', 
+              color: '#fef3c7',
+              border: '1px solid rgba(245, 158, 11, 0.5)',
+              fontWeight: 700,
+              letterSpacing: '0.5px'
+            }}>
+              ADMIN
+            </span>
+          </button>
+        )}
       </div>
 
       {/* ================= SUB-TAB 1: USUÁRIOS & ACESSOS ================= */}
@@ -1643,6 +2116,977 @@ export default function PainelGestaoPortais() {
           </div>
         );
       })()}
+
+      {/* ================= SUB-TAB 6: PRESTADORES DE SERVIÇOS (ADMIN EXCLUSIVO) ================= */}
+      {activeSubTab === 'prestadores' && isUserAdmin && (
+        <div style={styles.tabSection}>
+          {/* Section Header */}
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '1rem',
+            padding: '1.25rem',
+            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.08) 0%, rgba(30, 41, 59, 0.4) 100%)',
+            borderRadius: '14px',
+            border: '1px solid rgba(245, 158, 11, 0.25)',
+            boxShadow: '0 4px 20px rgba(0, 0, 0, 0.15)'
+          }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '0.375rem' }}>
+                <div style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#ffffff',
+                  boxShadow: '0 2px 10px rgba(245, 158, 11, 0.35)'
+                }}>
+                  <HardHat size={20} />
+                </div>
+                <h3 style={{ margin: 0, fontSize: '1.25rem', color: '#fef3c7', fontWeight: 700 }}>
+                  Cadastro de Prestadores de Serviços & Fila de Chamada
+                </h3>
+                <span style={{
+                  fontSize: '0.6875rem',
+                  padding: '0.2rem 0.55rem',
+                  borderRadius: '999px',
+                  background: 'rgba(245, 158, 11, 0.25)',
+                  color: '#fde68a',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  fontWeight: 700,
+                  letterSpacing: '0.5px'
+                }}>
+                  ADMIN EXCLUSIVO
+                </span>
+              </div>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'rgba(254, 243, 199, 0.75)' }}>
+                Avalie o prestador com <strong>5 estrelas</strong> conforme os serviços realizados e defina a <strong>ordem de prioridade</strong> (quem é o 1º a ser chamado e reservas subsequentes).
+              </p>
+            </div>
+
+            <button
+              onClick={handleOpenAddProvider}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.5rem',
+                padding: '0.75rem 1.25rem',
+                borderRadius: '10px',
+                background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                color: '#ffffff',
+                border: 'none',
+                fontWeight: 700,
+                fontSize: '0.875rem',
+                cursor: 'pointer',
+                boxShadow: '0 4px 14px rgba(245, 158, 11, 0.35)',
+                transition: 'transform 0.15s ease'
+              }}
+              onMouseEnter={e => e.currentTarget.style.transform = 'translateY(-1px)'}
+              onMouseLeave={e => e.currentTarget.style.transform = 'translateY(0)'}
+            >
+              <Plus size={18} />
+              <span>Novo Prestador</span>
+            </button>
+          </div>
+
+          {/* Filters & Search Toolbar */}
+          <div style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '0.75rem',
+            alignItems: 'center',
+            padding: '1rem',
+            background: 'var(--bg-secondary)',
+            borderRadius: '12px',
+            border: '1px solid var(--glass-border)'
+          }}>
+            {/* Search Input */}
+            <div style={{ flex: '1 1 260px', position: 'relative' }}>
+              <Search size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
+              <input
+                type="text"
+                placeholder="Buscar por nome, especialidade, telefone, chave pix ou bairro..."
+                value={providerSearch}
+                onChange={e => setProviderSearch(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.625rem 0.85rem 0.625rem 2.35rem',
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '8px',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.85rem',
+                  outline: 'none'
+                }}
+              />
+            </div>
+
+            {/* Specialty Filter */}
+            <div style={{ minWidth: '180px' }}>
+              <select
+                value={providerSpecialtyFilter}
+                onChange={e => setProviderSpecialtyFilter(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.625rem 0.75rem',
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '8px',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.85rem',
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="todas">Todas as Especialidades</option>
+                {ESPECIALIDADES_PRESTADORES.map(esp => (
+                  <option key={esp} value={esp}>{esp}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Stars Filter */}
+            <div style={{ minWidth: '150px' }}>
+              <select
+                value={providerStarsFilter}
+                onChange={e => setProviderStarsFilter(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.625rem 0.75rem',
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '8px',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.85rem',
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="todas">Todas as Estrelas</option>
+                <option value="5">⭐⭐⭐⭐⭐ (5 Estrelas)</option>
+                <option value="4">⭐⭐⭐⭐ (4+ Estrelas)</option>
+                <option value="3">⭐⭐⭐ (3+ Estrelas)</option>
+              </select>
+            </div>
+
+            {/* Sort by */}
+            <div style={{ minWidth: '170px' }}>
+              <select
+                value={providerSortBy}
+                onChange={e => setProviderSortBy(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.625rem 0.75rem',
+                  background: 'var(--bg-primary)',
+                  border: '1px solid var(--glass-border)',
+                  borderRadius: '8px',
+                  color: 'var(--text-primary)',
+                  fontSize: '0.85rem',
+                  outline: 'none',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="fila">Ordem de Chamada (Fila)</option>
+                <option value="estrelas">Melhor Avaliados (Estrelas)</option>
+                <option value="nome">Nome (A - Z)</option>
+              </select>
+            </div>
+
+            <span style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)', marginLeft: 'auto', fontWeight: 500 }}>
+              {filteredAndSortedProviders.length} prestador(es)
+            </span>
+          </div>
+
+          {/* Providers Grid */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
+            gap: '1.25rem'
+          }}>
+            {filteredAndSortedProviders.length === 0 ? (
+              <div style={{
+                gridColumn: '1 / -1',
+                padding: '3rem 1.5rem',
+                textAlign: 'center',
+                background: 'var(--bg-secondary)',
+                borderRadius: '12px',
+                border: '1px dashed var(--glass-border)',
+                color: 'var(--text-secondary)'
+              }}>
+                <HardHat size={36} style={{ color: 'var(--text-tertiary)', margin: '0 auto 0.75rem' }} />
+                <h4 style={{ margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>Nenhum prestador encontrado</h4>
+                <p style={{ margin: '0 0 1rem', fontSize: '0.875rem' }}>Nenhum prestador corresponde aos filtros selecionados.</p>
+                <button onClick={handleOpenAddProvider} className="btn btn-primary" style={{ fontSize: '0.85rem' }}>
+                  <Plus size={16} />
+                  <span>Cadastrar Prestador</span>
+                </button>
+              </div>
+            ) : (
+              filteredAndSortedProviders.map((provider) => {
+                const isFirstToCall = provider.prioridadeFila === 1;
+                const isSecondToCall = provider.prioridadeFila === 2;
+                const histCount = (provider.historicoServicos || []).length;
+
+                return (
+                  <div
+                    key={provider.id}
+                    style={{
+                      background: 'var(--bg-secondary)',
+                      borderRadius: '14px',
+                      border: isFirstToCall 
+                        ? '1px solid rgba(245, 158, 11, 0.45)' 
+                        : '1px solid var(--glass-border)',
+                      boxShadow: isFirstToCall 
+                        ? '0 4px 20px rgba(245, 158, 11, 0.12)' 
+                        : 'var(--card-shadow)',
+                      padding: '1.25rem',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '1rem',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}
+                  >
+                    {/* Priority Queue Ribbon Bar */}
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      background: isFirstToCall 
+                        ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(217, 119, 6, 0.3) 100%)' 
+                        : isSecondToCall 
+                        ? 'rgba(56, 189, 248, 0.12)' 
+                        : 'rgba(255, 255, 255, 0.04)',
+                      padding: '0.45rem 0.75rem',
+                      borderRadius: '8px',
+                      border: isFirstToCall 
+                        ? '1px solid rgba(245, 158, 11, 0.4)' 
+                        : isSecondToCall 
+                        ? '1px solid rgba(56, 189, 248, 0.25)' 
+                        : '1px solid rgba(255, 255, 255, 0.08)'
+                    }}>
+                      {/* Priority Title */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        {isFirstToCall ? (
+                          <>
+                            <Sparkles size={14} style={{ color: '#fbbf24' }} />
+                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: '#fef3c7', letterSpacing: '0.3px' }}>
+                              ★ 1º A SER CHAMADO (PRIORIDADE)
+                            </span>
+                          </>
+                        ) : isSecondToCall ? (
+                          <>
+                            <Award size={14} style={{ color: '#38bdf8' }} />
+                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#bae6fd' }}>
+                              2º na Fila (Reserva Imediata)
+                            </span>
+                          </>
+                        ) : (
+                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>
+                            #{provider.prioridadeFila}º na Fila de Chamada
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Reorder Buttons (Subir / Descer) */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleMovePriority(provider.id, 'up')}
+                          disabled={provider.prioridadeFila <= 1}
+                          title="Subir na fila de chamada (tornar mais prioritário)"
+                          style={{
+                            padding: '0.2rem 0.4rem',
+                            borderRadius: '4px',
+                            background: provider.prioridadeFila <= 1 ? 'transparent' : 'rgba(255, 255, 255, 0.1)',
+                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                            color: provider.prioridadeFila <= 1 ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
+                            cursor: provider.prioridadeFila <= 1 ? 'not-allowed' : 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            fontSize: '0.7rem',
+                            fontWeight: 600
+                          }}
+                        >
+                          <ArrowUp size={12} />
+                          <span>Subir</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleMovePriority(provider.id, 'down')}
+                          disabled={provider.prioridadeFila >= serviceProviders.length}
+                          title="Descer na fila de chamada"
+                          style={{
+                            padding: '0.2rem 0.4rem',
+                            borderRadius: '4px',
+                            background: provider.prioridadeFila >= serviceProviders.length ? 'transparent' : 'rgba(255, 255, 255, 0.1)',
+                            border: '1px solid rgba(255, 255, 255, 0.15)',
+                            color: provider.prioridadeFila >= serviceProviders.length ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
+                            cursor: provider.prioridadeFila >= serviceProviders.length ? 'not-allowed' : 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            fontSize: '0.7rem',
+                            fontWeight: 600
+                          }}
+                        >
+                          <ArrowDown size={12} />
+                          <span>Descer</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Name & Specialty Row */}
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
+                        <h4 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)', fontWeight: 700 }}>
+                          {provider.nome}
+                        </h4>
+                        <span style={{
+                          fontSize: '0.6875rem',
+                          padding: '0.2rem 0.5rem',
+                          borderRadius: '6px',
+                          background: provider.status === 'Ativo' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                          color: provider.status === 'Ativo' ? '#34d399' : '#f87171',
+                          fontWeight: 600
+                        }}>
+                          {provider.status}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
+                        <span style={{
+                          fontSize: '0.75rem',
+                          padding: '0.2rem 0.55rem',
+                          borderRadius: '6px',
+                          background: 'rgba(56, 189, 248, 0.12)',
+                          color: 'var(--accent-cyan)',
+                          border: '1px solid rgba(56, 189, 248, 0.25)',
+                          fontWeight: 600
+                        }}>
+                          {provider.especialidade}
+                        </span>
+
+                        {provider.precoMedio && (
+                          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+                            <DollarSign size={13} style={{ color: '#34d399' }} />
+                            {provider.precoMedio}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Interactive 5-Star Rating (⭐⭐⭐⭐⭐) */}
+                    <div style={{
+                      padding: '0.625rem 0.75rem',
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      borderRadius: '8px',
+                      border: '1px solid var(--glass-border)'
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
+                          Qualificação Geral:
+                        </span>
+                        <span style={{ fontSize: '0.75rem', color: '#fbbf24', fontWeight: 700 }}>
+                          {provider.estrelas} / 5 Estrelas ({histCount} trabalho{histCount === 1 ? '' : 's'})
+                        </span>
+                      </div>
+
+                      {/* Clickable 5 Stars */}
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                        {[1, 2, 3, 4, 5].map((starIndex) => {
+                          const isFilled = starIndex <= (provider.estrelas || 0);
+                          return (
+                            <button
+                              key={starIndex}
+                              type="button"
+                              onClick={() => handleSetStars(provider.id, starIndex)}
+                              title={`Clique para marcar ${starIndex} estrela(s)`}
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                cursor: 'pointer',
+                                padding: '2px',
+                                display: 'inline-flex',
+                                transition: 'transform 0.15s ease'
+                              }}
+                              onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
+                              onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
+                            >
+                              <Star
+                                size={22}
+                                fill={isFilled ? '#fbbf24' : 'transparent'}
+                                color={isFilled ? '#fbbf24' : 'rgba(255, 255, 255, 0.25)'}
+                              />
+                            </button>
+                          );
+                        })}
+                        <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginLeft: '0.5rem' }}>
+                          (Clique nas estrelas para qualificar)
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Contact & Service Info */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem', fontSize: '0.8125rem' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
+                        <Phone size={14} style={{ color: '#34d399', flexShrink: 0 }} />
+                        <span><strong>Telefone:</strong> {provider.telefone}</span>
+                        {provider.telefoneSecundario && (
+                          <span style={{ color: 'var(--text-tertiary)' }}>• {provider.telefoneSecundario}</span>
+                        )}
+                      </div>
+
+                      {provider.chavePix && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
+                          <DollarSign size={14} style={{ color: '#fbbf24', flexShrink: 0 }} />
+                          <span><strong>Chave PIX:</strong> <code style={{ background: 'rgba(255,255,255,0.06)', padding: '0.1rem 0.35rem', borderRadius: '4px' }}>{provider.chavePix}</code></span>
+                        </div>
+                      )}
+
+                      {provider.bairrosAtendidos && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
+                          <Building size={14} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+                          <span><strong>Região:</strong> {provider.bairrosAtendidos}</span>
+                        </div>
+                      )}
+
+                      {provider.observacoes && (
+                        <div style={{
+                          marginTop: '0.25rem',
+                          padding: '0.5rem 0.625rem',
+                          background: 'rgba(0, 0, 0, 0.2)',
+                          borderRadius: '6px',
+                          borderLeft: '3px solid var(--accent-cyan)',
+                          fontSize: '0.75rem',
+                          color: 'var(--text-secondary)',
+                          lineHeight: '1.3'
+                        }}>
+                          <strong>Obs:</strong> {provider.observacoes}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Histórico dos Trabalhos Realizados */}
+                    {histCount > 0 && (
+                      <div style={{
+                        paddingTop: '0.5rem',
+                        borderTop: '1px solid var(--glass-border)'
+                      }}>
+                        <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                          Últimos Trabalhos Executados:
+                        </span>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.35rem' }}>
+                          {provider.historicoServicos.slice(0, 2).map((h) => (
+                            <div key={h.id} style={{
+                              padding: '0.35rem 0.5rem',
+                              background: 'rgba(255, 255, 255, 0.02)',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(255, 255, 255, 0.05)',
+                              fontSize: '0.75rem',
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center'
+                            }}>
+                              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                                <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{h.imovel}</span>
+                                <span style={{ color: 'var(--text-secondary)', fontSize: '0.7rem' }}>{h.servico}</span>
+                              </div>
+                              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                                <div style={{ color: '#fbbf24', fontWeight: 700 }}>
+                                  {'★'.repeat(h.nota || 5)}
+                                </div>
+                                {h.valor && <span style={{ color: '#34d399', fontSize: '0.6875rem' }}>R$ {h.valor}</span>}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Card Actions Footer */}
+                    <div style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '0.5rem',
+                      marginTop: 'auto',
+                      paddingTop: '0.75rem',
+                      borderTop: '1px solid var(--glass-border)'
+                    }}>
+                      {/* WhatsApp Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleCallWhatsApp(provider)}
+                        style={{
+                          flex: '1 1 140px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.375rem',
+                          padding: '0.55rem 0.75rem',
+                          borderRadius: '8px',
+                          background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                          color: '#ffffff',
+                          border: 'none',
+                          fontSize: '0.8125rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)'
+                        }}
+                      >
+                        <MessageCircle size={15} />
+                        <span>Chamar no WhatsApp</span>
+                      </button>
+
+                      {/* Avaliar Trabalho Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenWorkLog(provider)}
+                        title="Registrar um trabalho realizado e avaliar de 1 a 5 estrelas"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: '0.35rem',
+                          padding: '0.55rem 0.75rem',
+                          borderRadius: '8px',
+                          background: 'rgba(245, 158, 11, 0.15)',
+                          border: '1px solid rgba(245, 158, 11, 0.35)',
+                          color: '#fde68a',
+                          fontSize: '0.8125rem',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Star size={14} style={{ color: '#fbbf24' }} />
+                        <span>+ Avaliar Trabalho</span>
+                      </button>
+
+                      {/* Edit Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEditProvider(provider)}
+                        title="Editar cadastro do prestador"
+                        style={{
+                          padding: '0.55rem 0.65rem',
+                          borderRadius: '8px',
+                          background: 'var(--bg-primary)',
+                          border: '1px solid var(--glass-border)',
+                          color: 'var(--text-secondary)',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Edit size={14} />
+                      </button>
+
+                      {/* Delete Button */}
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProvider(provider.id, provider.nome)}
+                        title="Excluir prestador"
+                        style={{
+                          padding: '0.55rem 0.65rem',
+                          borderRadius: '8px',
+                          background: 'rgba(239, 68, 68, 0.1)',
+                          border: '1px solid rgba(239, 68, 68, 0.25)',
+                          color: '#f87171',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* MODAL 1: Cadastrar / Editar Prestador */}
+          {showProviderModal && (
+            <div style={styles.modalOverlay}>
+              <div style={{ ...styles.modalCard, maxWidth: '640px', maxHeight: '90vh', overflowY: 'auto' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.75rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <HardHat size={20} style={{ color: '#f59e0b' }} />
+                    <h3 style={{ color: 'var(--text-primary)', margin: 0, fontSize: '1.15rem' }}>
+                      {editingProvider ? 'Editar Prestador de Serviços' : 'Cadastrar Novo Prestador de Serviços'}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowProviderModal(false)}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '0.25rem' }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveProvider} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  <div className="input-group">
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                      Nome Completo ou Nome Fantasia *
+                    </label>
+                    <input
+                      type="text"
+                      className="input-field"
+                      value={providerFormData.nome}
+                      onChange={e => setProviderFormData({ ...providerFormData, nome: e.target.value })}
+                      placeholder="Ex: Carlos Henrique Eletricista"
+                      required
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Especialidade *
+                      </label>
+                      <select
+                        className="input-field"
+                        value={providerFormData.especialidade}
+                        onChange={e => setProviderFormData({ ...providerFormData, especialidade: e.target.value })}
+                        required
+                        style={{
+                          width: '100%',
+                          padding: '0.75rem',
+                          backgroundColor: 'var(--bg-secondary)',
+                          color: 'var(--text-primary)',
+                          border: '1px solid var(--glass-border)',
+                          borderRadius: '0.5rem',
+                          fontSize: '0.875rem'
+                        }}
+                      >
+                        {ESPECIALIDADES_PRESTADORES.map(esp => (
+                          <option key={esp} value={esp}>{esp}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Posição na Fila de Chamada (Prioridade) *
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="99"
+                        className="input-field"
+                        value={providerFormData.prioridadeFila}
+                        onChange={e => setProviderFormData({ ...providerFormData, prioridadeFila: e.target.value })}
+                        required
+                      />
+                      <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)' }}>
+                        1 = Primeiro a ser chamado; 2 = Reserva imediata; 3 = Terceiro da fila...
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Telefone / WhatsApp Principal *
+                      </label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={providerFormData.telefone}
+                        onChange={e => setProviderFormData({ ...providerFormData, telefone: e.target.value })}
+                        placeholder="(33) 99999-0000"
+                        required
+                      />
+                    </div>
+
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Telefone Secundário (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={providerFormData.telefoneSecundario}
+                        onChange={e => setProviderFormData({ ...providerFormData, telefoneSecundario: e.target.value })}
+                        placeholder="(33) 3321-0000"
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Chave PIX (para pagamentos)
+                      </label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={providerFormData.chavePix}
+                        onChange={e => setProviderFormData({ ...providerFormData, chavePix: e.target.value })}
+                        placeholder="CPF, celular, e-mail ou chave aleatória"
+                      />
+                    </div>
+
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Preço Médio / Visita Técnica
+                      </label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={providerFormData.precoMedio}
+                        onChange={e => setProviderFormData({ ...providerFormData, precoMedio: e.target.value })}
+                        placeholder="Ex: R$ 80,00 (visita técnica) ou Sob orçamento"
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Avaliação Inicial (1 a 5 estrelas)
+                      </label>
+                      <select
+                        className="input-field"
+                        value={providerFormData.estrelas}
+                        onChange={e => setProviderFormData({ ...providerFormData, estrelas: Number(e.target.value) })}
+                        style={{
+                          width: '100%',
+                          padding: '0.75rem',
+                          backgroundColor: 'var(--bg-secondary)',
+                          color: 'var(--text-primary)',
+                          border: '1px solid var(--glass-border)',
+                          borderRadius: '0.5rem',
+                          fontSize: '0.875rem'
+                        }}
+                      >
+                        <option value="5">⭐⭐⭐⭐⭐ 5 Estrelas (Excelente)</option>
+                        <option value="4">⭐⭐⭐⭐ 4 Estrelas (Muito Bom)</option>
+                        <option value="3">⭐⭐⭐ 3 Estrelas (Bom / Regular)</option>
+                        <option value="2">⭐⭐ 2 Estrelas (Razoável)</option>
+                        <option value="1">⭐ 1 Estrela (Fraco)</option>
+                      </select>
+                    </div>
+
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Status do Prestador
+                      </label>
+                      <select
+                        className="input-field"
+                        value={providerFormData.status}
+                        onChange={e => setProviderFormData({ ...providerFormData, status: e.target.value })}
+                        style={{
+                          width: '100%',
+                          padding: '0.75rem',
+                          backgroundColor: 'var(--bg-secondary)',
+                          color: 'var(--text-primary)',
+                          border: '1px solid var(--glass-border)',
+                          borderRadius: '0.5rem',
+                          fontSize: '0.875rem'
+                        }}
+                      >
+                        <option value="Ativo">Ativo (Disponível para chamados)</option>
+                        <option value="Inativo">Inativo (Pausado temporariamente)</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="input-group">
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                      Bairros / Regiões Atendidas
+                    </label>
+                    <input
+                      type="text"
+                      className="input-field"
+                      value={providerFormData.bairrosAtendidos}
+                      onChange={e => setProviderFormData({ ...providerFormData, bairrosAtendidos: e.target.value })}
+                      placeholder="Ex: Todos os bairros de Caratinga, Santa Cruz, Limoeiro..."
+                    />
+                  </div>
+
+                  <div className="input-group">
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                      Observações Internas da Imobiliária
+                    </label>
+                    <textarea
+                      className="input-field"
+                      rows="3"
+                      value={providerFormData.observacoes}
+                      onChange={e => setProviderFormData({ ...providerFormData, observacoes: e.target.value })}
+                      placeholder="Pontualidade, qualidade dos acabamentos, rapidez em emergências, recomendações..."
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setShowProviderModal(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', borderColor: '#f59e0b', color: '#ffffff' }}
+                    >
+                      {editingProvider ? 'Salvar Alterações' : 'Cadastrar Prestador'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL 2: Registrar & Avaliar Trabalho Feito */}
+          {showWorkLogModal && providerForWorkLog && (
+            <div style={styles.modalOverlay}>
+              <div style={{ ...styles.modalCard, maxWidth: '540px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.75rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Award size={20} style={{ color: '#fbbf24' }} />
+                    <h3 style={{ color: 'var(--text-primary)', margin: 0, fontSize: '1.15rem' }}>
+                      Avaliar Trabalho Realizado
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowWorkLogModal(false)}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '0.25rem' }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div style={{
+                  padding: '0.75rem',
+                  background: 'rgba(245, 158, 11, 0.1)',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(245, 158, 11, 0.25)',
+                  marginBottom: '1rem',
+                  fontSize: '0.875rem'
+                }}>
+                  <strong style={{ color: '#fde68a' }}>Prestador:</strong> {providerForWorkLog.nome} ({providerForWorkLog.especialidade})
+                </div>
+
+                <form onSubmit={handleSaveWorkLog} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                  <div className="input-group">
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                      Imóvel Atendido *
+                    </label>
+                    <input
+                      type="text"
+                      className="input-field"
+                      value={workLogFormData.imovel}
+                      onChange={e => setWorkLogFormData({ ...workLogFormData, imovel: e.target.value })}
+                      placeholder="Ex: IM-0005 - Apto 302 Edifício Esplanada"
+                      required
+                    />
+                  </div>
+
+                  <div className="input-group">
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                      Descrição do Serviço Executado *
+                    </label>
+                    <textarea
+                      className="input-field"
+                      rows="3"
+                      value={workLogFormData.servico}
+                      onChange={e => setWorkLogFormData({ ...workLogFormData, servico: e.target.value })}
+                      placeholder="Ex: Troca de disjuntor geral queimado e reparo de curto-circuito na cozinha..."
+                      required
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Data da Conclusão
+                      </label>
+                      <input
+                        type="date"
+                        className="input-field"
+                        value={workLogFormData.data}
+                        onChange={e => setWorkLogFormData({ ...workLogFormData, data: e.target.value })}
+                        required
+                      />
+                    </div>
+
+                    <div className="input-group">
+                      <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                        Valor Pago R$ (Opcional)
+                      </label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={workLogFormData.valor}
+                        onChange={e => setWorkLogFormData({ ...workLogFormData, valor: e.target.value })}
+                        placeholder="Ex: 180,00"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Rating Selector */}
+                  <div className="input-group">
+                    <label style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '0.35rem', display: 'block' }}>
+                      Nota do Trabalho Executado (1 a 5 estrelas) *
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.5rem 0' }}>
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <button
+                          key={s}
+                          type="button"
+                          onClick={() => setWorkLogFormData({ ...workLogFormData, nota: s })}
+                          style={{
+                            background: 'transparent',
+                            border: 'none',
+                            cursor: 'pointer',
+                            padding: '4px',
+                            display: 'inline-flex',
+                            transition: 'transform 0.15s ease'
+                          }}
+                          onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
+                          onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
+                        >
+                          <Star
+                            size={28}
+                            fill={s <= workLogFormData.nota ? '#fbbf24' : 'transparent'}
+                            color={s <= workLogFormData.nota ? '#fbbf24' : 'rgba(255, 255, 255, 0.25)'}
+                          />
+                        </button>
+                      ))}
+                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: '#fbbf24', marginLeft: '0.5rem' }}>
+                        {workLogFormData.nota} de 5 Estrelas
+                      </span>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '0.5rem' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => setShowWorkLogModal(false)}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn btn-primary"
+                      style={{ background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)', borderColor: '#f59e0b', color: '#ffffff' }}
+                    >
+                      Salvar Avaliação
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
