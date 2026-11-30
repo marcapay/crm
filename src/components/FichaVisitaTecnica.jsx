@@ -122,6 +122,7 @@ export default function FichaVisitaTecnica() {
   const [isWatermarking, setIsWatermarking] = useState(false);
   const [watermarkProgress, setWatermarkProgress] = useState({ current: 0, total: 0 });
   const [selectedQrImovel, setSelectedQrImovel] = useState(null);
+  const [editingImovel, setEditingImovel] = useState(null);
 
   const getImovelPublicUrl = (imovel) => {
     if (!imovel) return '';
@@ -532,98 +533,14 @@ export default function FichaVisitaTecnica() {
 
   const handleOpenAddForm = () => {
     resetForm();
-    setViewMode('form');
+    setEditingImovel(null);
+    setViewMode('cadastro_imovel');
   };
 
   const handleOpenEditForm = (ficha) => {
     setEditingId(ficha.id);
-    setFormErrors({});
-    setSuccessMsg('');
-
-    const codeOrId = ficha.codigoImovel || ficha.code || ficha.id;
-    const knownPhotos = getKnownImovelPhotos(codeOrId, ficha.tipoImovel || ficha.tipo);
-
-    let initialPhotos = (Array.isArray(ficha.imagensImovel) && ficha.imagensImovel.length > 0)
-      ? ficha.imagensImovel
-      : (Array.isArray(ficha.fotos) && ficha.fotos.length > 0)
-        ? ficha.fotos
-        : (Array.isArray(ficha.images) && ficha.images.length > 0)
-          ? ficha.images
-          : (Array.isArray(ficha.details?.fotos) && ficha.details.fotos.length > 0)
-            ? ficha.details.fotos
-            : (Array.isArray(ficha.details?.imagensImovel) && ficha.details.imagensImovel.length > 0)
-              ? ficha.details.imagensImovel
-              : (ficha.photo && !ficha.photo.includes('photo-1560518883-ce09059eeffa') ? [ficha.photo] : []);
-
-    if (initialPhotos.length === 0 || (initialPhotos.length === 1 && initialPhotos[0].includes('photo-1560518883-ce09059eeffa'))) {
-      if (knownPhotos && knownPhotos.length > 0) {
-        initialPhotos = knownPhotos;
-      }
-    }
-
-    setFormData({
-      nomeFicha: ficha.nomeFicha || (ficha.codigoImovel ? `Ficha ${ficha.codigoImovel}` : ''),
-      nomeProprietario: ficha.nomeProprietario || '',
-      telefoneProprietario: ficha.telefoneProprietario || '',
-      emailProprietario: ficha.emailProprietario || '',
-      horarioContatoProprietario: ficha.horarioContatoProprietario || '',
-      linkWhatsapp: ficha.linkWhatsapp || '',
-      
-      tipoImovel: ficha.tipoImovel || 'Casa',
-      enderecoImovel: ficha.enderecoImovel || '',
-      bairroImovel: ficha.bairroImovel || '',
-      pontoReferenciaImovel: ficha.pontoReferenciaImovel || '',
-      linkLocalizacaoImovel: ficha.linkLocalizacaoImovel || '',
-      ocupacaoImovel: ficha.ocupacaoImovel || 'Vazio',
-      nomeAcesso: ficha.nomeAcesso || '',
-      telefoneAcesso: ficha.telefoneAcesso || '',
-      dificuldadeAcesso: ficha.dificuldadeAcesso || 'Não',
-      observacoesAcesso: ficha.observacoesAcesso || '',
-      aguaLigada: ficha.aguaLigada || 'Sim',
-      energiaLigada: ficha.energiaLigada || 'Sim',
-      animaisImovel: ficha.animaisImovel || 'Não',
-      observacoesImovel: ficha.observacoesImovel || '',
-      imagensImovel: initialPhotos,
-
-      valorPretendidoAluguel: ficha.valorPretendidoAluguel !== undefined ? ficha.valorPretendidoAluguel : (ficha.valorImovel !== undefined ? ficha.valorImovel : (ficha.precoPretendido || '')),
-      valorAvaliadoImobiliaria: ficha.valorAvaliadoImobiliaria !== undefined ? ficha.valorAvaliadoImobiliaria : '',
-      finalidadeImovel: ficha.finalidadeImovel || 'alugar',
-      valorImovel: ficha.valorImovel !== undefined ? ficha.valorImovel : (ficha.valorPretendidoAluguel || ''),
-      quartos: ficha.quartos !== undefined ? ficha.quartos : '',
-      banheiros: ficha.banheiros !== undefined ? ficha.banheiros : '',
-      vagas: ficha.vagas !== undefined ? ficha.vagas : '',
-      area: ficha.area !== undefined ? ficha.area : '',
-      publicarNoSite: ficha.publicarNoSite === true ? true : false,
-
-      dataVisita: ficha.dataVisita || defaultToday,
-      horarioVisita: ficha.horarioVisita || '09:00',
-      profissionalResponsavel: ficha.profissionalResponsavel || profile?.name || '',
-      proprietarioAcompanhara: ficha.proprietarioAcompanhara || 'Sim',
-      autorizacaoFotosVideos: ficha.autorizacaoFotosVideos || 'Sim',
-      confirmadoWhatsapp: ficha.confirmadoWhatsapp || 'Sim',
-
-      codigoImovel: ficha.codigoImovel || '',
-      dataCaptacao: ficha.dataCaptacao || defaultToday,
-      corretorResponsavel: ficha.corretorResponsavel || profile?.name || '',
-      linkWhatsappCorretor: ficha.linkWhatsappCorretor || ficha.whatsappCorretor || '',
-      origemCaptacao: ficha.origemCaptacao || 'WhatsApp',
-      status: ficha.status || 'Aguardando agendamento'
-    });
-
-    // Se as fotos não estiverem em memória no momento, busca automaticamente no IndexedDB
-    if (initialPhotos.length === 0 && (ficha.id || ficha.codigoImovel || ficha.code)) {
-      const searchKey = ficha.id || ficha.codigoImovel || ficha.code;
-      getPhotosFromIndexedDB(searchKey).then(idbPhotos => {
-        if (Array.isArray(idbPhotos) && idbPhotos.length > 0) {
-          setFormData(prev => ({
-            ...prev,
-            imagensImovel: idbPhotos
-          }));
-        }
-      });
-    }
-
-    setViewMode('form');
+    setEditingImovel(ficha);
+    setViewMode('cadastro_imovel');
   };
 
   const handleFieldChange = (field, value) => {
@@ -1086,22 +1003,33 @@ export default function FichaVisitaTecnica() {
       <FichaPrintTemplate 
         ficha={printData}
         isBlank={isBlankPrint}
-        onClose={() => setViewMode(editingId ? 'form' : 'list')}
+        onClose={() => setViewMode('list')}
         onPrint={() => window.print()}
       />
     );
   }
 
-  // Render Cadastro Completo de Imóvel (Padrão Eloos CRM)
+  // Render Cadastro / Edição Completa de Imóvel (Padrão Eloos CRM)
   if (viewMode === 'cadastro_imovel') {
     return (
       <div className="module-container" style={{ padding: '1.5rem', maxWidth: '1400px', margin: '0 auto' }}>
         <FormCadastroImovel 
-          onBack={() => setViewMode('list')}
-          onSaved={() => {
+          imovelToEdit={editingImovel}
+          onBack={() => {
+            setEditingImovel(null);
             setViewMode('list');
-            setSuccessMsg('Imóvel cadastrado com sucesso!');
+          }}
+          onSaved={() => {
+            setEditingImovel(null);
+            setViewMode('list');
+            setSuccessMsg(editingImovel ? 'Imóvel atualizado com sucesso!' : 'Imóvel cadastrado com sucesso!');
             setTimeout(() => setSuccessMsg(''), 4000);
+          }}
+          onPrintFilled={(data) => {
+            handlePrintFilled(data || editingImovel);
+          }}
+          onShowQrCode={(data) => {
+            setSelectedQrImovel(data || editingImovel);
           }}
         />
       </div>
@@ -1128,7 +1056,10 @@ export default function FichaVisitaTecnica() {
             <>
               <button 
                 type="button"
-                onClick={() => setViewMode('cadastro_imovel')}
+                onClick={() => {
+                  setEditingImovel(null);
+                  setViewMode('cadastro_imovel');
+                }}
                 style={{ 
                   display: 'inline-flex', 
                   alignItems: 'center', 
@@ -1451,7 +1382,11 @@ export default function FichaVisitaTecnica() {
                         }}
                       >
                         {/* Imagem do Imóvel com Badges */}
-                        <div style={{ position: 'relative', height: '180px', width: '100%', backgroundColor: '#000' }}>
+                        <div 
+                          onClick={() => handleOpenEditForm(imovel)}
+                          style={{ position: 'relative', height: '180px', width: '100%', backgroundColor: '#000', cursor: 'pointer' }}
+                          title="Clique para abrir e editar este imóvel"
+                        >
                           <img 
                             src={photo} 
                             alt={imovel.tituloImovel || 'Imóvel'} 
@@ -1519,7 +1454,11 @@ export default function FichaVisitaTecnica() {
                             </span>
                           </div>
 
-                          <h3 style={{ fontSize: '1rem', color: 'var(--text-primary)', margin: 0, fontWeight: '700', lineHeight: '1.3' }}>
+                          <h3 
+                            onClick={() => handleOpenEditForm(imovel)}
+                            style={{ fontSize: '1rem', color: 'var(--text-primary)', margin: 0, fontWeight: '700', lineHeight: '1.3', cursor: 'pointer' }}
+                            title="Clique para abrir e editar este imóvel"
+                          >
                             {imovel.tituloImovel || imovel.title || `${imovel.tipoImovel} no ${imovel.bairroImovel}`}
                           </h3>
 

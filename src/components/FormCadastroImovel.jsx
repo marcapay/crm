@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import ModalPreenchimentoIA from './ModalPreenchimentoIA';
-import { savePhotosToIndexedDB } from '../utils/imageStorage';
+import { savePhotosToIndexedDB, getPhotosFromIndexedDB } from '../utils/imageStorage';
+import { getKnownImovelPhotos } from '../utils/defaultImoveisPhotos';
 import { 
   applyWatermarkToImage, 
   applyWatermarkToMultipleImages, 
@@ -36,7 +37,11 @@ import {
   ShieldCheck,
   RefreshCw,
   Sliders,
-  Eye
+  Eye,
+  QrCode,
+  Printer,
+  Download,
+  Copy
 } from 'lucide-react';
 
 const DIFERENCIAIS_LIST = [
@@ -79,7 +84,212 @@ const DOCUMENTACAO_LIST = [
   'Outro'
 ];
 
-export default function FormCadastroImovel({ onBack, onSaved }) {
+// Helper para carregar estado inicial tanto para Novo Cadastro quanto para Edição de Imóvel já cadastrado
+function getInitialFormData(item) {
+  if (!item) {
+    return {
+      // 1. Dados do Proprietário
+      nomeProprietario: '',
+      telefoneProprietario: '',
+      emailProprietario: '',
+
+      // 2. Informações do Imóvel
+      codigo: '',
+      tipo: 'Casa',
+      tipoOutro: '',
+      uso: 'Residencial',
+      usoOutro: '',
+      finalidadeImovel: 'Para locação',
+      statusComercial: 'Disponível para locação',
+      finalidade: 'Locação',
+      finalidadeOutro: '',
+      finalidadeSite: 'alugar',
+      finalidadeSiteOutro: '',
+      publicarNoSite: true,
+      status: 'Disponível',
+      statusOutro: '',
+      titulo: '',
+      destaque: false,
+      exclusividade: false,
+
+      // 3. Localização
+      cep: '',
+      endereco: '',
+      numero: '',
+      complemento: '',
+      bairro: '',
+      cidade: 'Caratinga',
+      estado: 'MG',
+      condominio: '',
+      quadra: '',
+      lote: '',
+      linkMaps: '',
+      mostrarEnderecoExato: true,
+
+      // 4. Valores e Negociação
+      valorImovel: '',
+      valorCondominio: '',
+      iptuAnual: '',
+      taxasExtras: '',
+      mostrarValoresFicha: true,
+      entradaMinima: '',
+      qtdParcelas: '',
+      valorParcela: '',
+      comissaoPercent: '5',
+      comissaoValor: '',
+      aceitaFinanciamento: false,
+      aceitaFgts: false,
+      aceitaPermuta: false,
+      aceitaVeiculo: false,
+      parcelamentoDireto: false,
+
+      // 5. Características do Imóvel
+      areaTotal: '',
+      areaConstruida: '',
+      quartos: '',
+      suites: '',
+      banheiros: '',
+      vagas: '',
+      salas: '',
+      copas: '',
+      cozinhas: '',
+      lavabos: '',
+      porteiraFechada: false,
+      conjugado: false,
+      geminada: false,
+
+      // 6. Diferenciais (Lazer e Estrutura)
+      diferenciais: [],
+      diferenciaisOutro: '',
+
+      // 7. Descrição e Textos
+      descricao: '',
+
+      // 8. Documentação
+      documentacao: [],
+      documentacaoOutro: '',
+
+      // 9. Fotos e Mídias
+      fotos: [],
+      linkYoutube: '',
+      linkTourVirtual: '',
+
+      // 10. Documentos Internos (Privado)
+      observacoesInternas: '',
+      aceitouTermos: true
+    };
+  }
+
+  const d = item.details || {};
+  const code = (item.codigoImovel || item.code || item.codigo || '').toUpperCase();
+  const knownPhotos = getKnownImovelPhotos(code || item.id, item.tipoImovel || item.tipo);
+
+  let photos = [];
+  if (Array.isArray(item.fotos) && item.fotos.length > 0) photos = item.fotos;
+  else if (Array.isArray(item.imagensImovel) && item.imagensImovel.length > 0) photos = item.imagensImovel;
+  else if (Array.isArray(item.images) && item.images.length > 0) photos = item.images;
+  else if (Array.isArray(d.fotos) && d.fotos.length > 0) photos = d.fotos;
+  else if (Array.isArray(d.imagensImovel) && d.imagensImovel.length > 0) photos = d.imagensImovel;
+  else if (item.photo && !item.photo.includes('photo-1560518883-ce09059eeffa')) photos = [item.photo];
+
+  if (photos.length === 0 && knownPhotos && knownPhotos.length > 0) {
+    photos = knownPhotos;
+  }
+
+  const preco = item.valorImovel !== undefined && item.valorImovel !== '' 
+    ? item.valorImovel 
+    : (item.price !== undefined && item.price !== '' 
+      ? item.price 
+      : (item.rentValue !== undefined && item.rentValue !== '' 
+        ? item.rentValue 
+        : (item.valorPretendidoAluguel !== undefined && item.valorPretendidoAluguel !== '' 
+          ? item.valorPretendidoAluguel 
+          : (item.valorPretendidoVenda || ''))));
+
+  return {
+    nomeProprietario: item.nomeProprietario || item.ownerName || d.nomeProprietario || '',
+    telefoneProprietario: item.telefoneProprietario || item.ownerPhone || d.telefoneProprietario || '',
+    emailProprietario: item.emailProprietario || d.emailProprietario || '',
+
+    codigo: code,
+    tipo: item.tipoImovel || item.tipo || item.type || d.tipo || 'Casa',
+    tipoOutro: item.tipoOutro || d.tipoOutro || '',
+    uso: item.usoImovel || item.uso || d.uso || 'Residencial',
+    usoOutro: item.usoOutro || d.usoOutro || '',
+    finalidadeImovel: item.finalidadeImovel || d.finalidadeImovel || ((item.transaction === 'comprar' || (item.finalidadeSite || '').includes('comprar')) ? 'Para venda' : 'Para locação'),
+    statusComercial: item.statusComercial || item.status || d.statusComercial || 'Disponível para locação',
+    finalidade: item.finalidade || d.finalidade || ((item.transaction === 'comprar') ? 'Venda' : 'Locação'),
+    finalidadeOutro: item.finalidadeOutro || d.finalidadeOutro || '',
+    finalidadeSite: item.finalidadeSite || item.transaction || d.finalidadeSite || 'alugar',
+    finalidadeSiteOutro: item.finalidadeSiteOutro || d.finalidadeSiteOutro || '',
+    publicarNoSite: item.publicarNoSite !== false,
+    status: item.status || d.status || 'Disponível',
+    statusOutro: item.statusOutro || d.statusOutro || '',
+    titulo: item.tituloImovel || item.title || item.titulo || d.titulo || '',
+    destaque: item.featured !== undefined ? Boolean(item.featured) : (item.destaque !== undefined ? Boolean(item.destaque) : Boolean(d.destaque)),
+    exclusividade: Boolean(item.exclusividade || d.exclusividade),
+
+    cep: item.cep || d.cep || '',
+    endereco: item.enderecoImovel || item.endereco || item.address || d.endereco || '',
+    numero: item.numero || d.numero || '',
+    complemento: item.complemento || d.complemento || '',
+    bairro: item.bairroImovel || item.bairro || item.neighborhood || d.bairro || '',
+    cidade: item.cidadeImovel || item.cidade || item.city || d.cidade || 'Caratinga',
+    estado: item.estadoImovel || item.estado || d.estado || 'MG',
+    condominio: item.condominio || d.condominio || '',
+    quadra: item.quadra || d.quadra || '',
+    lote: item.lote || d.lote || '',
+    linkMaps: item.linkMaps || item.linkLocalizacaoImovel || d.linkMaps || '',
+    mostrarEnderecoExato: item.mostrarEnderecoExato !== false,
+
+    valorImovel: preco ? String(preco) : '',
+    valorCondominio: (item.valorCondominio !== undefined ? item.valorCondominio : (item.condoFee !== undefined ? item.condoFee : (item.condominiumValue || d.valorCondominio || ''))),
+    iptuAnual: (item.iptuAnual !== undefined ? item.iptuAnual : (item.iptu !== undefined ? item.iptu : (item.iptuValue || d.iptuAnual || ''))),
+    taxasExtras: item.taxasExtras || d.taxasExtras || '',
+    mostrarValoresFicha: item.mostrarValoresFicha !== false,
+    entradaMinima: item.entradaMinima || d.entradaMinima || '',
+    qtdParcelas: item.qtdParcelas || d.qtdParcelas || '',
+    valorParcela: item.valorParcela || d.valorParcela || '',
+    comissaoPercent: item.comissaoPercent || d.comissaoPercent || '5',
+    comissaoValor: item.comissaoValor || d.comissaoValor || '',
+    aceitaFinanciamento: Boolean(item.aceitaFinanciamento || d.aceitaFinanciamento || (Array.isArray(item.features) && item.features.some(f => f.includes('Financiamento')))),
+    aceitaFgts: Boolean(item.aceitaFgts || d.aceitaFgts || (Array.isArray(item.features) && item.features.some(f => f.includes('FGTS')))),
+    aceitaPermuta: Boolean(item.aceitaPermuta || d.aceitaPermuta || (Array.isArray(item.features) && item.features.some(f => f.includes('Permuta')))),
+    aceitaVeiculo: Boolean(item.aceitaVeiculo || d.aceitaVeiculo || (Array.isArray(item.features) && item.features.some(f => f.includes('Veículo')))),
+    parcelamentoDireto: Boolean(item.parcelamentoDireto || d.parcelamentoDireto),
+
+    areaTotal: String(item.areaTotal || item.area || d.areaTotal || ''),
+    areaConstruida: String(item.areaConstruida || item.area || d.areaConstruida || ''),
+    quartos: String(item.quartos !== undefined ? item.quartos : (item.bedrooms !== undefined ? item.bedrooms : (d.quartos || ''))),
+    suites: String(item.suites !== undefined ? item.suites : (d.suites || '')),
+    banheiros: String(item.banheiros !== undefined ? item.banheiros : (item.bathrooms !== undefined ? item.bathrooms : (d.banheiros || ''))),
+    vagas: String(item.vagas !== undefined ? item.vagas : (item.parkingSpots !== undefined ? item.parkingSpots : (d.vagas || ''))),
+    salas: String(item.salas || d.salas || ''),
+    copas: String(item.copas || d.copas || ''),
+    cozinhas: String(item.cozinhas || d.cozinhas || ''),
+    lavabos: String(item.lavabos || d.lavabos || ''),
+    porteiraFechada: Boolean(item.porteiraFechada || d.porteiraFechada || (Array.isArray(item.features) && item.features.includes('Porteira Fechada'))),
+    conjugado: Boolean(item.conjugado || d.conjugado || (Array.isArray(item.features) && item.features.includes('Conjugado'))),
+    geminada: Boolean(item.geminada || d.geminada || (Array.isArray(item.features) && item.features.includes('Casa Geminada'))),
+
+    diferenciais: Array.isArray(item.diferenciais) ? item.diferenciais : (Array.isArray(item.caracteristicasDiferenciais) ? item.caracteristicasDiferenciais : (Array.isArray(d.diferenciais) ? d.diferenciais : (Array.isArray(item.features) ? item.features : []))),
+    diferenciaisOutro: item.diferenciaisOutro || d.diferenciaisOutro || '',
+
+    descricao: item.descricaoGeral || item.descricao || item.description || d.descricao || '',
+
+    documentacao: Array.isArray(item.documentacao) ? item.documentacao : (Array.isArray(d.documentacao) ? d.documentacao : []),
+    documentacaoOutro: item.documentacaoOutro || d.documentacaoOutro || '',
+
+    fotos: photos,
+    linkYoutube: item.linkYoutube || d.linkYoutube || '',
+    linkTourVirtual: item.linkTourVirtual || d.linkTourVirtual || '',
+
+    observacoesInternas: item.observacoesInternas || item.observacoesImovel || d.observacoesInternas || '',
+    aceitouTermos: true
+  };
+}
+
+export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPrintFilled, onShowQrCode }) {
   const { 
     properties = [], 
     setProperties, 
@@ -96,6 +306,8 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
   const [loadingCep, setLoadingCep] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [successToast, setSuccessToast] = useState('');
   const [errorToast, setErrorToast] = useState('');
 
@@ -110,101 +322,68 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
     setWatermarkConfig(updated);
   };
 
-  // Initial State based on elooscrmimobiliario.com.br/cadastro-imovel
-  const [formData, setFormData] = useState({
-    // 1. Dados do Proprietário
-    nomeProprietario: '',
-    telefoneProprietario: '',
-    emailProprietario: '',
+  // Initial State baseado em getInitialFormData (suporta criação ou edição de imóvel existente)
+  const [formData, setFormData] = useState(() => getInitialFormData(imovelToEdit));
 
-    // 2. Informações do Imóvel
-    codigo: '',
-    tipo: 'Casa',
-    tipoOutro: '',
-    uso: 'Residencial',
-    usoOutro: '',
-    finalidadeImovel: 'Para locação', // 'Para locação' | 'Para venda' | 'Para venda e locação'
-    statusComercial: 'Disponível para locação', // 9 classificações do ciclo de vida
-    finalidade: 'Locação',
-    finalidadeOutro: '',
-    finalidadeSite: 'alugar',
-    finalidadeSiteOutro: '',
-    publicarNoSite: true,
-    status: 'Disponível',
-    statusOutro: '',
-    titulo: '',
-    destaque: false,
-    exclusividade: false,
-
-    // 3. Localização
-    cep: '',
-    endereco: '',
-    numero: '',
-    complemento: '',
-    bairro: '',
-    cidade: 'Caratinga',
-    estado: 'MG',
-    condominio: '',
-    quadra: '',
-    lote: '',
-    linkMaps: '',
-    mostrarEnderecoExato: true,
-
-    // 4. Valores e Negociação
-    valorImovel: '',
-    valorCondominio: '',
-    iptuAnual: '',
-    taxasExtras: '',
-    mostrarValoresFicha: true,
-    entradaMinima: '',
-    qtdParcelas: '',
-    valorParcela: '',
-    comissaoPercent: '5',
-    comissaoValor: '',
-    aceitaFinanciamento: false,
-    aceitaFgts: false,
-    aceitaPermuta: false,
-    aceitaVeiculo: false,
-    parcelamentoDireto: false,
-
-    // 5. Características do Imóvel
-    areaTotal: '',
-    areaConstruida: '',
-    quartos: '',
-    suites: '',
-    banheiros: '',
-    vagas: '',
-    salas: '',
-    copas: '',
-    cozinhas: '',
-    lavabos: '',
-    porteiraFechada: false,
-    conjugado: false,
-    geminada: false,
-
-    // 6. Diferenciais (Lazer e Estrutura)
-    diferenciais: [],
-    diferenciaisOutro: '',
-
-    // 7. Descrição e Textos
-    descricao: '',
-
-    // 8. Documentação
-    documentacao: [],
-    documentacaoOutro: '',
-
-    // 9. Fotos e Mídias
-    fotos: [],
-    linkYoutube: '',
-    linkTourVirtual: '',
-
-    // 10. Documentos Internos (Privado)
-    observacoesInternas: '',
-    aceitouTermos: true
-  });
-
-  // Auto-generate code
+  // Efeito para sincronizar caso imovelToEdit mude ou carregue fotos do IndexedDB
   useEffect(() => {
+    if (imovelToEdit) {
+      const initial = getInitialFormData(imovelToEdit);
+      setFormData(initial);
+
+      // Se fotos vazias em memória, busca automaticamente no IndexedDB
+      if (!initial.fotos || initial.fotos.length === 0) {
+        const searchKey = imovelToEdit.id || imovelToEdit.codigoImovel || imovelToEdit.code;
+        if (searchKey) {
+          getPhotosFromIndexedDB(searchKey).then(idbPhotos => {
+            if (Array.isArray(idbPhotos) && idbPhotos.length > 0) {
+              setFormData(prev => ({
+                ...prev,
+                fotos: idbPhotos
+              }));
+            }
+          });
+        }
+      }
+    }
+  }, [imovelToEdit]);
+
+  // URLs e métodos para QR Code oficial
+  const getImovelPublicUrl = () => {
+    const rawCode = (formData.codigo || imovelToEdit?.codigoImovel || imovelToEdit?.code || 'imovel').replace(/^#+/, '').trim().toUpperCase();
+    const propId = `imovel-${rawCode.toLowerCase().replace(/[^a-z0-9]/g, '-')}`;
+    return `https://www.araujoimoveiscaratinga.com.br/imoveis/${propId}`;
+  };
+
+  const getImovelQrUrl = (size = 300) => {
+    const targetUrl = getImovelPublicUrl();
+    return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=8&data=${encodeURIComponent(targetUrl)}`;
+  };
+
+  const handleDownloadQrCode = async () => {
+    const qrUrl = getImovelQrUrl(400);
+    const code = formData.codigo || imovelToEdit?.codigoImovel || 'imovel';
+    try {
+      const res = await fetch(qrUrl);
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `QRCode_AraujoImoveis_${code}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(qrUrl, '_blank');
+    }
+  };
+
+  // Auto-generate code (apenas quando for novo cadastro e não edição)
+  useEffect(() => {
+    if (imovelToEdit && (imovelToEdit.codigoImovel || imovelToEdit.code || imovelToEdit.codigo || formData.codigo)) {
+      return;
+    }
     let max = 0;
     const all = [
       ...(properties || []),
@@ -230,7 +409,7 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
 
     const generated = `IM-${String(max + 1).padStart(4, '0')}`;
     setFormData(prev => ({ ...prev, codigo: prev.codigo || generated }));
-  }, [properties, fichasVisita]);
+  }, [properties, fichasVisita, imovelToEdit]);
 
   const handleChange = (field, value) => {
     setFormData(prev => {
@@ -622,8 +801,12 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
     delete cleanDetails.uploadedDocument;
     delete cleanDetails.rawDocumentText;
 
+    const isEditing = Boolean(imovelToEdit && (imovelToEdit.id || imovelToEdit.codigoImovel || imovelToEdit.code));
+    const targetId = isEditing ? (imovelToEdit.id || `prop_${Date.now()}`) : `prop_${Date.now()}`;
+    const targetFichaId = isEditing ? (imovelToEdit.fichaId || imovelToEdit.id || `ficha_${Date.now()}`) : `ficha_${Date.now()}`;
+
     const newProperty = {
-      id: `prop_${Date.now()}`,
+      id: targetId,
       title: formData.titulo || `${formData.tipo} - ${cleanNeighborhood}`,
       code: cleanCode,
       codigoImovel: cleanCode,
@@ -633,14 +816,15 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
       status: formData.statusComercial || formData.status || 'Disponível',
       statusComercial: formData.statusComercial || 'Disponível para locação',
       finalidadeImovel: formData.finalidadeImovel || 'Para locação',
-      statusOperacional: 'Liberado para nova locação',
+      statusOperacional: imovelToEdit?.statusOperacional || 'Liberado para nova locação',
       ownerName: formData.nomeProprietario,
       ownerPhone: formData.telefoneProprietario,
       rentValue: priceNum,
       condominiumValue: condoNum,
       iptuValue: iptuNum,
       publicarNoSite: formData.publicarNoSite !== false,
-      createdAt: new Date().toISOString(),
+      createdAt: imovelToEdit?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
       details: cleanDetails
     };
 
@@ -680,7 +864,8 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
       publicarNoSite: formData.publicarNoSite !== false,
       origemCadastroImovel: true,
       details: cleanDetails,
-      createdAt: new Date().toISOString()
+      createdAt: imovelToEdit?.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
 
     let sitePublished = false;
@@ -705,12 +890,21 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
 
     // Save in context & localStorage
     if (typeof setProperties === 'function') {
-      setProperties(prev => [newProperty, ...(prev || [])]);
+      setProperties(prev => {
+        const current = prev || [];
+        if (isEditing) {
+          const exists = current.some(p => p.id === targetId || p.codigoImovel === cleanCode || p.code === cleanCode);
+          if (exists) {
+            return current.map(p => (p.id === targetId || p.codigoImovel === cleanCode || p.code === cleanCode) ? newProperty : p);
+          }
+        }
+        return [newProperty, ...current.filter(p => p.id !== targetId && p.codigoImovel !== cleanCode && p.code !== cleanCode)];
+      });
     }
 
     // Criação e salvamento na Carteira de Imóveis (FichaVisitaTecnica & Ciclo de Vida)
     const fichaPayload = {
-      id: `ficha_${Date.now()}`,
+      id: targetFichaId,
       codigoImovel: cleanCode,
       code: cleanCode,
       tituloImovel: formData.titulo || `${cleanType} no ${cleanNeighborhood} - ${cleanCity}`,
@@ -723,9 +917,9 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
       finalidadeImovel: formData.finalidadeImovel || 'Para locação',
       statusComercial: formData.statusComercial || 'Disponível para locação',
       status: formData.statusComercial || formData.status || 'Disponível',
-      etapaPipelineLocacao: 'etapa_1',
-      etapaPipelineVenda: 'etapa_v1',
-      etapaPipeline: 'etapa_1',
+      etapaPipelineLocacao: imovelToEdit?.etapaPipelineLocacao || 'etapa_1',
+      etapaPipelineVenda: imovelToEdit?.etapaPipelineVenda || 'etapa_v1',
+      etapaPipeline: imovelToEdit?.etapaPipeline || 'etapa_1',
       bairroImovel: cleanNeighborhood,
       bairro: cleanNeighborhood,
       neighborhood: cleanNeighborhood,
@@ -775,27 +969,41 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
       publicarNoSite: formData.publicarNoSite !== false,
       corretorResponsavel: profile?.name || 'Araújo Imóveis',
       origemCadastroImovel: true,
-      origemCaptacao: 'Cadastro Completo de Imóvel',
+      origemCaptacao: imovelToEdit?.origemCaptacao || 'Cadastro Completo de Imóvel',
       details: cleanDetails,
-      createdAt: new Date().toISOString(),
+      createdAt: imovelToEdit?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
 
     if (cleanFotos.length > 0) {
-      savePhotosToIndexedDB(newProperty.id, cleanFotos);
-      savePhotosToIndexedDB(fichaPayload.id, cleanFotos);
+      savePhotosToIndexedDB(targetId, cleanFotos);
+      savePhotosToIndexedDB(targetFichaId, cleanFotos);
       if (cleanCode) savePhotosToIndexedDB(cleanCode, cleanFotos);
     }
 
-    if (typeof addFichaVisita === 'function') {
-      addFichaVisita(fichaPayload);
-    } else if (typeof setFichasVisita === 'function') {
-      setFichasVisita(prev => [fichaPayload, ...(prev || [])]);
+    if (isEditing) {
+      if (typeof setFichasVisita === 'function') {
+        setFichasVisita(prev => {
+          const current = prev || [];
+          const exists = current.some(f => f.id === targetFichaId || f.id === targetId || f.codigoImovel === cleanCode || f.code === cleanCode);
+          if (exists) {
+            return current.map(f => (f.id === targetFichaId || f.id === targetId || f.codigoImovel === cleanCode || f.code === cleanCode) ? fichaPayload : f);
+          }
+          return [fichaPayload, ...current.filter(f => f.id !== targetFichaId && f.id !== targetId && f.codigoImovel !== cleanCode && f.code !== cleanCode)];
+        });
+      }
+    } else {
+      if (typeof addFichaVisita === 'function') {
+        addFichaVisita(fichaPayload);
+      } else if (typeof setFichasVisita === 'function') {
+        setFichasVisita(prev => [fichaPayload, ...(prev || [])]);
+      }
     }
 
     try {
       const existingFichas = JSON.parse(localStorage.getItem('araujo_fichas_visita') || '[]');
-      const updatedFichas = [fichaPayload, ...existingFichas.filter(f => f.id !== fichaPayload.id && f.codigoImovel !== cleanCode)];
+      const filtered = existingFichas.filter(f => f.id !== targetFichaId && f.id !== targetId && f.codigoImovel !== cleanCode && f.code !== cleanCode);
+      const updatedFichas = [fichaPayload, ...filtered];
       if (typeof safeStorageSet === 'function') {
         safeStorageSet('araujo_fichas_visita', updatedFichas);
       } else {
@@ -808,7 +1016,8 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
     // Save in standalone list for persistence
     try {
       const existing = JSON.parse(localStorage.getItem('araujo_imoveis_cadastrados') || '[]');
-      const updatedProps = [newProperty, ...existing.filter(p => p.id !== newProperty.id && p.codigoImovel !== cleanCode)];
+      const filtered = existing.filter(p => p.id !== targetId && p.codigoImovel !== cleanCode && p.code !== cleanCode);
+      const updatedProps = [newProperty, ...filtered];
       if (typeof safeStorageSet === 'function') {
         safeStorageSet('araujo_imoveis_cadastrados', updatedProps);
       } else {
@@ -856,14 +1065,18 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
     }
 
     if (typeof registerActivityLog === 'function') {
-      registerActivityLog(profile?.name || 'Corretor', `Cadastrou o imóvel ${newProperty.code}: ${newProperty.title}${formData.publicarNoSite !== false ? ' e publicou no site oficial' : ''}`);
+      registerActivityLog(profile?.name || 'Corretor', `${isEditing ? 'Atualizou' : 'Cadastrou'} o imóvel ${newProperty.code}: ${newProperty.title}${formData.publicarNoSite !== false ? ' e publicou no site oficial' : ''}`);
     }
 
     setIsSaving(false);
     setSuccessToast(
-      formData.publicarNoSite !== false
-        ? `Imóvel ${newProperty.code} salvo e publicado com sucesso no site oficial www.araujoimoveiscaratinga.com.br!`
-        : `Imóvel ${newProperty.code} salvo com sucesso no CRM!`
+      isEditing
+        ? (formData.publicarNoSite !== false
+            ? `✓ Imóvel #${cleanCode} atualizado com sucesso no CRM e no site oficial!`
+            : `✓ Imóvel #${cleanCode} atualizado com sucesso no CRM!`)
+        : (formData.publicarNoSite !== false
+            ? `Imóvel ${newProperty.code} salvo e publicado com sucesso no site oficial www.araujoimoveiscaratinga.com.br!`
+            : `Imóvel ${newProperty.code} salvo com sucesso no CRM!`)
     );
 
     setTimeout(() => {
@@ -936,10 +1149,12 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
           </button>
           <h1 style={{ fontSize: '1.6rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Building style={{ color: 'var(--accent-cyan)' }} size={26} />
-            Cadastrar Novo Imóvel
+            {imovelToEdit ? `Editar Imóvel #${formData.codigo || imovelToEdit.codigoImovel || imovelToEdit.code || ''}` : 'Cadastrar Novo Imóvel'}
           </h1>
           <p style={{ fontSize: '0.875rem', color: 'var(--text-tertiary)', marginTop: '0.2rem' }}>
-            Cadastro completo de dados, localização, valores, fotos e documentação (padrão Eloos CRM).
+            {imovelToEdit 
+              ? 'Edição completa de dados, localização, valores, fotos e documentação (padrão Eloos CRM).'
+              : 'Cadastro completo de dados, localização, valores, fotos e documentação (padrão Eloos CRM).'}
           </p>
         </div>
 
@@ -953,9 +1168,49 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
               alignItems: 'center',
               gap: '0.5rem'
             }}
+            title="Preencher ou atualizar dados com Inteligência Artificial"
           >
             <Sparkles size={16} /> Preencher com IA
           </button>
+
+          {imovelToEdit && (
+            <>
+              <button 
+                type="button" 
+                onClick={() => {
+                  if (typeof onShowQrCode === 'function') onShowQrCode(imovelToEdit);
+                  else setShowQrModal(true);
+                }}
+                className="btn btn-secondary"
+                style={{ 
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  color: 'var(--accent-cyan)'
+                }}
+                title="Visualizar e Baixar QR Code deste Imóvel"
+              >
+                <QrCode size={16} /> QR Code do Imóvel
+              </button>
+
+              {typeof onPrintFilled === 'function' && (
+                <button 
+                  type="button" 
+                  onClick={() => onPrintFilled(formData)}
+                  className="btn btn-secondary"
+                  style={{ 
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.5rem'
+                  }}
+                  title="Imprimir Ficha Completa Preenchida"
+                >
+                  <Printer size={16} /> Imprimir Ficha
+                </button>
+              )}
+            </>
+          )}
+
           <button 
             type="button" 
             onClick={onBack}
@@ -970,7 +1225,7 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
             className="btn btn-primary"
             style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: '700', opacity: isSaving ? 0.7 : 1 }}
           >
-            <Save size={16} /> {isSaving ? 'Salvando e Publicando...' : 'Salvar Imóvel'}
+            <Save size={16} /> {isSaving ? 'Salvando e Publicando...' : (imovelToEdit ? 'Salvar Alterações' : 'Salvar Imóvel')}
           </button>
         </div>
       </div>
@@ -2433,6 +2688,98 @@ export default function FormCadastroImovel({ onBack, onSaved }) {
                 boxShadow: 'var(--card-shadow)'
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Modal QR Code do Imóvel */}
+      {showQrModal && (
+        <div 
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.85)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 99999,
+            padding: '1rem'
+          }}
+          onClick={() => setShowQrModal(false)}
+        >
+          <div 
+            className="glass-panel" 
+            style={{
+              maxWidth: '460px',
+              width: '100%',
+              padding: '2rem',
+              borderRadius: '16px',
+              textAlign: 'center',
+              boxShadow: '0 20px 40px rgba(0,0,0,0.6)',
+              border: '1px solid var(--glass-border)'
+            }}
+            onClick={e => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)', fontWeight: '700', fontSize: '1.1rem' }}>
+                <QrCode size={20} style={{ color: 'var(--accent-cyan)' }} />
+                <span>QR Code Oficial do Imóvel</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowQrModal(false)}
+                className="btn-icon-glass"
+                style={{ padding: '0.35rem', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-tertiary)', marginBottom: '1.25rem' }}>
+              #{formData.codigo || imovelToEdit?.codigoImovel || 'IM-0000'} • {formData.titulo || imovelToEdit?.tituloImovel || 'Imóvel Araújo'}
+            </p>
+
+            <div style={{
+              background: '#ffffff',
+              padding: '1.25rem',
+              borderRadius: '12px',
+              display: 'inline-block',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.25)',
+              marginBottom: '1.25rem'
+            }}>
+              <img
+                src={getImovelQrUrl(280)}
+                alt="QR Code Oficial"
+                style={{ width: '220px', height: '220px', display: 'block' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              <button
+                type="button"
+                onClick={handleDownloadQrCode}
+                className="btn btn-primary"
+                style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', padding: '0.75rem' }}
+              >
+                <Download size={16} />
+                <span>Baixar Imagem do QR Code (PNG)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(getImovelPublicUrl());
+                  setCopiedLink(true);
+                  setTimeout(() => setCopiedLink(false), 2500);
+                }}
+                className="btn btn-secondary"
+                style={{ width: '100%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', padding: '0.75rem' }}
+              >
+                {copiedLink ? <Check size={16} style={{ color: '#10b981' }} /> : <Copy size={16} />}
+                <span>{copiedLink ? 'Link do Imóvel Copiado!' : 'Copiar Link Público do Imóvel'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
