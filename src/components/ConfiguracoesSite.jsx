@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   Globe, 
@@ -17,7 +17,6 @@ import {
   Newspaper, 
   Search, 
   Calendar, 
-  History, 
   Activity, 
   Check, 
   Upload, 
@@ -30,7 +29,8 @@ import {
 export default function ConfiguracoesSite() {
   const { properties = [], profile } = useApp();
 
-  const [activeSubTab, setActiveSubTab] = useState('overview'); // overview, studio, news, sources, settings, history
+  const [activeSubTab, setActiveSubTab] = useState('carrossel_studio'); // carrossel_studio, noticias_fontes, settings
+  const studioSectionRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -367,12 +367,9 @@ export default function ConfiguracoesSite() {
         overflowX: 'auto'
       }}>
         {[
-          { id: 'overview', label: 'Gerenciar Carrossel (6 Posições)', icon: Layers },
-          { id: 'studio', label: 'Estúdio Araújo (Criação com IA)', icon: Sparkles },
-          { id: 'news', label: 'Notícias Automáticas', icon: Newspaper },
-          { id: 'sources', label: 'Fontes de Pesquisa', icon: Search },
-          { id: 'settings', label: 'Parâmetros do Site', icon: Sliders },
-          { id: 'history', label: 'Histórico & Logs', icon: History }
+          { id: 'carrossel_studio', label: 'Carrossel & Estúdio IA', icon: Sparkles },
+          { id: 'noticias_fontes', label: 'Notícias & Fontes', icon: Newspaper },
+          { id: 'settings', label: 'Parâmetros do Site', icon: Sliders }
         ].map(tab => {
           const Icon = tab.icon;
           const isActive = activeSubTab === tab.id;
@@ -427,9 +424,11 @@ export default function ConfiguracoesSite() {
         </a>
       </div>
 
-      {/* SUB-TAB 1: VISÃO GERAL DAS 6 POSIÇÕES */}
-      {activeSubTab === 'overview' && (
-        <div>
+      {/* SUB-TAB 1: CARROSSEL (6 POSIÇÕES) + ESTÚDIO ARAÚJO (IA) UNIFICADOS */}
+      {activeSubTab === 'carrossel_studio' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+          {/* BLOCO A: VISÃO GERAL DAS 6 POSIÇÕES */}
+          <div>
           <div style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -623,7 +622,7 @@ export default function ConfiguracoesSite() {
                         type="button"
                         onClick={() => {
                           handleSelectStudioPos(slot.key);
-                          setActiveSubTab('studio');
+                          studioSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                         }}
                         style={{
                           width: '100%',
@@ -676,12 +675,16 @@ export default function ConfiguracoesSite() {
               );
             })}
           </div>
-        </div>
-      )}
+          </div>
 
-      {/* SUB-TAB 2: ESTÚDIO ARAÚJO (EDITOR VISUAL E IA) */}
-      {activeSubTab === 'studio' && (
-        <div>
+          {/* BLOCO B: ESTÚDIO ARAÚJO (EDITOR VISUAL E IA) */}
+          <div
+            ref={studioSectionRef}
+            style={{
+              paddingTop: '1.75rem',
+              borderTop: '1px solid var(--glass-border)'
+            }}
+          >
           <div style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -1186,12 +1189,15 @@ export default function ConfiguracoesSite() {
               </div>
             </div>
           </div>
+          </div>
         </div>
       )}
 
-      {/* SUB-TAB 3: CENTRAL DE NOTÍCIAS AUTOMÁTICAS */}
-      {activeSubTab === 'news' && (
-        <div>
+      {/* SUB-TAB 2: NOTÍCIAS AUTOMÁTICAS + FONTES DE PESQUISA UNIFICADOS */}
+      {activeSubTab === 'noticias_fontes' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
+          {/* BLOCO A: CENTRAL DE NOTÍCIAS AUTOMÁTICAS */}
+          <div>
           <div style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -1267,12 +1273,13 @@ export default function ConfiguracoesSite() {
               );
             })}
           </div>
-        </div>
-      )}
+          </div>
 
-      {/* SUB-TAB 4: FONTES DE PESQUISA */}
-      {activeSubTab === 'sources' && (
-        <div>
+          {/* BLOCO B: FONTES DE PESQUISA */}
+          <div style={{
+            paddingTop: '1.75rem',
+            borderTop: '1px solid var(--glass-border)'
+          }}>
           <h3 style={{ fontSize: '0.9375rem', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 0.25rem 0' }}>
             Fontes Oficiais Habilitadas para Curadoria Automática
           </h3>
@@ -1320,10 +1327,11 @@ export default function ConfiguracoesSite() {
               </div>
             ))}
           </div>
+          </div>
         </div>
       )}
 
-      {/* SUB-TAB 5: PARÂMETROS DO CARROSSEL */}
+      {/* SUB-TAB 3: PARÂMETROS DO CARROSSEL */}
       {activeSubTab === 'settings' && (
         <div style={{ maxWidth: '600px' }}>
           <h3 style={{ fontSize: '0.9375rem', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 0.25rem 0' }}>
@@ -1393,50 +1401,6 @@ export default function ConfiguracoesSite() {
             >
               Salvar Parâmetros
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* SUB-TAB 6: HISTÓRICO E LOGS */}
-      {activeSubTab === 'history' && (
-        <div>
-          <h3 style={{ fontSize: '0.9375rem', fontWeight: '600', color: 'var(--text-primary)', margin: '0 0 0.25rem 0' }}>
-            Histórico de Ações e Publicações
-          </h3>
-          <p style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', margin: '0 0 1rem 0' }}>
-            Registro cronológico das atualizações manuais no Estúdio Araújo e execuções automáticas de notícias.
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {(siteData.logs || []).slice().reverse().map((log, idx) => (
-              <div
-                key={log.id || idx}
-                style={{
-                  padding: '0.625rem 0.875rem',
-                  backgroundColor: 'var(--bg-tertiary)',
-                  border: '1px solid var(--glass-border)',
-                  borderRadius: '6px',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  fontSize: '0.75rem'
-                }}
-              >
-                <div>
-                  <span style={{ fontWeight: '600', color: 'var(--text-primary)', display: 'block' }}>
-                    {log.action}
-                  </span>
-                  <span style={{ color: 'var(--text-tertiary)' }}>
-                    {log.details}
-                  </span>
-                </div>
-
-                <div style={{ textAlign: 'right', color: 'var(--text-tertiary)', fontSize: '0.6875rem' }}>
-                  <div>{log.user || 'Sistema'}</div>
-                  <div>{log.timestamp ? new Date(log.timestamp).toLocaleString('pt-BR') : ''}</div>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       )}
