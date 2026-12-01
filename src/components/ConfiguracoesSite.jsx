@@ -1,10 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
-  Globe, 
-  Layers, 
   Sparkles, 
-  Eye, 
   RefreshCw, 
   Save, 
   CheckCircle, 
@@ -15,22 +12,13 @@ import {
   Monitor, 
   Sliders, 
   Newspaper, 
-  Search, 
-  Calendar, 
-  Activity, 
-  Check, 
-  Upload, 
-  Image as ImageIcon,
-  Lock,
-  ArrowRight,
-  Send
+  ArrowRight
 } from 'lucide-react';
 
 export default function ConfiguracoesSite() {
   const { properties = [], profile } = useApp();
 
   const [activeSubTab, setActiveSubTab] = useState('carrossel_studio'); // carrossel_studio, noticias_fontes, settings
-  const studioSectionRef = useRef(null);
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -50,8 +38,6 @@ export default function ConfiguracoesSite() {
 
   // Estado do Estúdio Araújo (Editor Visual)
   const [studioTargetPos, setStudioTargetPos] = useState('pos_1'); // 'pos_1' ou 'pos_4'
-  const [studioMode, setStudioMode] = useState('property'); // 'property' ou 'custom'
-  const [searchPropertyTerm, setSearchPropertyTerm] = useState('');
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [previewDevice, setPreviewDevice] = useState('desktop'); // 'desktop' ou 'mobile'
 
@@ -303,18 +289,6 @@ export default function ConfiguracoesSite() {
     }
   };
 
-  // Filtrar imóveis da carteira
-  const filteredProperties = (properties || []).filter(p => {
-    if (!searchPropertyTerm) return true;
-    const term = searchPropertyTerm.toLowerCase();
-    return (
-      (p.code || '').toLowerCase().includes(term) ||
-      (p.title || '').toLowerCase().includes(term) ||
-      (p.neighborhood || '').toLowerCase().includes(term) ||
-      (p.type || '').toLowerCase().includes(term)
-    );
-  });
-
   const positions = siteData.positions || {};
 
   return (
@@ -367,7 +341,7 @@ export default function ConfiguracoesSite() {
         overflowX: 'auto'
       }}>
         {[
-          { id: 'carrossel_studio', label: 'Carrossel & Estúdio IA', icon: Sparkles },
+          { id: 'carrossel_studio', label: 'Estúdio Araújo', icon: Sparkles },
           { id: 'noticias_fontes', label: 'Notícias & Fontes', icon: Newspaper },
           { id: 'settings', label: 'Parâmetros do Site', icon: Sliders }
         ].map(tab => {
@@ -424,267 +398,10 @@ export default function ConfiguracoesSite() {
         </a>
       </div>
 
-      {/* SUB-TAB 1: CARROSSEL (6 POSIÇÕES) + ESTÚDIO ARAÚJO (IA) UNIFICADOS */}
+      {/* SUB-TAB 1: ESTÚDIO ARAÚJO (COM ESTRUTURA INTERCALADA INTEGRADA) */}
       {activeSubTab === 'carrossel_studio' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          {/* BLOCO A: VISÃO GERAL DAS 6 POSIÇÕES */}
-          <div>
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: '1rem',
-            flexWrap: 'wrap',
-            gap: '0.75rem'
-          }}>
-            <div>
-              <h3 style={{ fontSize: '0.9375rem', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
-                Estrutura Intercalada do Carrossel (6 Posições)
-              </h3>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', margin: '0.25rem 0 0' }}>
-                Posições 01 e 04 são reservadas para criação manual via Estúdio Araújo. Posições 02, 03, 05 e 06 são atualizadas automaticamente.
-              </p>
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <button
-                type="button"
-                onClick={handleFetchNewsNow}
-                disabled={loading}
-                className="btn btn-secondary"
-                style={{ fontSize: '0.75rem', padding: '0.45rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}
-                title="Pesquisa e atualiza notícias nas posições 02, 03, 05 e 06"
-              >
-                <RefreshCw size={14} className={loading ? 'spin' : ''} />
-                <span>Atualizar Notícias Agora</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Grid de 6 Banners */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
-            gap: '1rem'
-          }}>
-            {[
-              { key: 'pos_1', num: '01', title: 'Araújo Imóveis (Principal)', type: 'manual', role: 'Manual com IA' },
-              { key: 'pos_2', num: '02', title: 'Corretores: Vendas', type: 'auto', role: 'Automático' },
-              { key: 'pos_3', num: '03', title: 'Mercado Financeiro', type: 'auto', role: 'Automático' },
-              { key: 'pos_4', num: '04', title: 'Araújo Imóveis (Locações)', type: 'manual', role: 'Manual com IA' },
-              { key: 'pos_5', num: '05', title: 'Corretores: Locações', type: 'auto', role: 'Automático' },
-              { key: 'pos_6', num: '06', title: 'Legislação & Documentação', type: 'auto', role: 'Automático' }
-            ].map(slot => {
-              const b = positions[slot.key] || {};
-              const isManual = slot.type === 'manual';
-
-              return (
-                <div
-                  key={slot.key}
-                  style={{
-                    backgroundColor: 'var(--bg-tertiary)',
-                    border: isManual ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid var(--glass-border)',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    position: 'relative'
-                  }}
-                >
-                  {/* Top Bar do Card */}
-                  <div style={{
-                    padding: '0.5rem 0.75rem',
-                    backgroundColor: isManual ? 'rgba(59, 130, 246, 0.1)' : 'rgba(255, 255, 255, 0.03)',
-                    borderBottom: '1px solid var(--glass-border)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{
-                        width: '22px',
-                        height: '22px',
-                        borderRadius: '4px',
-                        backgroundColor: isManual ? '#3b82f6' : 'var(--bg-secondary)',
-                        color: '#fff',
-                        fontSize: '0.75rem',
-                        fontWeight: '700',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center'
-                      }}>
-                        {slot.num}
-                      </span>
-                      <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-primary)' }}>
-                        {slot.title}
-                      </span>
-                    </div>
-
-                    {isManual ? (
-                      <span style={{
-                        fontSize: '0.6875rem',
-                        padding: '0.15rem 0.5rem',
-                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                        color: '#60a5fa',
-                        borderRadius: '4px',
-                        fontWeight: '600',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.25rem'
-                      }}>
-                        <ShieldCheck size={12} />
-                        Protegido
-                      </span>
-                    ) : (
-                      <span style={{
-                        fontSize: '0.6875rem',
-                        padding: '0.15rem 0.5rem',
-                        backgroundColor: 'rgba(16, 185, 129, 0.15)',
-                        color: '#34d399',
-                        borderRadius: '4px',
-                        fontWeight: '500'
-                      }}>
-                        IA Automática
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Thumbnail / Visual */}
-                  <div style={{
-                    height: '110px',
-                    position: 'relative',
-                    backgroundImage: `url(${b.imageUrl || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=600&auto=format&fit=crop'})`,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center'
-                  }}>
-                    <div style={{
-                      position: 'absolute',
-                      inset: 0,
-                      backgroundColor: 'rgba(0,0,0,0.55)',
-                      padding: '0.75rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between'
-                    }}>
-                      <span style={{
-                        alignSelf: 'flex-start',
-                        fontSize: '0.6875rem',
-                        padding: '0.15rem 0.4rem',
-                        backgroundColor: 'rgba(255,255,255,0.2)',
-                        backdropFilter: 'blur(4px)',
-                        borderRadius: '4px',
-                        color: '#fff',
-                        fontWeight: '600'
-                      }}>
-                        {b.badge || 'Banner'}
-                      </span>
-
-                      <h4 style={{
-                        margin: 0,
-                        color: '#fff',
-                        fontSize: '0.8125rem',
-                        fontWeight: '600',
-                        lineHeight: '1.2',
-                        display: '-webkit-box',
-                        WebkitLineClamp: 2,
-                        WebkitBoxOrient: 'vertical',
-                        overflow: 'hidden'
-                      }}>
-                        {b.title || 'Título do Banner'}
-                      </h4>
-                    </div>
-                  </div>
-
-                  {/* Metadados e Rodapé do Card */}
-                  <div style={{ padding: '0.625rem 0.75rem', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-                      <span style={{ color: 'var(--text-tertiary)' }}>Origem/Fonte:</span>
-                      <span style={{ fontWeight: '500' }}>{isManual ? (b.author || 'Administração') : (b.source || 'Fontes Oficiais')}</span>
-                    </div>
-
-                    {!isManual && b.qualityScore && (
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-                        <span style={{ color: 'var(--text-tertiary)' }}>Índice de Qualidade:</span>
-                        <span style={{ color: '#34d399', fontWeight: '600' }}>{b.qualityScore}/100 pts</span>
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <span style={{ color: 'var(--text-tertiary)' }}>Ação CTA:</span>
-                      <span style={{ color: 'var(--accent-primary)', fontWeight: '500' }}>{b.ctaText || 'Saiba Mais'}</span>
-                    </div>
-                  </div>
-
-                  {/* Botão de Edição se for Manual */}
-                  {isManual ? (
-                    <div style={{ padding: '0 0.75rem 0.75rem' }}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          handleSelectStudioPos(slot.key);
-                          studioSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '0.4rem',
-                          backgroundColor: 'rgba(59, 130, 246, 0.15)',
-                          border: '1px solid rgba(59, 130, 246, 0.3)',
-                          borderRadius: '4px',
-                          color: '#60a5fa',
-                          fontSize: '0.75rem',
-                          fontWeight: '600',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.375rem'
-                        }}
-                      >
-                        <Sparkles size={13} />
-                        <span>Editar no Estúdio Araújo</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <div style={{ padding: '0 0.75rem 0.75rem' }}>
-                      <a
-                        href={b.ctaLink || '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          width: '100%',
-                          padding: '0.4rem',
-                          backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                          border: '1px solid var(--glass-border)',
-                          borderRadius: '4px',
-                          color: 'var(--text-tertiary)',
-                          fontSize: '0.75rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.375rem',
-                          textDecoration: 'none',
-                          boxSizing: 'border-box'
-                        }}
-                      >
-                        <span>Ver Fonte da Notícia</span>
-                        <ExternalLink size={12} />
-                      </a>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          </div>
-
-          {/* BLOCO B: ESTÚDIO ARAÚJO (EDITOR VISUAL E IA) */}
-          <div
-            ref={studioSectionRef}
-            style={{
-              paddingTop: '1.75rem',
-              borderTop: '1px solid var(--glass-border)'
-            }}
-          >
+        <div>
+          {/* Cabeçalho do Estúdio Araújo */}
           <div style={{
             display: 'flex',
             justifyContent: 'space-between',
@@ -699,51 +416,138 @@ export default function ConfiguracoesSite() {
                 <span>Estúdio Araújo: Criação Inteligente de Banners</span>
               </h3>
               <p style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', margin: '0.25rem 0 0' }}>
-                Crie artes profissionais integradas à carteira de imóveis do CRM e com assistência de IA para o site.
+                Selecione a posição editável (01 ou 04) na estrutura intercalada do carrossel abaixo para criar ou atualizar banners no site.
               </p>
             </div>
 
-            {/* Seletor de Posição Alvo (01 ou 04) */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>Destino no Carrossel:</span>
-              <div style={{ display: 'flex', backgroundColor: 'var(--bg-tertiary)', borderRadius: '6px', padding: '2px', border: '1px solid var(--glass-border)' }}>
-                <button
-                  type="button"
-                  onClick={() => handleSelectStudioPos('pos_1')}
-                  style={{
-                    padding: '0.35rem 0.75rem',
-                    borderRadius: '4px',
-                    fontSize: '0.75rem',
-                    fontWeight: studioTargetPos === 'pos_1' ? '600' : '400',
-                    backgroundColor: studioTargetPos === 'pos_1' ? '#3b82f6' : 'transparent',
-                    color: studioTargetPos === 'pos_1' ? '#fff' : 'var(--text-secondary)',
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Posição 01 (Principal)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSelectStudioPos('pos_4')}
-                  style={{
-                    padding: '0.35rem 0.75rem',
-                    borderRadius: '4px',
-                    fontSize: '0.75rem',
-                    fontWeight: studioTargetPos === 'pos_4' ? '600' : '400',
-                    backgroundColor: studioTargetPos === 'pos_4' ? '#3b82f6' : 'transparent',
-                    color: studioTargetPos === 'pos_4' ? '#fff' : 'var(--text-secondary)',
-                    border: 'none',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Posição 04 (Secundário)
-                </button>
-              </div>
-            </div>
+            <button
+              type="button"
+              onClick={handleFetchNewsNow}
+              disabled={loading}
+              className="btn btn-secondary"
+              style={{ fontSize: '0.75rem', padding: '0.45rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+              title="Pesquisa e atualiza notícias automáticas nas posições 02, 03, 05 e 06"
+            >
+              <RefreshCw size={14} className={loading ? 'spin' : ''} />
+              <span>Atualizar Notícias Agora</span>
+            </button>
           </div>
 
-          {/* Grid de Edição: Esquerda (Configurações e Imóveis) e Direita (Preview em Tempo Real) */}
+          {/* Estrutura Intercalada do Carrossel (6 Posições) integrada ao Estúdio */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
+            gap: '0.5rem',
+            marginBottom: '1.25rem'
+          }}>
+            {[
+              { key: 'pos_1', num: '01', title: 'Principal', type: 'manual' },
+              { key: 'pos_2', num: '02', title: 'Vendas', type: 'auto' },
+              { key: 'pos_3', num: '03', title: 'Financeiro', type: 'auto' },
+              { key: 'pos_4', num: '04', title: 'Locações', type: 'manual' },
+              { key: 'pos_5', num: '05', title: 'Locações', type: 'auto' },
+              { key: 'pos_6', num: '06', title: 'Legislação', type: 'auto' }
+            ].map(slot => {
+              const b = positions[slot.key] || {};
+              const isManual = slot.type === 'manual';
+              const isSelected = isManual && studioTargetPos === slot.key;
+
+              return (
+                <div
+                  key={slot.key}
+                  onClick={() => isManual && handleSelectStudioPos(slot.key)}
+                  title={isManual ? `Clique para editar a Posição ${slot.num} no Estúdio` : `${b.title || slot.title} (Atualizado automaticamente por IA)`}
+                  style={{
+                    backgroundColor: isSelected ? 'rgba(59, 130, 246, 0.16)' : 'var(--bg-tertiary)',
+                    border: isSelected
+                      ? '1.5px solid #3b82f6'
+                      : isManual
+                        ? '1px solid rgba(59, 130, 246, 0.35)'
+                        : '1px solid var(--glass-border)',
+                    borderRadius: '8px',
+                    padding: '0.55rem 0.65rem',
+                    cursor: isManual ? 'pointer' : 'default',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.35rem',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', minWidth: 0 }}>
+                      <span style={{
+                        width: '20px',
+                        height: '20px',
+                        borderRadius: '4px',
+                        backgroundColor: isManual ? '#3b82f6' : 'var(--bg-secondary)',
+                        color: '#fff',
+                        fontSize: '0.6875rem',
+                        fontWeight: '700',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0
+                      }}>
+                        {slot.num}
+                      </span>
+                      <span style={{
+                        fontSize: '0.75rem',
+                        fontWeight: '600',
+                        color: isSelected ? '#60a5fa' : 'var(--text-primary)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}>
+                        {slot.title}
+                      </span>
+                    </div>
+
+                    {isManual ? (
+                      <span style={{
+                        fontSize: '0.625rem',
+                        padding: '0.1rem 0.35rem',
+                        backgroundColor: isSelected ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)',
+                        color: isSelected ? '#fff' : '#60a5fa',
+                        borderRadius: '4px',
+                        fontWeight: '600',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.2rem',
+                        flexShrink: 0
+                      }}>
+                        <ShieldCheck size={10} />
+                        {isSelected ? 'Editando' : 'Manual'}
+                      </span>
+                    ) : (
+                      <span style={{
+                        fontSize: '0.625rem',
+                        padding: '0.1rem 0.35rem',
+                        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                        color: '#34d399',
+                        borderRadius: '4px',
+                        fontWeight: '600',
+                        flexShrink: 0
+                      }}>
+                        IA Auto
+                      </span>
+                    )}
+                  </div>
+
+                  <div style={{
+                    fontSize: '0.6875rem',
+                    color: 'var(--text-tertiary)',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis'
+                  }}>
+                    {b.title || (isManual ? 'Clique para editar' : 'Notícia automática')}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Grid de Edição: Esquerda (IA + Campos) e Direita (Preview em Tempo Real) */}
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'minmax(320px, 1.2fr) minmax(320px, 1fr)',
@@ -771,7 +575,7 @@ export default function ConfiguracoesSite() {
                     placeholder="Ex: Crie um banner destacando a casa no Centro, valorize o preço e use chamada persuasiva..."
                     value={aiPrompt}
                     onChange={e => setAiPrompt(e.target.value)}
-                    style={{ fontSize: '0.8125rem', padding: '0.5rem 0.75rem' }}
+                    style={{ flex: 1, width: '100%', fontSize: '0.8125rem', padding: '0.5rem 0.75rem' }}
                   />
                   <button
                     type="button"
@@ -786,86 +590,7 @@ export default function ConfiguracoesSite() {
                 </div>
               </div>
 
-              {/* Box 2: Seleção de Imóvel da Carteira */}
-              <div style={{
-                padding: '0.875rem',
-                backgroundColor: 'var(--bg-tertiary)',
-                border: '1px solid var(--glass-border)',
-                borderRadius: '8px'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                  <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-primary)' }}>
-                    1. Vincular a Imóvel Cadastrado no CRM
-                  </span>
-                  {selectedProperty && (
-                    <button
-                      type="button"
-                      onClick={() => setSelectedProperty(null)}
-                      style={{ fontSize: '0.6875rem', color: 'var(--accent-danger)', background: 'none', border: 'none', cursor: 'pointer' }}
-                    >
-                      Remover Vínculo
-                    </button>
-                  )}
-                </div>
-
-                <div style={{ position: 'relative', marginBottom: '0.5rem' }}>
-                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '10px', color: 'var(--text-tertiary)' }} />
-                  <input
-                    type="text"
-                    className="input-field"
-                    placeholder="Pesquisar imóvel por código (ex: IM-0005), bairro, tipo..."
-                    value={searchPropertyTerm}
-                    onChange={e => setSearchPropertyTerm(e.target.value)}
-                    style={{ paddingLeft: '2rem', fontSize: '0.75rem' }}
-                  />
-                </div>
-
-                {/* Lista Horizontal de Imóveis para Seleção */}
-                <div style={{
-                  display: 'flex',
-                  gap: '0.5rem',
-                  overflowX: 'auto',
-                  paddingBottom: '0.5rem'
-                }}>
-                  {filteredProperties.slice(0, 8).map(prop => {
-                    const isSelected = selectedProperty?.id === prop.id || bannerForm.propertyCode === prop.code;
-                    const thumb = (prop.images && prop.images[0]) || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=200&auto=format&fit=crop';
-
-                    return (
-                      <div
-                        key={prop.id}
-                        onClick={() => handleSelectProperty(prop)}
-                        style={{
-                          minWidth: '130px',
-                          maxWidth: '130px',
-                          backgroundColor: isSelected ? 'rgba(59, 130, 246, 0.2)' : 'var(--bg-secondary)',
-                          border: isSelected ? '2px solid #3b82f6' : '1px solid var(--glass-border)',
-                          borderRadius: '6px',
-                          overflow: 'hidden',
-                          cursor: 'pointer',
-                          flexShrink: 0,
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        <img src={thumb} alt={prop.title} style={{ width: '100%', height: '65px', objectFit: 'cover' }} />
-                        <div style={{ padding: '0.375rem' }}>
-                          <span style={{ fontSize: '0.6875rem', fontWeight: '700', color: isSelected ? '#60a5fa' : 'var(--text-primary)', display: 'block' }}>
-                            {prop.code || 'IM-0001'}
-                          </span>
-                          <span style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                            {prop.neighborhood || 'Caratinga'}
-                          </span>
-                          <span style={{ fontSize: '0.6875rem', color: '#10b981', fontWeight: '600' }}>
-                            {prop.price ? `R$ ${prop.price.toLocaleString('pt-BR')}` : 'A consultar'}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Box 3: Editor de Campos e Visual */}
+              {/* Box 2: Editor de Campos e Estilo do Banner (com opção de vincular imóvel integrada) */}
               <div style={{
                 padding: '0.875rem',
                 backgroundColor: 'var(--bg-tertiary)',
@@ -876,8 +601,37 @@ export default function ConfiguracoesSite() {
                 gap: '0.75rem'
               }}>
                 <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-primary)' }}>
-                  2. Campos e Estilo do Banner
+                  Campos e Estilo do Banner
                 </span>
+
+                {/* Opção integrada: Vincular Imóvel do CRM */}
+                <div>
+                  <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>
+                    Vincular Imóvel do CRM (Opcional)
+                  </label>
+                  <select
+                    className="input-field"
+                    value={selectedProperty?.id || (properties || []).find(p => p.code && p.code === bannerForm.propertyCode)?.id || ''}
+                    onChange={e => {
+                      const propId = e.target.value;
+                      if (!propId) {
+                        setSelectedProperty(null);
+                        setBannerForm(prev => ({ ...prev, propertyCode: '' }));
+                        return;
+                      }
+                      const found = (properties || []).find(p => String(p.id) === String(propId));
+                      if (found) handleSelectProperty(found);
+                    }}
+                    style={{ width: '100%', fontSize: '0.75rem' }}
+                  >
+                    <option value="">Nenhum (Banner Personalizado / Institucional)</option>
+                    {(properties || []).map(prop => (
+                      <option key={prop.id} value={prop.id}>
+                        {prop.code || 'IM'} — {prop.type || 'Imóvel'} {prop.neighborhood ? `(${prop.neighborhood})` : ''}{prop.price ? ` • R$ ${Number(prop.price).toLocaleString('pt-BR')}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                   <div>
@@ -886,7 +640,7 @@ export default function ConfiguracoesSite() {
                       className="input-field"
                       value={bannerForm.template}
                       onChange={e => setBannerForm({ ...bannerForm, template: e.target.value })}
-                      style={{ fontSize: '0.75rem' }}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
                     >
                       <option value="institucional">Institucional</option>
                       <option value="moderno">Moderno</option>
@@ -904,7 +658,7 @@ export default function ConfiguracoesSite() {
                       value={bannerForm.badge}
                       onChange={e => setBannerForm({ ...bannerForm, badge: e.target.value })}
                       placeholder="Ex: Oportunidade Exclusiva"
-                      style={{ fontSize: '0.75rem' }}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
                     />
                   </div>
                 </div>
@@ -917,7 +671,7 @@ export default function ConfiguracoesSite() {
                     value={bannerForm.title}
                     onChange={e => setBannerForm({ ...bannerForm, title: e.target.value })}
                     placeholder="Título chamativo"
-                    style={{ fontSize: '0.8125rem', fontWeight: '600' }}
+                    style={{ width: '100%', fontSize: '0.8125rem', fontWeight: '600' }}
                   />
                 </div>
 
@@ -929,7 +683,7 @@ export default function ConfiguracoesSite() {
                     value={bannerForm.subtitle}
                     onChange={e => setBannerForm({ ...bannerForm, subtitle: e.target.value })}
                     placeholder="Texto de apoio persuasivo"
-                    style={{ fontSize: '0.75rem', resize: 'vertical' }}
+                    style={{ width: '100%', fontSize: '0.75rem', resize: 'vertical' }}
                   />
                 </div>
 
@@ -942,7 +696,7 @@ export default function ConfiguracoesSite() {
                       value={bannerForm.ctaText}
                       onChange={e => setBannerForm({ ...bannerForm, ctaText: e.target.value })}
                       placeholder="Ex: Conhecer Imóvel"
-                      style={{ fontSize: '0.75rem' }}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
                     />
                   </div>
 
@@ -954,7 +708,7 @@ export default function ConfiguracoesSite() {
                       value={bannerForm.ctaLink}
                       onChange={e => setBannerForm({ ...bannerForm, ctaLink: e.target.value })}
                       placeholder="Ex: /comprar ou link WhatsApp"
-                      style={{ fontSize: '0.75rem' }}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
                     />
                   </div>
                 </div>
@@ -968,7 +722,7 @@ export default function ConfiguracoesSite() {
                       value={bannerForm.imageUrl}
                       onChange={e => setBannerForm({ ...bannerForm, imageUrl: e.target.value })}
                       placeholder="https://..."
-                      style={{ fontSize: '0.75rem' }}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
                     />
                   </div>
 
@@ -1188,7 +942,6 @@ export default function ConfiguracoesSite() {
                 </div>
               </div>
             </div>
-          </div>
           </div>
         </div>
       )}
