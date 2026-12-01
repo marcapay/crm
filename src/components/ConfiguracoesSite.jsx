@@ -1270,9 +1270,6 @@ export default function ConfiguracoesSite() {
                 <Sparkles size={18} style={{ color: '#3b82f6' }} />
                 <span>Estúdio Araújo: Criação Inteligente de Banners</span>
               </h3>
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', margin: '0.25rem 0 0' }}>
-                Clique em qualquer posição do carrossel abaixo para editar ou clique em <strong>+ Novo Banner</strong> para adicionar mais slides no site.
-              </p>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -1966,44 +1963,6 @@ export default function ConfiguracoesSite() {
                       Limpar
                     </button>
                   )}
-                </div>
-
-                {/* Sugestões Rápidas de Comando */}
-                <div style={{
-                  padding: '0.5rem 0.75rem',
-                  borderBottom: '1px solid var(--glass-border)',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '0.35rem',
-                  backgroundColor: 'var(--bg-secondary)'
-                }}>
-                  {[
-                    { label: 'Retirar texto', cmd: 'Está muito poluído a imagem, retire o texto' },
-                    { label: 'Só a imagem', cmd: 'Deixe só a imagem sem nenhum texto' },
-                    { label: 'Estilo Luxo', cmd: 'Mude para estilo Premium Luxo' },
-                    { label: 'Mais escuro', cmd: 'Deixe o fundo mais escuro' },
-                    { label: 'Mais claro', cmd: 'Deixe o fundo mais claro' },
-                    { label: 'Locação', cmd: 'Crie um banner focado em locação' }
-                  ].map(chip => (
-                    <button
-                      key={chip.label}
-                      type="button"
-                      disabled={isAiGenerating}
-                      onClick={() => handleSendChatMessage(chip.cmd)}
-                      style={{
-                        padding: '0.22rem 0.55rem',
-                        borderRadius: '999px',
-                        border: '1px solid var(--glass-border)',
-                        backgroundColor: 'var(--glass-highlight)',
-                        color: 'var(--text-secondary)',
-                        fontSize: '0.68rem',
-                        fontWeight: '600',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      ✨ {chip.label}
-                    </button>
-                  ))}
                 </div>
 
                 {/* Área de Mensagens */}

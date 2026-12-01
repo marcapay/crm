@@ -97,9 +97,6 @@ export default function App() {
                 <Sparkles size={22} style={{ color: '#3b82f6' }} />
                 <span>Estúdio Araújo &amp; Central de Conteúdo</span>
               </h2>
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.8125rem', margin: '0.25rem 0 0' }}>
-                Criação de banners com inteligência artificial, curadoria de notícias e gerenciamento do carrossel no site oficial.
-              </p>
             </div>
             <div className="glass-panel" style={{ padding: '1.25rem' }}>
               <ConfiguracoesSite />
