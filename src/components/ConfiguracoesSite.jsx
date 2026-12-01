@@ -16,7 +16,16 @@ import {
   ArrowRight,
   Plus,
   Trash2,
-  Upload
+  Upload,
+  Send,
+  Mic,
+  MicOff,
+  Paperclip,
+  Image as ImageIcon,
+  FileText,
+  X,
+  RotateCcw,
+  Bot
 } from 'lucide-react';
 
 const DEFAULT_SLOT_META = {
@@ -29,7 +38,8 @@ const DEFAULT_SLOT_META = {
 };
 
 const getTemplatePreviewStyles = (template, overlayOpacity = 45) => {
-  const alpha = Math.max(0.1, Math.min(0.85, (Number(overlayOpacity) || 45) / 100));
+  const rawOpacity = Number(overlayOpacity);
+  const alpha = isNaN(rawOpacity) ? 0.45 : Math.max(0, Math.min(0.85, rawOpacity / 100));
   switch (template) {
     case 'moderno':
       return {
@@ -283,11 +293,144 @@ export default function ConfiguracoesSite() {
     propertyCode: ''
   });
 
-  // Prompt IA e Upload de Foto de Fundo
+  // Chat IA, Microfone e Upload de Foto/Arquivos
   const [aiPrompt, setAiPrompt] = useState('');
   const [isAiGenerating, setIsAiGenerating] = useState(false);
   const [isUploadingBg, setIsUploadingBg] = useState(false);
   const bgFileInputRef = useRef(null);
+  const chatFileInputRef = useRef(null);
+  const chatMessagesContainerRef = useRef(null);
+  const recognitionRef = useRef(null);
+  const [isListeningMic, setIsListeningMic] = useState(false);
+  const [micStatusMsg, setMicStatusMsg] = useState('');
+  const [chatAttachment, setChatAttachment] = useState(null); // { file, name, type, isImage, previewUrl, textContent }
+  const [chatMessages, setChatMessages] = useState([
+    {
+      id: 'welcome_ai',
+      role: 'assistant',
+      text: 'Olá! Sou sua assistente criativa do Estúdio Araújo. Digite, fale no microfone ou envie uma foto/arquivo para montar ou ajustar este banner em tempo real.',
+      time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    }
+  ]);
+
+  // Auto-scroll suave dentro do container do chat quando chegam novas mensagens
+  useEffect(() => {
+    if (chatMessagesContainerRef.current) {
+      chatMessagesContainerRef.current.scrollTop = chatMessagesContainerRef.current.scrollHeight;
+    }
+  }, [chatMessages, isAiGenerating]);
+
+  // Inicializa reconhecimento de voz (Microfone pt-BR)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
+
+    const recognition = new SpeechRecognition();
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    recognition.lang = 'pt-BR';
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        transcript += event.results[i][0].transcript;
+      }
+      if (transcript.trim()) {
+        setAiPrompt(transcript.trim());
+      }
+    };
+
+    recognition.onerror = (event) => {
+      setIsListeningMic(false);
+      if (event.error === 'not-allowed') {
+        setMicStatusMsg('Permissão do microfone negada no navegador.');
+      } else if (event.error !== 'aborted') {
+        setMicStatusMsg('Não foi possível captar o áudio. Tente novamente.');
+      }
+      setTimeout(() => setMicStatusMsg(''), 4000);
+    };
+
+    recognition.onend = () => {
+      setIsListeningMic(false);
+    };
+
+    recognitionRef.current = recognition;
+    return () => {
+      try { recognition.stop(); } catch (_) {}
+    };
+  }, []);
+
+  const handleToggleMic = () => {
+    if (!recognitionRef.current) {
+      setMicStatusMsg('Seu navegador não suporta ditado por voz. Use Chrome ou Edge.');
+      setTimeout(() => setMicStatusMsg(''), 4000);
+      return;
+    }
+    setMicStatusMsg('');
+    if (isListeningMic) {
+      try { recognitionRef.current.stop(); } catch (_) {}
+      setIsListeningMic(false);
+    } else {
+      try {
+        recognitionRef.current.start();
+        setIsListeningMic(true);
+      } catch (err) {
+        setIsListeningMic(false);
+        setMicStatusMsg('Microfone ocupado ou indisponível.');
+        setTimeout(() => setMicStatusMsg(''), 3500);
+      }
+    }
+  };
+
+  const handleSelectChatFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const isImage = file.type.startsWith('image/');
+    const isTextLike = /\.(txt|md|csv|json)$/i.test(file.name) || file.type.startsWith('text/');
+
+    try {
+      if (isImage) {
+        const previewUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        setChatAttachment({
+          file,
+          name: file.name,
+          type: file.type,
+          isImage: true,
+          previewUrl,
+          textContent: ''
+        });
+      } else if (isTextLike) {
+        const textContent = await file.text();
+        setChatAttachment({
+          file,
+          name: file.name,
+          type: file.type || 'text/plain',
+          isImage: false,
+          previewUrl: '',
+          textContent: textContent.slice(0, 1500)
+        });
+      } else {
+        setChatAttachment({
+          file,
+          name: file.name,
+          type: file.type || 'application/octet-stream',
+          isImage: false,
+          previewUrl: '',
+          textContent: ''
+        });
+      }
+    } catch (err) {
+      setErrorMsg(`Erro ao ler arquivo: ${err.message}`);
+    } finally {
+      if (chatFileInputRef.current) chatFileInputRef.current.value = '';
+    }
+  };
 
   const handleUploadBannerImage = async (e) => {
     const file = e.target.files?.[0];
@@ -444,68 +587,379 @@ export default function ConfiguracoesSite() {
     }));
   };
 
-  // Geração com IA para o Estúdio
-  const handleGenerateWithAi = () => {
-    if (!aiPrompt.trim() && !selectedProperty) {
-      setErrorMsg("Digite uma instrução ou selecione um imóvel para a IA.");
-      return;
+  // Desfazer alteração aplicada pela IA no chat
+  const handleUndoBannerChange = (prevSnapshot) => {
+    if (!prevSnapshot) return;
+    setBannerForm(prevSnapshot);
+    setChatMessages(prev => [
+      ...prev,
+      {
+        id: `ai_undo_${Date.now()}`,
+        role: 'assistant',
+        text: 'Pronto! Voltei o banner exatamente para o estado anterior.',
+        time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      }
+    ]);
+  };
+
+  // Chat Conversacional com IA para criar e refinar banners (texto, voz e imagem/arquivo)
+  const handleSendChatMessage = async (overrideText = null) => {
+    const rawText = (overrideText !== null ? overrideText : aiPrompt).trim();
+    const pendingAttachment = overrideText !== null ? null : chatAttachment;
+
+    if (!rawText && !pendingAttachment) return;
+
+    if (isListeningMic && recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch (_) {}
+      setIsListeningMic(false);
     }
 
+    const nowTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const userMsg = {
+      id: `usr_${Date.now()}`,
+      role: 'user',
+      text: rawText || (pendingAttachment?.isImage ? 'Enviei esta imagem para o banner.' : `Enviei o arquivo: ${pendingAttachment?.name}`),
+      attachment: pendingAttachment ? {
+        name: pendingAttachment.name,
+        type: pendingAttachment.type,
+        isImage: pendingAttachment.isImage,
+        previewUrl: pendingAttachment.previewUrl
+      } : null,
+      time: nowTime
+    };
+
+    setChatMessages(prev => [...prev, userMsg]);
+    if (overrideText === null) {
+      setAiPrompt('');
+      setChatAttachment(null);
+    }
     setIsAiGenerating(true);
     setErrorMsg('');
 
-    setTimeout(() => {
-      setIsAiGenerating(false);
-      const promptLower = aiPrompt.toLowerCase();
+    const prevSnapshot = { ...bannerForm };
+    const nextForm = { ...bannerForm };
+    const changes = [];
+    let extraTip = '';
 
-      let newTitle = bannerForm.title;
-      let newSubtitle = bannerForm.subtitle;
-      let newBadge = bannerForm.badge;
-      let newTemplate = bannerForm.template;
-
-      if (promptLower.includes('luxo') || promptLower.includes('premium') || promptLower.includes('alto padrão')) {
-        newTemplate = 'premium';
-        newBadge = 'Alto Padrão em Caratinga';
-        newTitle = selectedProperty 
-          ? `Residência de Alto Padrão - ${selectedProperty.neighborhood || 'Caratinga'}` 
-          : 'Viva com Exclusividade e Conforto';
-        newSubtitle = 'Acabamento refinado, localização estratégica e o requinte que a sua família merece.';
-      } else if (promptLower.includes('locação') || promptLower.includes('alug') || studioTargetPos === 'pos_4') {
-        newTemplate = 'comercial';
-        newBadge = 'Oportunidade de Locação';
-        newTitle = selectedProperty 
-          ? `Alugue no ${selectedProperty.neighborhood || 'Centro'}: Conforto e Praticidade` 
-          : 'Aluguel Sem Complicação em Caratinga';
-        newSubtitle = 'Contratos modernos, garantia simplificada e suporte do início ao fim com a Araújo Imóveis.';
-      } else if (promptLower.includes('institucional') || promptLower.includes('araujo')) {
-        newTemplate = 'institucional';
-        newBadge = 'Tradição & Confiança';
-        newTitle = 'Araújo Imóveis: Credibilidade Começa no Nome';
-        newSubtitle = 'Sua imobiliária de confiança em Caratinga com assessoria jurídica completa para compra, venda e locação.';
-      } else {
-        newTitle = selectedProperty 
-          ? `Oportunidade Imperdível no ${selectedProperty.neighborhood || 'Bairro'}` 
-          : 'Seu Próximo Endereço em Caratinga';
-        newSubtitle = 'Agende hoje mesmo uma visita com nossos especialistas e surpreenda-se.';
+    try {
+      // 1. Processa imagem ou arquivo anexado no chat
+      if (pendingAttachment?.isImage && pendingAttachment.previewUrl) {
+        try {
+          const compressed = await compressImageForStorage(pendingAttachment.previewUrl, 1400, 0.82);
+          const upRes = await fetch('/api/upload-image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: compressed })
+          });
+          const upData = await upRes.json();
+          if (upRes.ok && upData.url) {
+            nextForm.imageUrl = upData.url;
+            changes.push('Foto de fundo atualizada com a imagem enviada');
+          } else {
+            nextForm.imageUrl = compressed;
+            changes.push('Foto de fundo aplicada na pré-visualização');
+          }
+        } catch (_) {
+          nextForm.imageUrl = pendingAttachment.previewUrl;
+          changes.push('Foto de fundo aplicada na pré-visualização');
+        }
+      } else if (pendingAttachment && !pendingAttachment.isImage) {
+        if (pendingAttachment.textContent) {
+          const lines = pendingAttachment.textContent
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+          if (lines[0] && !rawText) {
+            nextForm.title = lines[0].slice(0, 90);
+            changes.push('Título extraído do arquivo enviado');
+          }
+          if (lines[1] && !rawText) {
+            nextForm.subtitle = lines.slice(1, 3).join(' ').slice(0, 180);
+            changes.push('Subtítulo extraído do arquivo enviado');
+          }
+        } else {
+          changes.push(`Arquivo "${pendingAttachment.name}" recebido como referência`);
+        }
       }
 
-      setBannerForm(prev => ({
-        ...prev,
-        title: newTitle,
-        subtitle: newSubtitle,
-        badge: newBadge,
-        template: newTemplate
-      }));
+      // 2. Interpreta a instrução em linguagem natural (normalizada sem acentos)
+      const combinedText = [rawText, pendingAttachment?.textContent || ''].filter(Boolean).join('\n');
+      const norm = rawText
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
 
-      setSuccessMsg("✨ A IA formulou uma nova proposta visual com base no imóvel e nas instruções!");
-      setTimeout(() => setSuccessMsg(''), 4000);
-    }, 1000);
+      // Comando: Desfazer / Voltar
+      if (/\b(desfaz|desfazer|voltar|reverter|como estava|antes)\b/.test(norm)) {
+        const lastWithSnapshot = [...chatMessages].reverse().find(m => m.prevBannerForm);
+        if (lastWithSnapshot?.prevBannerForm) {
+          setBannerForm(lastWithSnapshot.prevBannerForm);
+          setChatMessages(prev => [
+            ...prev,
+            {
+              id: `ai_${Date.now()}`,
+              role: 'assistant',
+              text: 'Pronto! Desfiz a última alteração e restaurei o banner como estava antes.',
+              time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+            }
+          ]);
+          setIsAiGenerating(false);
+          return;
+        }
+      }
+
+      // 2A. Limpeza total (deixar apenas a imagem, sem nenhum texto)
+      const wantsImageOnly =
+        /\b(so a imagem|so a foto|apenas a imagem|apenas a foto|sem nenhum texto|nenhum texto|sem nada escrito|tira tudo|tire tudo|retire tudo|remova tudo|limpa tudo|limpar tudo|sem textos?|tira todos os textos|retire todos os textos|remova todos os textos)\b/.test(norm);
+
+      // 2B. Poluição visual / retirar texto (ex: "esta muito poluido a imagem retire texto")
+      const wantsLessText =
+        !wantsImageOnly &&
+        (/\b(poluid|poluicao|muito texto|menos texto|enxug|mais limp|despolu)\b/.test(norm) ||
+          /\b(retir\w*|tir\w*|remov\w*|apag\w*|limp\w*)\s+(o\s+|os\s+)?text/.test(norm));
+
+      if (wantsImageOnly) {
+        nextForm.badge = '';
+        nextForm.title = '';
+        nextForm.subtitle = '';
+        nextForm.ctaText = '';
+        nextForm.showPrice = false;
+        nextForm.overlayOpacity = 0;
+        nextForm.template = 'minimalista';
+        changes.push('Todos os textos, selo, preço e botão removidos (apenas a imagem limpa)');
+        changes.push('Escurecimento reduzido para 0%');
+      } else if (wantsLessText) {
+        nextForm.subtitle = '';
+        nextForm.badge = '';
+        nextForm.showPrice = false;
+        nextForm.overlayOpacity = Math.min(nextForm.overlayOpacity, 22);
+        nextForm.template = 'minimalista';
+        if (nextForm.title && nextForm.title.length > 42) {
+          nextForm.title = nextForm.title.split(/[-:•|]/)[0].trim().slice(0, 42);
+        }
+        changes.push('Subtítulo, selo e preço removidos para limpar o visual');
+        changes.push('Layout ajustado para Minimalista com escurecimento suave (22%)');
+        extraTip = ' Se quiser remover também o título e o botão (deixar só a foto), é só digitar "deixe só a imagem"!';
+      }
+
+      // 2C. Remoções pontuais de elementos específicos
+      const hasRemoveVerb = /\b(tir\w*|retir\w*|remov\w*|apag\w*|escond\w*|ocult\w*|sem)\b/.test(norm);
+      if (hasRemoveVerb && !wantsImageOnly) {
+        if (/\b(subtitulo|descricao|texto de apoio)\b/.test(norm)) {
+          nextForm.subtitle = '';
+          changes.push('Subtítulo removido');
+        }
+        if (/\b(selo|badge|etiqueta|tag)\b/.test(norm)) {
+          nextForm.badge = '';
+          changes.push('Selo/Badge removido');
+        }
+        if (/\b(botao|cta)\b/.test(norm)) {
+          nextForm.ctaText = '';
+          changes.push('Botão (CTA) removido');
+        }
+        if (/\b(titulo)\b/.test(norm) && !/\bsubtitulo\b/.test(norm)) {
+          nextForm.title = '';
+          changes.push('Título removido');
+        }
+        if (/\b(preco|valor)\b/.test(norm)) {
+          nextForm.showPrice = false;
+          changes.push('Preço ocultado no banner');
+        }
+      }
+
+      // 2D. Alterações diretas de texto (ex: "título: Apartamento no Centro", "mude o botão para Falar no WhatsApp")
+      const extractFieldValue = (regex) => {
+        const match = rawText.match(regex);
+        return match && match[1] ? match[1].trim().replace(/^["'“”]+|["'“”]+$/g, '') : null;
+      };
+
+      const directTitle = extractFieldValue(/(?:t[ií]tulo\s*(?:para|:|=)\s*|coloque o t[ií]tulo\s+|mude o t[ií]tulo para\s+|troque o t[ií]tulo para\s+)([^;\n]+)/i);
+      if (directTitle) {
+        nextForm.title = directTitle;
+        changes.push(`Título alterado para "${directTitle}"`);
+      }
+
+      const directSubtitle = extractFieldValue(/(?:subt[ií]tulo\s*(?:para|:|=)\s*|descri[çc][aã]o\s*(?:para|:|=)\s*|mude o subt[ií]tulo para\s+)([^;\n]+)/i);
+      if (directSubtitle) {
+        nextForm.subtitle = directSubtitle;
+        changes.push('Subtítulo atualizado');
+      }
+
+      const directBadge = extractFieldValue(/(?:selo\s*(?:para|:|=)\s*|badge\s*(?:para|:|=)\s*|mude o selo para\s+)([^;\n]+)/i);
+      if (directBadge) {
+        nextForm.badge = directBadge;
+        changes.push(`Selo alterado para "${directBadge}"`);
+      }
+
+      const directCta = extractFieldValue(/(?:bot[aã]o\s*(?:para|:|=)\s*|cta\s*(?:para|:|=)\s*|mude o bot[aã]o para\s+)([^;\n]+)/i);
+      if (directCta) {
+        nextForm.ctaText = directCta;
+        changes.push(`Texto do botão alterado para "${directCta}"`);
+      }
+
+      const directLink = extractFieldValue(/(?:link\s*(?:para|:|=)\s*|destino\s*(?:para|:|=)\s*)(\S+)/i);
+      if (directLink) {
+        nextForm.ctaLink = directLink;
+        changes.push(`Link atualizado para "${directLink}"`);
+      }
+
+      // 2E. Preço explícito ou destaque de preço
+      const priceMatch = rawText.match(/(?:r\$\s*|pre[çc]o\s*(?:de|:)?\s*|valor\s*(?:de|:)?\s*)(\d{1,3}(?:\.\d{3})+|\d{3,7})(?:,\d{2})?/i);
+      if (priceMatch && !hasRemoveVerb) {
+        const parsedPrice = Number(priceMatch[1].replace(/\./g, ''));
+        if (!isNaN(parsedPrice) && parsedPrice > 0) {
+          nextForm.price = parsedPrice;
+          nextForm.showPrice = true;
+          changes.push(`Preço destacado: R$ ${parsedPrice.toLocaleString('pt-BR')}`);
+        }
+      } else if (/\b(mostr\w*|exib\w*|desta\w*|valoriz\w*|coloc\w*|ativ\w*).*(preco|valor)\b/.test(norm)) {
+        nextForm.showPrice = true;
+        changes.push('Destaque de preço ativado');
+      }
+
+      // 2F. Escurecimento / Contraste da foto
+      const percentMatch = norm.match(/(\d{1,2})\s*%/);
+      if (/\b(sem escurecimento|sem sombra|sem filtro|imagem pura|foto pura)\b/.test(norm)) {
+        nextForm.overlayOpacity = 0;
+        changes.push('Escurecimento zerado (0%)');
+      } else if (percentMatch && /\b(escurec|sombra|opacidad|filtro|claro|escuro)\b/.test(norm)) {
+        const pct = Math.max(0, Math.min(80, Number(percentMatch[1])));
+        nextForm.overlayOpacity = pct;
+        changes.push(`Escurecimento definido para ${pct}%`);
+      } else if (/\b(mais escuro|escurec|escureca|escurece|mais contraste)\b/.test(norm)) {
+        const nextOp = Math.min(80, (Number(nextForm.overlayOpacity) || 0) + 15);
+        nextForm.overlayOpacity = nextOp;
+        changes.push(`Escurecimento aumentado para ${nextOp}%`);
+      } else if (/\b(mais claro|clareia|clareie|clarear|menos escuro|menos sombra)\b/.test(norm)) {
+        const nextOp = Math.max(0, (Number(nextForm.overlayOpacity) || 45) - 15);
+        nextForm.overlayOpacity = nextOp;
+        changes.push(`Escurecimento reduzido para ${nextOp}%`);
+      }
+
+      // 2G. Troca de Modelo de Layout
+      if (/\b(luxo|premium|dourad|alto padrao|sofisticad|exclusiv)\b/.test(norm)) {
+        nextForm.template = 'premium';
+        changes.push('Layout alterado para Premium / Luxo');
+      } else if (/\b(minimalist|clean|discret)\b/.test(norm)) {
+        nextForm.template = 'minimalista';
+        changes.push('Layout alterado para Minimalista');
+      } else if (/\b(moderno|vidro|glass)\b/.test(norm)) {
+        nextForm.template = 'moderno';
+        changes.push('Layout alterado para Moderno');
+      } else if (/\b(comercial|oferta|promoc|chamativ|impacto)\b/.test(norm)) {
+        nextForm.template = 'comercial';
+        changes.push('Layout alterado para Comercial / Vendas');
+      } else if (/\b(institucional|classic|corporativ)\b/.test(norm)) {
+        nextForm.template = 'institucional';
+        changes.push('Layout alterado para Institucional');
+      }
+
+      // 2H. Criação/reescrita completa por tema (somente se pediu para criar/montar ou nenhum ajuste específico foi feito)
+      const isCreationRequest =
+        /\b(crie|criar|monte|montar|faca|fazer|gere|gerar|novo banner|banner de|banner para|destaque|anuncie|divulgue)\b/.test(norm) ||
+        (changes.length === 0 && rawText.length > 0 && !pendingAttachment);
+
+      if (isCreationRequest && !wantsImageOnly && !wantsLessText) {
+        if (/\b(locac|alug|inquilin)\b/.test(norm)) {
+          if (!changes.some(c => c.includes('Layout'))) nextForm.template = 'comercial';
+          if (!directBadge) nextForm.badge = 'Oportunidade de Locação';
+          if (!directTitle) {
+            nextForm.title = selectedProperty
+              ? `Alugue no ${selectedProperty.neighborhood || 'Centro'}: Conforto e Praticidade`
+              : 'Aluguel Sem Complicação em Caratinga';
+          }
+          if (!directSubtitle) {
+            nextForm.subtitle = 'Contratos ágeis, garantias modernas e suporte completo com a Araújo Imóveis.';
+          }
+          if (!directCta) nextForm.ctaText = 'Ver Imóveis para Alugar';
+          if (!directLink) nextForm.ctaLink = '/alugar';
+          changes.push('Copy e chamada otimizadas para Locação');
+        } else if (/\b(luxo|premium|alto padrao|cobertura|mansao)\b/.test(norm)) {
+          nextForm.template = 'premium';
+          if (!directBadge) nextForm.badge = 'Alto Padrão em Caratinga';
+          if (!directTitle) {
+            nextForm.title = selectedProperty
+              ? `Residência de Alto Padrão — ${selectedProperty.neighborhood || 'Caratinga'}`
+              : 'Viva com Exclusividade e Sofisticação';
+          }
+          if (!directSubtitle) {
+            nextForm.subtitle = 'Acabamento refinado, localização privilegiada e atendimento personalizado.';
+          }
+          if (!directCta) nextForm.ctaText = 'Conhecer Seleção';
+          changes.push('Proposta visual Premium / Luxo aplicada');
+        } else if (/\b(anunci|proprietari|capta)\b/.test(norm)) {
+          if (!directBadge) nextForm.badge = 'Para Proprietários';
+          if (!directTitle) nextForm.title = 'Anuncie seu Imóvel com Quem Entende de Caratinga';
+          if (!directSubtitle) nextForm.subtitle = 'Avaliação precisa, divulgação profissional e gestão segura de locação e vendas.';
+          if (!directCta) nextForm.ctaText = 'Anunciar Imóvel';
+          if (!directLink) nextForm.ctaLink = '/anunciar';
+          changes.push('Banner focado em captação de proprietários');
+        } else if (/\b(vend|compr|financi|oportunidad|casa|apartamento|lote|terreno)\b/.test(norm)) {
+          if (!directBadge) nextForm.badge = 'Oportunidade em Destaque';
+          if (!directTitle) {
+            nextForm.title = selectedProperty
+              ? `${selectedProperty.type || 'Imóvel'} no ${selectedProperty.neighborhood || 'Centro'} — Pronto para Morar`
+              : 'Seu Próximo Imóvel em Caratinga Está Aqui';
+          }
+          if (!directSubtitle) {
+            nextForm.subtitle = selectedProperty?.description
+              ? selectedProperty.description.slice(0, 120)
+              : 'Seleção exclusiva com segurança jurídica e as melhores condições de negociação.';
+          }
+          if (!directCta) nextForm.ctaText = 'Ver Imóveis';
+          if (!directLink) nextForm.ctaLink = '/comprar';
+          changes.push('Textos comerciais atualizados para Venda/Destaque');
+        } else if (/\b(institucional|araujo|credibilidade|tradicao)\b/.test(norm)) {
+          nextForm.template = 'institucional';
+          if (!directBadge) nextForm.badge = 'Tradição & Confiança';
+          if (!directTitle) nextForm.title = 'Araújo Imóveis — Credibilidade Começa no Nome';
+          if (!directSubtitle) nextForm.subtitle = 'Assessoria completa para comprar, vender ou alugar com tranquilidade em Caratinga e região.';
+          if (!directCta) nextForm.ctaText = 'Conhecer Imóveis';
+          changes.push('Identidade institucional da Araújo Imóveis aplicada');
+        } else if (changes.length === 0) {
+          // Usa a própria frase do usuário como base de título caso seja uma instrução livre
+          nextForm.title = rawText.length <= 75 ? rawText : rawText.slice(0, 72) + '...';
+          changes.push(`Título atualizado com sua instrução: "${nextForm.title}"`);
+        }
+      }
+
+      // Aplica no estado imediatamente para atualizar a Pré-visualização em Tempo Real
+      setBannerForm(nextForm);
+
+      const replyText = changes.length > 0
+        ? `Apliquei os ajustes no banner em tempo real! Confira na pré-visualização acima.${extraTip}`
+        : 'Recebi sua mensagem! Me diga o que deseja ajustar — por exemplo: "retire o texto", "deixe só a imagem", "estilo luxo", "mais escuro", "título: ..." ou envie uma nova foto.';
+
+      setChatMessages(prev => [
+        ...prev,
+        {
+          id: `ai_${Date.now()}`,
+          role: 'assistant',
+          text: replyText,
+          changes: changes.length > 0 ? changes : null,
+          prevBannerForm: changes.length > 0 ? prevSnapshot : null,
+          time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+    } catch (err) {
+      setChatMessages(prev => [
+        ...prev,
+        {
+          id: `ai_err_${Date.now()}`,
+          role: 'assistant',
+          text: `Ops, tive um problema ao processar seu pedido: ${err.message}`,
+          time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        }
+      ]);
+    } finally {
+      setIsAiGenerating(false);
+    }
   };
 
   // Salvar Banner existente ou Criar Novo Banner no Site
   const handleSaveBanner = async () => {
-    if (!bannerForm.title?.trim()) {
-      setErrorMsg('Informe o Título Principal do banner antes de publicar.');
+    if (!bannerForm.title?.trim() && !bannerForm.imageUrl?.trim()) {
+      setErrorMsg('Informe ao menos um Título Principal ou uma Foto de Fundo antes de publicar.');
       return;
     }
 
@@ -992,50 +1446,16 @@ export default function ConfiguracoesSite() {
             </div>
           </div>
 
-          {/* Grid de Edição: Esquerda (IA + Campos) e Direita (Preview em Tempo Real) */}
+          {/* Grid de Edição: Esquerda (Campos) e Direita (Preview em Tempo Real + Chat IA) */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'minmax(320px, 1.2fr) minmax(320px, 1fr)',
-            gap: '1.25rem'
+            gridTemplateColumns: 'minmax(320px, 1.15fr) minmax(320px, 1fr)',
+            gap: '1.25rem',
+            alignItems: 'start'
           }}>
             {/* COLUNA ESQUERDA: Controles do Estúdio */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              {/* Box 1: Assistente de Inteligência Artificial */}
-              <div style={{
-                padding: '0.875rem',
-                backgroundColor: 'rgba(59, 130, 246, 0.05)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
-                borderRadius: '8px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', marginBottom: '0.5rem' }}>
-                  <Sparkles size={15} style={{ color: '#60a5fa' }} />
-                  <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: '#60a5fa' }}>
-                    Comando de Criação com Inteligência Artificial
-                  </span>
-                </div>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <input
-                    type="text"
-                    className="input-field"
-                    placeholder="Ex: Crie um banner destacando a casa no Centro, valorize o preço e use chamada persuasiva..."
-                    value={aiPrompt}
-                    onChange={e => setAiPrompt(e.target.value)}
-                    style={{ flex: 1, width: '100%', fontSize: '0.8125rem', padding: '0.5rem 0.75rem' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleGenerateWithAi}
-                    disabled={isAiGenerating}
-                    className="btn btn-primary"
-                    style={{ padding: '0.5rem 1rem', fontSize: '0.75rem', whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: '0.375rem' }}
-                  >
-                    <Sparkles size={14} className={isAiGenerating ? 'spin' : ''} />
-                    <span>{isAiGenerating ? 'Criando...' : 'Aplicar IA'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Box 2: Editor de Campos e Estilo do Banner (com opção de vincular imóvel integrada) */}
+              {/* Editor de Campos e Estilo do Banner (com opção de vincular imóvel integrada) */}
               <div style={{
                 padding: '0.875rem',
                 backgroundColor: 'var(--bg-tertiary)',
@@ -1205,7 +1625,7 @@ export default function ConfiguracoesSite() {
                     </label>
                     <input
                       type="range"
-                      min="10"
+                      min="0"
                       max="80"
                       value={bannerForm.overlayOpacity}
                       onChange={e => setBannerForm({ ...bannerForm, overlayOpacity: Number(e.target.value) })}
@@ -1281,15 +1701,13 @@ export default function ConfiguracoesSite() {
               </div>
             </div>
 
-            {/* COLUNA DIREITA: Pré-visualização em Tempo Real (Desktop e Mobile) */}
-            <div>
+            {/* COLUNA DIREITA: Pré-visualização em Tempo Real + Chat IA de Criação */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', position: 'sticky', top: '1rem' }}>
               <div style={{
                 backgroundColor: 'var(--bg-tertiary)',
                 border: '1px solid var(--glass-border)',
                 borderRadius: '8px',
-                padding: '0.875rem',
-                position: 'sticky',
-                top: '1rem'
+                padding: '0.875rem'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
                   <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-primary)' }}>
@@ -1333,6 +1751,14 @@ export default function ConfiguracoesSite() {
                 {/* Mockup do Banner (Formato Compacto com Modelo de Layout em Tempo Real) */}
                 {(() => {
                   const tpl = getTemplatePreviewStyles(bannerForm.template, bannerForm.overlayOpacity);
+                  const hasBadge = Boolean(bannerForm.badge?.trim());
+                  const hasPrice = Boolean(bannerForm.showPrice && bannerForm.price > 0);
+                  const hasTitle = Boolean(bannerForm.title?.trim());
+                  const hasSubtitle = Boolean(bannerForm.subtitle?.trim());
+                  const hasCta = Boolean(bannerForm.ctaText?.trim());
+                  const hasAnyContent = hasBadge || hasPrice || hasTitle || hasSubtitle || hasCta;
+                  const showOverlay = Number(bannerForm.overlayOpacity) > 0;
+
                   return (
                     <div style={{
                       maxWidth: previewDevice === 'mobile' ? '300px' : '100%',
@@ -1354,7 +1780,7 @@ export default function ConfiguracoesSite() {
                         <div style={{
                           position: 'absolute',
                           inset: 0,
-                          background: tpl.overlayBackground,
+                          background: showOverlay ? tpl.overlayBackground : 'transparent',
                           padding: previewDevice === 'mobile' ? '0.75rem' : '0.9rem',
                           display: 'flex',
                           flexDirection: 'column',
@@ -1365,95 +1791,105 @@ export default function ConfiguracoesSite() {
                           {/* Moldura dourada exclusiva do layout Premium / Luxo */}
                           {tpl.frameStyle && <div style={tpl.frameStyle} />}
 
-                          {/* Bloco de Conteúdo estilizado pelo Layout */}
-                          <div style={{
-                            position: 'relative',
-                            zIndex: 2,
-                            width: bannerForm.template === 'moderno' ? 'auto' : '100%',
-                            transition: 'all 0.25s ease',
-                            ...tpl.cardStyle
-                          }}>
-                            {/* Badges (Selo + Preço) */}
+                          {/* Bloco de Conteúdo estilizado pelo Layout (oculto quando todos os textos forem removidos) */}
+                          {hasAnyContent && (
                             <div style={{
-                              display: 'flex',
-                              flexWrap: 'wrap',
-                              justifyContent: bannerForm.template === 'premium' ? 'center' : 'space-between',
-                              alignItems: 'center',
-                              gap: '0.35rem',
-                              marginBottom: '0.35rem',
-                              width: '100%'
+                              position: 'relative',
+                              zIndex: 2,
+                              width: bannerForm.template === 'moderno' ? 'auto' : '100%',
+                              transition: 'all 0.25s ease',
+                              ...tpl.cardStyle
                             }}>
-                              {bannerForm.badge && (
-                                <span style={{
-                                  padding: '0.15rem 0.45rem',
-                                  fontSize: '0.6rem',
-                                  fontWeight: '700',
-                                  textTransform: 'uppercase',
-                                  letterSpacing: '0.5px',
-                                  ...tpl.badgeStyle
+                              {/* Badges (Selo + Preço) */}
+                              {(hasBadge || hasPrice) && (
+                                <div style={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  justifyContent: bannerForm.template === 'premium' ? 'center' : 'space-between',
+                                  alignItems: 'center',
+                                  gap: '0.35rem',
+                                  marginBottom: '0.35rem',
+                                  width: '100%'
                                 }}>
-                                  {bannerForm.badge}
-                                </span>
+                                  {hasBadge && (
+                                    <span style={{
+                                      padding: '0.15rem 0.45rem',
+                                      fontSize: '0.6rem',
+                                      fontWeight: '700',
+                                      textTransform: 'uppercase',
+                                      letterSpacing: '0.5px',
+                                      ...tpl.badgeStyle
+                                    }}>
+                                      {bannerForm.badge}
+                                    </span>
+                                  )}
+
+                                  {hasPrice && (
+                                    <span style={{
+                                      padding: '0.15rem 0.45rem',
+                                      fontSize: '0.65rem',
+                                      fontWeight: '700',
+                                      ...tpl.priceStyle
+                                    }}>
+                                      R$ {Number(bannerForm.price).toLocaleString('pt-BR')}
+                                    </span>
+                                  )}
+                                </div>
                               )}
 
-                              {bannerForm.showPrice && bannerForm.price > 0 && (
-                                <span style={{
-                                  padding: '0.15rem 0.45rem',
-                                  fontSize: '0.65rem',
-                                  fontWeight: '700',
-                                  ...tpl.priceStyle
+                              {hasTitle && (
+                                <h2 style={{
+                                  fontSize: previewDevice === 'mobile' ? '0.8125rem' : '0.95rem',
+                                  lineHeight: '1.22',
+                                  margin: '0 0 0.25rem 0',
+                                  textShadow: '0 2px 4px rgba(0,0,0,0.75)',
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden',
+                                  ...tpl.titleStyle
                                 }}>
-                                  R$ {Number(bannerForm.price).toLocaleString('pt-BR')}
-                                </span>
+                                  {bannerForm.title}
+                                </h2>
+                              )}
+
+                              {hasSubtitle && (
+                                <p style={{
+                                  color: 'rgba(255,255,255,0.88)',
+                                  fontSize: '0.6875rem',
+                                  lineHeight: '1.3',
+                                  margin: '0 0 0.5rem 0',
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical',
+                                  overflow: 'hidden',
+                                  textShadow: '0 1px 2px rgba(0,0,0,0.75)'
+                                }}>
+                                  {bannerForm.subtitle}
+                                </p>
+                              )}
+
+                              {hasCta && (
+                                <button
+                                  type="button"
+                                  style={{
+                                    padding: '0.3rem 0.65rem',
+                                    border: 'none',
+                                    fontSize: '0.6875rem',
+                                    fontWeight: '600',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.25rem',
+                                    cursor: 'pointer',
+                                    ...tpl.ctaStyle
+                                  }}
+                                >
+                                  <span>{bannerForm.ctaText}</span>
+                                  <ArrowRight size={11} />
+                                </button>
                               )}
                             </div>
-
-                            <h2 style={{
-                              fontSize: previewDevice === 'mobile' ? '0.8125rem' : '0.95rem',
-                              lineHeight: '1.22',
-                              margin: '0 0 0.25rem 0',
-                              textShadow: '0 2px 4px rgba(0,0,0,0.75)',
-                              display: '-webkit-box',
-                              WebkitLineClamp: 2,
-                              WebkitBoxOrient: 'vertical',
-                              overflow: 'hidden',
-                              ...tpl.titleStyle
-                            }}>
-                              {bannerForm.title || 'Título do Banner'}
-                            </h2>
-
-                            <p style={{
-                              color: 'rgba(255,255,255,0.88)',
-                              fontSize: '0.6875rem',
-                              lineHeight: '1.3',
-                              margin: '0 0 0.5rem 0',
-                              display: '-webkit-box',
-                              WebkitLineClamp: 2,
-                              WebkitBoxOrient: 'vertical',
-                              overflow: 'hidden',
-                              textShadow: '0 1px 2px rgba(0,0,0,0.75)'
-                            }}>
-                              {bannerForm.subtitle || 'Subtítulo persuasivo com as principais qualidades.'}
-                            </p>
-
-                            <button
-                              type="button"
-                              style={{
-                                padding: '0.3rem 0.65rem',
-                                border: 'none',
-                                fontSize: '0.6875rem',
-                                fontWeight: '600',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.25rem',
-                                cursor: 'pointer',
-                                ...tpl.ctaStyle
-                              }}
-                            >
-                              <span>{bannerForm.ctaText || 'Saiba Mais'}</span>
-                              <ArrowRight size={11} />
-                            </button>
-                          </div>
+                          )}
                         </div>
                       </div>
 
@@ -1464,8 +1900,399 @@ export default function ConfiguracoesSite() {
                   );
                 })()}
 
-                <div style={{ marginTop: '0.75rem', fontSize: '0.6875rem', color: 'var(--text-tertiary)', textAlign: 'center' }}>
+                <div style={{ marginTop: '0.5rem', fontSize: '0.6875rem', color: 'var(--text-tertiary)', textAlign: 'center' }}>
                   Destino: <strong>{isCreatingNewBanner ? `Novo Banner — Posição ${activePosLabel}` : `Posição ${activePosLabel}`}</strong> • Atualização imediata sem novo deploy.
+                </div>
+              </div>
+
+              {/* CHAT DE CRIAÇÃO COM INTELIGÊNCIA ARTIFICIAL (ABAIXO DA PRÉ-VISUALIZAÇÃO) */}
+              <div style={{
+                backgroundColor: 'var(--bg-tertiary)',
+                border: '1px solid rgba(59, 130, 246, 0.28)',
+                borderRadius: '10px',
+                display: 'flex',
+                flexDirection: 'column',
+                overflow: 'hidden',
+                boxShadow: '0 6px 20px rgba(0, 0, 0, 0.22)'
+              }}>
+                {/* Cabeçalho do Chat IA */}
+                <div style={{
+                  padding: '0.7rem 0.9rem',
+                  backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                  borderBottom: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                    <div style={{
+                      width: '26px',
+                      height: '26px',
+                      borderRadius: '7px',
+                      backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                      color: '#60a5fa',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center'
+                    }}>
+                      <Bot size={15} />
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)', lineHeight: 1.2 }}>
+                        Chat IA — Criador de Banners
+                      </div>
+                      <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>
+                        Converse, use o microfone ou envie uma foto/arquivo
+                      </div>
+                    </div>
+                  </div>
+
+                  {chatMessages.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setChatMessages([chatMessages[0]])}
+                      title="Limpar histórico do chat"
+                      style={{
+                        background: 'transparent',
+                        border: '1px solid var(--glass-border)',
+                        color: 'var(--text-tertiary)',
+                        borderRadius: '6px',
+                        padding: '0.25rem 0.5rem',
+                        fontSize: '0.68rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Limpar
+                    </button>
+                  )}
+                </div>
+
+                {/* Sugestões Rápidas de Comando */}
+                <div style={{
+                  padding: '0.5rem 0.75rem',
+                  borderBottom: '1px solid var(--glass-border)',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '0.35rem',
+                  backgroundColor: 'var(--bg-secondary)'
+                }}>
+                  {[
+                    { label: 'Retirar texto', cmd: 'Está muito poluído a imagem, retire o texto' },
+                    { label: 'Só a imagem', cmd: 'Deixe só a imagem sem nenhum texto' },
+                    { label: 'Estilo Luxo', cmd: 'Mude para estilo Premium Luxo' },
+                    { label: 'Mais escuro', cmd: 'Deixe o fundo mais escuro' },
+                    { label: 'Mais claro', cmd: 'Deixe o fundo mais claro' },
+                    { label: 'Locação', cmd: 'Crie um banner focado em locação' }
+                  ].map(chip => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      disabled={isAiGenerating}
+                      onClick={() => handleSendChatMessage(chip.cmd)}
+                      style={{
+                        padding: '0.22rem 0.55rem',
+                        borderRadius: '999px',
+                        border: '1px solid var(--glass-border)',
+                        backgroundColor: 'var(--glass-highlight)',
+                        color: 'var(--text-secondary)',
+                        fontSize: '0.68rem',
+                        fontWeight: '600',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ✨ {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Área de Mensagens */}
+                <div
+                  ref={chatMessagesContainerRef}
+                  style={{
+                    padding: '0.75rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.65rem',
+                    height: '235px',
+                    overflowY: 'auto',
+                    backgroundColor: 'var(--bg-primary)'
+                  }}
+                >
+                  {chatMessages.map(msg => {
+                    const isUser = msg.role === 'user';
+                    return (
+                      <div
+                        key={msg.id}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: isUser ? 'flex-end' : 'flex-start'
+                        }}
+                      >
+                        <div style={{
+                          maxWidth: '90%',
+                          padding: '0.55rem 0.75rem',
+                          borderRadius: isUser ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
+                          backgroundColor: isUser ? 'rgba(59, 130, 246, 0.2)' : 'var(--bg-tertiary)',
+                          border: isUser ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid var(--glass-border)',
+                          color: 'var(--text-primary)',
+                          fontSize: '0.76rem',
+                          lineHeight: '1.4'
+                        }}>
+                          {/* Anexo enviado pelo usuário */}
+                          {msg.attachment && (
+                            <div style={{ marginBottom: '0.4rem' }}>
+                              {msg.attachment.isImage && msg.attachment.previewUrl ? (
+                                <img
+                                  src={msg.attachment.previewUrl}
+                                  alt={msg.attachment.name}
+                                  style={{
+                                    maxWidth: '180px',
+                                    maxHeight: '100px',
+                                    borderRadius: '6px',
+                                    objectFit: 'cover',
+                                    display: 'block',
+                                    border: '1px solid rgba(255,255,255,0.15)'
+                                  }}
+                                />
+                              ) : (
+                                <div style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.35rem',
+                                  padding: '0.25rem 0.5rem',
+                                  borderRadius: '6px',
+                                  backgroundColor: 'rgba(255,255,255,0.08)',
+                                  fontSize: '0.7rem'
+                                }}>
+                                  <FileText size={13} />
+                                  <span>{msg.attachment.name}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+
+                          <div>{msg.text}</div>
+
+                          {/* Lista de mudanças aplicadas pela IA */}
+                          {msg.changes && msg.changes.length > 0 && (
+                            <ul style={{
+                              margin: '0.45rem 0 0',
+                              paddingLeft: '1rem',
+                              fontSize: '0.7rem',
+                              color: '#34d399',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '0.15rem'
+                            }}>
+                              {msg.changes.map((chg, idx) => (
+                                <li key={idx}>{chg}</li>
+                              ))}
+                            </ul>
+                          )}
+
+                          {/* Botão rápido para desfazer a alteração */}
+                          {msg.prevBannerForm && (
+                            <button
+                              type="button"
+                              onClick={() => handleUndoBannerChange(msg.prevBannerForm)}
+                              style={{
+                                marginTop: '0.45rem',
+                                padding: '0.2rem 0.5rem',
+                                borderRadius: '6px',
+                                border: '1px solid var(--glass-border)',
+                                backgroundColor: 'var(--glass-highlight)',
+                                color: 'var(--text-secondary)',
+                                fontSize: '0.68rem',
+                                fontWeight: '600',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem'
+                              }}
+                            >
+                              <RotateCcw size={11} /> Desfazer
+                            </button>
+                          )}
+                        </div>
+                        <span style={{ fontSize: '0.62rem', color: 'var(--text-tertiary)', marginTop: '0.18rem', padding: '0 0.25rem' }}>
+                          {isUser ? 'Você' : 'Assistente IA'} • {msg.time}
+                        </span>
+                      </div>
+                    );
+                  })}
+
+                  {isAiGenerating && (
+                    <div style={{
+                      alignSelf: 'flex-start',
+                      padding: '0.45rem 0.7rem',
+                      borderRadius: '10px',
+                      backgroundColor: 'var(--bg-tertiary)',
+                      border: '1px solid var(--glass-border)',
+                      fontSize: '0.74rem',
+                      color: '#60a5fa',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem'
+                    }}>
+                      <Sparkles size={13} className="spin" />
+                      <span>Ajustando banner...</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Preview do anexo pendente antes de enviar */}
+                {chatAttachment && (
+                  <div style={{
+                    padding: '0.45rem 0.75rem',
+                    borderTop: '1px solid var(--glass-border)',
+                    backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                      {chatAttachment.isImage && chatAttachment.previewUrl ? (
+                        <img
+                          src={chatAttachment.previewUrl}
+                          alt={chatAttachment.name}
+                          style={{ width: '34px', height: '26px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
+                        />
+                      ) : (
+                        <FileText size={16} style={{ color: '#60a5fa', flexShrink: 0 }} />
+                      )}
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {chatAttachment.name}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setChatAttachment(null)}
+                      style={{ background: 'transparent', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', padding: '2px', display: 'flex' }}
+                      title="Remover anexo"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                )}
+
+                {/* Feedback do microfone */}
+                {(isListeningMic || micStatusMsg) && (
+                  <div style={{
+                    padding: '0.35rem 0.75rem',
+                    borderTop: '1px solid var(--glass-border)',
+                    backgroundColor: isListeningMic ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.12)',
+                    color: isListeningMic ? '#f87171' : '#fbbf24',
+                    fontSize: '0.7rem',
+                    fontWeight: '600',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem'
+                  }}>
+                    <Mic size={12} />
+                    <span>{isListeningMic ? 'Ouvindo... fale o comando para o banner e clique no microfone ou em Enviar.' : micStatusMsg}</span>
+                  </div>
+                )}
+
+                {/* Barra de Entrada (Anexo + Microfone + Texto + Enviar) */}
+                <div style={{
+                  padding: '0.6rem 0.7rem',
+                  borderTop: '1px solid var(--glass-border)',
+                  backgroundColor: 'var(--bg-secondary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.4rem'
+                }}>
+                  <input
+                    ref={chatFileInputRef}
+                    type="file"
+                    accept="image/*,.txt,.md,.pdf,.doc,.docx,.csv,.json"
+                    onChange={handleSelectChatFile}
+                    style={{ display: 'none' }}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => chatFileInputRef.current?.click()}
+                    disabled={isAiGenerating}
+                    title="Enviar foto ou arquivo"
+                    style={{
+                      padding: '0.45rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--glass-border)',
+                      backgroundColor: 'var(--glass-highlight)',
+                      color: 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Paperclip size={15} />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleMic}
+                    disabled={isAiGenerating}
+                    title={isListeningMic ? 'Parar gravação de voz' : 'Falar comando pelo microfone'}
+                    style={{
+                      padding: '0.45rem',
+                      borderRadius: '8px',
+                      border: isListeningMic ? '1px solid #ef4444' : '1px solid var(--glass-border)',
+                      backgroundColor: isListeningMic ? '#ef4444' : 'var(--glass-highlight)',
+                      color: isListeningMic ? '#ffffff' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    {isListeningMic ? <MicOff size={15} /> : <Mic size={15} />}
+                  </button>
+
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Ex: Está muito poluído a imagem, retire o texto..."
+                    value={aiPrompt}
+                    onChange={e => setAiPrompt(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        handleSendChatMessage();
+                      }
+                    }}
+                    style={{
+                      flex: 1,
+                      width: '100%',
+                      minWidth: 0,
+                      fontSize: '0.78rem',
+                      padding: '0.46rem 0.65rem'
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => handleSendChatMessage()}
+                    disabled={isAiGenerating || (!aiPrompt.trim() && !chatAttachment)}
+                    className="btn btn-primary"
+                    title="Enviar mensagem para a IA"
+                    style={{
+                      padding: '0.46rem 0.75rem',
+                      fontSize: '0.75rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.3rem',
+                      flexShrink: 0
+                    }}
+                  >
+                    <Send size={14} />
+                  </button>
                 </div>
               </div>
             </div>
