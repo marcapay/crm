@@ -1,5 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
+import { compressImageForStorage } from '../utils/watermark';
 import { 
   Sparkles, 
   RefreshCw, 
@@ -14,7 +15,8 @@ import {
   Newspaper, 
   ArrowRight,
   Plus,
-  Trash2
+  Trash2,
+  Upload
 } from 'lucide-react';
 
 const DEFAULT_SLOT_META = {
@@ -24,6 +26,219 @@ const DEFAULT_SLOT_META = {
   pos_4: { num: '04', title: 'Locações' },
   pos_5: { num: '05', title: 'Locações' },
   pos_6: { num: '06', title: 'Legislação' }
+};
+
+const getTemplatePreviewStyles = (template, overlayOpacity = 45) => {
+  const alpha = Math.max(0.1, Math.min(0.85, (Number(overlayOpacity) || 45) / 100));
+  switch (template) {
+    case 'moderno':
+      return {
+        label: 'Moderno',
+        overlayBackground: `linear-gradient(135deg, rgba(2, 6, 23, ${Math.min(0.85, alpha + 0.15)}) 0%, rgba(15, 23, 42, ${alpha * 0.55}) 100%)`,
+        containerStyle: {
+          justifyContent: 'center',
+          alignItems: 'flex-start',
+          textAlign: 'left'
+        },
+        cardStyle: {
+          backgroundColor: 'rgba(15, 23, 42, 0.68)',
+          backdropFilter: 'blur(8px)',
+          border: '1px solid rgba(56, 189, 248, 0.35)',
+          borderRadius: '8px',
+          padding: '0.6rem 0.75rem',
+          maxWidth: '88%',
+          boxShadow: '0 8px 24px rgba(0,0,0,0.35)'
+        },
+        frameStyle: null,
+        badgeStyle: {
+          backgroundColor: 'rgba(14, 165, 233, 0.25)',
+          border: '1px solid rgba(56, 189, 248, 0.55)',
+          color: '#7dd3fc',
+          borderRadius: '999px'
+        },
+        priceStyle: {
+          backgroundColor: 'rgba(16, 185, 129, 0.25)',
+          border: '1px solid rgba(52, 211, 153, 0.5)',
+          color: '#6ee7b7',
+          borderRadius: '999px'
+        },
+        titleStyle: {
+          color: '#ffffff',
+          fontWeight: '700',
+          letterSpacing: '-0.01em'
+        },
+        ctaStyle: {
+          backgroundColor: '#10b981',
+          color: '#ffffff',
+          borderRadius: '999px'
+        }
+      };
+
+    case 'premium':
+      return {
+        label: 'Premium / Luxo',
+        overlayBackground: `radial-gradient(circle at center, rgba(12, 10, 9, ${alpha * 0.72}) 0%, rgba(5, 5, 8, ${Math.min(0.92, alpha + 0.35)}) 100%)`,
+        containerStyle: {
+          justifyContent: 'center',
+          alignItems: 'center',
+          textAlign: 'center'
+        },
+        cardStyle: {
+          maxWidth: '90%',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center'
+        },
+        frameStyle: {
+          position: 'absolute',
+          inset: '6px',
+          border: '1px solid rgba(217, 175, 85, 0.5)',
+          borderRadius: '5px',
+          pointerEvents: 'none'
+        },
+        badgeStyle: {
+          backgroundColor: 'rgba(217, 119, 6, 0.22)',
+          border: '1px solid rgba(251, 191, 36, 0.6)',
+          color: '#fde68a',
+          borderRadius: '2px',
+          letterSpacing: '1px'
+        },
+        priceStyle: {
+          backgroundColor: 'rgba(17, 24, 39, 0.85)',
+          border: '1px solid rgba(251, 191, 36, 0.6)',
+          color: '#fbbf24',
+          borderRadius: '2px'
+        },
+        titleStyle: {
+          color: '#fef3c7',
+          fontFamily: 'Georgia, Cambria, "Times New Roman", serif',
+          fontWeight: '700',
+          letterSpacing: '0.02em'
+        },
+        ctaStyle: {
+          background: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
+          color: '#111827',
+          borderRadius: '3px',
+          fontWeight: '800'
+        }
+      };
+
+    case 'comercial':
+      return {
+        label: 'Comercial / Vendas',
+        overlayBackground: `linear-gradient(110deg, rgba(15, 10, 20, ${Math.min(0.92, alpha + 0.3)}) 0%, rgba(124, 45, 18, ${alpha * 0.6}) 55%, rgba(0, 0, 0, ${alpha * 0.2}) 100%)`,
+        containerStyle: {
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          textAlign: 'left',
+          borderTop: '3px solid #f97316'
+        },
+        cardStyle: {
+          maxWidth: '90%'
+        },
+        frameStyle: null,
+        badgeStyle: {
+          backgroundColor: '#f97316',
+          color: '#ffffff',
+          borderRadius: '3px',
+          fontWeight: '800'
+        },
+        priceStyle: {
+          backgroundColor: '#16a34a',
+          color: '#ffffff',
+          borderRadius: '4px',
+          fontWeight: '800'
+        },
+        titleStyle: {
+          color: '#ffffff',
+          fontWeight: '800',
+          textTransform: 'uppercase',
+          letterSpacing: '0.01em'
+        },
+        ctaStyle: {
+          background: 'linear-gradient(135deg, #f97316 0%, #ea580c 100%)',
+          color: '#ffffff',
+          borderRadius: '4px',
+          fontWeight: '700'
+        }
+      };
+
+    case 'minimalista':
+      return {
+        label: 'Minimalista',
+        overlayBackground: `linear-gradient(180deg, rgba(0, 0, 0, ${alpha * 0.12}) 0%, rgba(0, 0, 0, ${Math.min(0.88, alpha + 0.28)}) 100%)`,
+        containerStyle: {
+          justifyContent: 'flex-end',
+          alignItems: 'flex-start',
+          textAlign: 'left'
+        },
+        cardStyle: {
+          maxWidth: '92%'
+        },
+        frameStyle: null,
+        badgeStyle: {
+          backgroundColor: 'transparent',
+          border: '1px solid rgba(255, 255, 255, 0.65)',
+          color: '#ffffff',
+          borderRadius: '2px',
+          letterSpacing: '1.2px'
+        },
+        priceStyle: {
+          backgroundColor: 'rgba(255, 255, 255, 0.18)',
+          border: '1px solid rgba(255, 255, 255, 0.35)',
+          color: '#ffffff',
+          borderRadius: '2px'
+        },
+        titleStyle: {
+          color: '#ffffff',
+          fontWeight: '600',
+          letterSpacing: '-0.02em'
+        },
+        ctaStyle: {
+          backgroundColor: '#ffffff',
+          color: '#0f172a',
+          borderRadius: '2px',
+          fontWeight: '700'
+        }
+      };
+
+    case 'institucional':
+    default:
+      return {
+        label: 'Institucional',
+        overlayBackground: `linear-gradient(90deg, rgba(10, 20, 45, ${Math.min(0.92, alpha + 0.32)}) 0%, rgba(15, 23, 42, ${alpha * 0.78}) 60%, rgba(15, 23, 42, ${alpha * 0.25}) 100%)`,
+        containerStyle: {
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          textAlign: 'left'
+        },
+        cardStyle: {
+          borderLeft: '3px solid #3b82f6',
+          paddingLeft: '0.6rem',
+          maxWidth: '88%'
+        },
+        frameStyle: null,
+        badgeStyle: {
+          backgroundColor: '#2563eb',
+          color: '#ffffff',
+          borderRadius: '4px'
+        },
+        priceStyle: {
+          backgroundColor: 'rgba(16, 185, 129, 0.9)',
+          color: '#ffffff',
+          borderRadius: '4px'
+        },
+        titleStyle: {
+          color: '#ffffff',
+          fontWeight: '700'
+        },
+        ctaStyle: {
+          backgroundColor: '#2563eb',
+          color: '#ffffff',
+          borderRadius: '4px'
+        }
+      };
+  }
 };
 
 export default function ConfiguracoesSite() {
@@ -68,9 +283,57 @@ export default function ConfiguracoesSite() {
     propertyCode: ''
   });
 
-  // Prompt IA
+  // Prompt IA e Upload de Foto de Fundo
   const [aiPrompt, setAiPrompt] = useState('');
   const [isAiGenerating, setIsAiGenerating] = useState(false);
+  const [isUploadingBg, setIsUploadingBg] = useState(false);
+  const bgFileInputRef = useRef(null);
+
+  const handleUploadBannerImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setErrorMsg('Por favor selecione um arquivo de imagem válido (JPG, PNG ou WebP).');
+      return;
+    }
+
+    setIsUploadingBg(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    try {
+      const rawDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      // Comprime para boa nitidez em banner widescreen e envio rápido
+      const compressed = await compressImageForStorage(rawDataUrl, 1400, 0.82);
+
+      // Envia para /api/upload-image para obter URL pública permanente (CDN)
+      const res = await fetch('/api/upload-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: compressed })
+      });
+
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setBannerForm(prev => ({ ...prev, imageUrl: data.url }));
+        setSuccessMsg('✅ Foto enviada com sucesso e aplicada ao fundo do banner!');
+        setTimeout(() => setSuccessMsg(''), 4000);
+      } else {
+        setErrorMsg(data.error || 'Não foi possível hospedar a imagem. Tente novamente.');
+      }
+    } catch (err) {
+      setErrorMsg(`Erro ao subir foto de fundo: ${err.message}`);
+    } finally {
+      setIsUploadingBg(false);
+      if (bgFileInputRef.current) bgFileInputRef.current.value = '';
+    }
+  };
 
   // Carregar dados da API
   const loadSiteBanners = async (overrideTargetPos = null) => {
@@ -897,15 +1160,43 @@ export default function ConfiguracoesSite() {
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>URL da Foto de Fundo</label>
-                    <input
-                      type="text"
-                      className="input-field"
-                      value={bannerForm.imageUrl}
-                      onChange={e => setBannerForm({ ...bannerForm, imageUrl: e.target.value })}
-                      placeholder="https://..."
-                      style={{ width: '100%', fontSize: '0.75rem' }}
-                    />
+                    <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>Foto de Fundo (URL ou Upload)</label>
+                    <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={bannerForm.imageUrl}
+                        onChange={e => setBannerForm({ ...bannerForm, imageUrl: e.target.value })}
+                        placeholder="https://... ou suba uma foto"
+                        style={{ flex: 1, width: '100%', fontSize: '0.75rem', minWidth: 0 }}
+                      />
+                      <input
+                        ref={bgFileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleUploadBannerImage}
+                        style={{ display: 'none' }}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => bgFileInputRef.current?.click()}
+                        disabled={isUploadingBg}
+                        className="btn btn-secondary"
+                        title="Subir foto do computador ou celular"
+                        style={{
+                          padding: '0.48rem 0.65rem',
+                          fontSize: '0.72rem',
+                          whiteSpace: 'nowrap',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.3rem',
+                          flexShrink: 0
+                        }}
+                      >
+                        <Upload size={13} className={isUploadingBg ? 'spin' : ''} />
+                        <span>{isUploadingBg ? 'Subindo...' : 'Subir Foto'}</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div>
@@ -1039,114 +1330,139 @@ export default function ConfiguracoesSite() {
                   </div>
                 </div>
 
-                {/* Mockup do Banner (Formato Compacto) */}
-                <div style={{
-                  maxWidth: previewDevice === 'mobile' ? '300px' : '100%',
-                  margin: '0 auto',
-                  transition: 'all 0.3s ease'
-                }}>
-                  <div style={{
-                    width: '100%',
-                    height: previewDevice === 'mobile' ? '200px' : '155px',
-                    borderRadius: '8px',
-                    overflow: 'hidden',
-                    position: 'relative',
-                    backgroundImage: `url(${bannerForm.imageUrl || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop'})`,
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.4)'
-                  }}>
-                    {/* Overlay Escuro com intensidade configurável */}
+                {/* Mockup do Banner (Formato Compacto com Modelo de Layout em Tempo Real) */}
+                {(() => {
+                  const tpl = getTemplatePreviewStyles(bannerForm.template, bannerForm.overlayOpacity);
+                  return (
                     <div style={{
-                      position: 'absolute',
-                      inset: 0,
-                      backgroundColor: `rgba(0, 0, 0, ${bannerForm.overlayOpacity / 100})`,
-                      padding: previewDevice === 'mobile' ? '0.75rem' : '0.875rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between'
+                      maxWidth: previewDevice === 'mobile' ? '300px' : '100%',
+                      margin: '0 auto',
+                      transition: 'all 0.3s ease'
                     }}>
-                      {/* Topo do Banner */}
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        {bannerForm.badge && (
-                          <span style={{
-                            padding: '0.15rem 0.4rem',
-                            backgroundColor: '#3b82f6',
-                            color: '#fff',
-                            fontSize: '0.625rem',
-                            fontWeight: '700',
-                            borderRadius: '3px',
-                            textTransform: 'uppercase',
-                            letterSpacing: '0.5px'
-                          }}>
-                            {bannerForm.badge}
-                          </span>
-                        )}
+                      <div style={{
+                        width: '100%',
+                        height: previewDevice === 'mobile' ? '210px' : '175px',
+                        borderRadius: '8px',
+                        overflow: 'hidden',
+                        position: 'relative',
+                        backgroundImage: `url(${bannerForm.imageUrl || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop'})`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
+                        boxShadow: '0 4px 16px rgba(0,0,0,0.4)'
+                      }}>
+                        {/* Overlay dinâmico conforme o Modelo de Layout */}
+                        <div style={{
+                          position: 'absolute',
+                          inset: 0,
+                          background: tpl.overlayBackground,
+                          padding: previewDevice === 'mobile' ? '0.75rem' : '0.9rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.4rem',
+                          transition: 'all 0.25s ease',
+                          ...tpl.containerStyle
+                        }}>
+                          {/* Moldura dourada exclusiva do layout Premium / Luxo */}
+                          {tpl.frameStyle && <div style={tpl.frameStyle} />}
 
-                        {bannerForm.showPrice && bannerForm.price > 0 && (
-                          <span style={{
-                            padding: '0.15rem 0.4rem',
-                            backgroundColor: 'rgba(16, 185, 129, 0.9)',
-                            color: '#fff',
-                            fontSize: '0.6875rem',
-                            fontWeight: '700',
-                            borderRadius: '3px'
+                          {/* Bloco de Conteúdo estilizado pelo Layout */}
+                          <div style={{
+                            position: 'relative',
+                            zIndex: 2,
+                            width: bannerForm.template === 'moderno' ? 'auto' : '100%',
+                            transition: 'all 0.25s ease',
+                            ...tpl.cardStyle
                           }}>
-                            R$ {bannerForm.price.toLocaleString('pt-BR')}
-                          </span>
-                        )}
+                            {/* Badges (Selo + Preço) */}
+                            <div style={{
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              justifyContent: bannerForm.template === 'premium' ? 'center' : 'space-between',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              marginBottom: '0.35rem',
+                              width: '100%'
+                            }}>
+                              {bannerForm.badge && (
+                                <span style={{
+                                  padding: '0.15rem 0.45rem',
+                                  fontSize: '0.6rem',
+                                  fontWeight: '700',
+                                  textTransform: 'uppercase',
+                                  letterSpacing: '0.5px',
+                                  ...tpl.badgeStyle
+                                }}>
+                                  {bannerForm.badge}
+                                </span>
+                              )}
+
+                              {bannerForm.showPrice && bannerForm.price > 0 && (
+                                <span style={{
+                                  padding: '0.15rem 0.45rem',
+                                  fontSize: '0.65rem',
+                                  fontWeight: '700',
+                                  ...tpl.priceStyle
+                                }}>
+                                  R$ {Number(bannerForm.price).toLocaleString('pt-BR')}
+                                </span>
+                              )}
+                            </div>
+
+                            <h2 style={{
+                              fontSize: previewDevice === 'mobile' ? '0.8125rem' : '0.95rem',
+                              lineHeight: '1.22',
+                              margin: '0 0 0.25rem 0',
+                              textShadow: '0 2px 4px rgba(0,0,0,0.75)',
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                              ...tpl.titleStyle
+                            }}>
+                              {bannerForm.title || 'Título do Banner'}
+                            </h2>
+
+                            <p style={{
+                              color: 'rgba(255,255,255,0.88)',
+                              fontSize: '0.6875rem',
+                              lineHeight: '1.3',
+                              margin: '0 0 0.5rem 0',
+                              display: '-webkit-box',
+                              WebkitLineClamp: 2,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                              textShadow: '0 1px 2px rgba(0,0,0,0.75)'
+                            }}>
+                              {bannerForm.subtitle || 'Subtítulo persuasivo com as principais qualidades.'}
+                            </p>
+
+                            <button
+                              type="button"
+                              style={{
+                                padding: '0.3rem 0.65rem',
+                                border: 'none',
+                                fontSize: '0.6875rem',
+                                fontWeight: '600',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                                cursor: 'pointer',
+                                ...tpl.ctaStyle
+                              }}
+                            >
+                              <span>{bannerForm.ctaText || 'Saiba Mais'}</span>
+                              <ArrowRight size={11} />
+                            </button>
+                          </div>
+                        </div>
                       </div>
 
-                      {/* Conteúdo Central */}
-                      <div>
-                        <h2 style={{
-                          color: '#fff',
-                          fontSize: previewDevice === 'mobile' ? '0.8125rem' : '0.9375rem',
-                          fontWeight: '700',
-                          lineHeight: '1.25',
-                          margin: '0 0 0.25rem 0',
-                          textShadow: '0 2px 4px rgba(0,0,0,0.8)'
-                        }}>
-                          {bannerForm.title || 'Título do Banner'}
-                        </h2>
-
-                        <p style={{
-                          color: 'rgba(255,255,255,0.85)',
-                          fontSize: '0.6875rem',
-                          lineHeight: '1.3',
-                          margin: '0 0 0.5rem 0',
-                          display: '-webkit-box',
-                          WebkitLineClamp: 2,
-                          WebkitBoxOrient: 'vertical',
-                          overflow: 'hidden',
-                          textShadow: '0 1px 2px rgba(0,0,0,0.8)'
-                        }}>
-                          {bannerForm.subtitle || 'Subtítulo persuasivo com as principais qualidades.'}
-                        </p>
-
-                        <button
-                          type="button"
-                          style={{
-                            padding: '0.3rem 0.625rem',
-                            backgroundColor: '#10b981',
-                            color: '#fff',
-                            border: 'none',
-                            borderRadius: '3px',
-                            fontSize: '0.6875rem',
-                            fontWeight: '600',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.25rem',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <span>{bannerForm.ctaText || 'Saiba Mais'}</span>
-                          <ArrowRight size={11} />
-                        </button>
+                      <div style={{ marginTop: '0.5rem', fontSize: '0.6875rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
+                        Layout ativo: <strong style={{ color: '#60a5fa' }}>{tpl.label}</strong>
                       </div>
                     </div>
-                  </div>
-                </div>
+                  );
+                })()}
 
                 <div style={{ marginTop: '0.75rem', fontSize: '0.6875rem', color: 'var(--text-tertiary)', textAlign: 'center' }}>
                   Destino: <strong>{isCreatingNewBanner ? `Novo Banner — Posição ${activePosLabel}` : `Posição ${activePosLabel}`}</strong> • Atualização imediata sem novo deploy.
