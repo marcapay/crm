@@ -32,10 +32,8 @@ import {
   CopyCheck,
   Plus,
   LogOut,
-  ShieldCheck,
-  Globe
+  ShieldCheck
 } from 'lucide-react';
-import ConfiguracoesSite from './ConfiguracoesSite';
 
 const isProtectedMasterUser = (u) => {
   if (!u) return false;
@@ -1726,24 +1724,6 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                   </div>
                 </form>
               </div>
-            </div>
-          )}
-        </div>
-
-        {/* PANEL: Configurações do Site (Central de Conteúdo e Estúdio Araújo) */}
-        <div className="glass-panel" style={styles.panelRow}>
-          <div style={styles.panelHeader} onClick={() => togglePanel('site_config')}>
-            <div style={styles.panelHeaderLeft}>
-              <Globe size={18} style={{ color: 'var(--accent-primary)' }} />
-              <span style={styles.panelTitle}>Configurações do Site</span>
-              <span className="badge badge-primary" style={styles.inlineBadge}>ESTÚDIO &amp; CARROSSEL</span>
-            </div>
-            {activePanel === 'site_config' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-          </div>
-
-          {activePanel === 'site_config' && (
-            <div style={styles.panelContent}>
-              <ConfiguracoesSite />
             </div>
           )}
         </div>
