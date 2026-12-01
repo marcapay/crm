@@ -2132,6 +2132,418 @@ export const AppProvider = ({ children }) => {
     };
   }, []);
 
+  // Semeadura única dos 2 contratos reais de locação (Patricia/Felipe e Genadir/Elisabeth)
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('araujo_seed_contracts_2026_v1') === 'true') return;
+      const deleted = getDeletedUsers();
+
+      const seedUsers = [
+        {
+          id: 'usr_prop_patricia_reis',
+          name: 'Patricia Ribeiro Alves Reis',
+          email: 'patricia.reis@araujoimoveis.com.br',
+          phone: '(33) 99914-1089',
+          cpf: '819.899.891-87',
+          rg: '1.698.745 / SSP-DF',
+          address: 'Rua Professor Olinto, nº 331, Casa, Caratinga-MG',
+          role: 'Proprietário',
+          status: 'Ativo',
+          password: '819899',
+          color: '#3b82f6'
+        },
+        {
+          id: 'usr_inq_felipe_ferreira',
+          name: 'Felipe José Ferreira',
+          email: 'felipe.ferreira@araujoimoveis.com.br',
+          phone: '(33) 99828-1437',
+          cpf: '020.845.106-43',
+          rg: 'MG-20.183.288 / SSP-MG',
+          address: 'Rua Professor Olinto, nº 331, Apartamento 01, Nossa Senhora Aparecida, Caratinga-MG',
+          role: 'Inquilino',
+          status: 'Ativo',
+          password: '020845',
+          color: '#10b981'
+        },
+        {
+          id: 'usr_prop_genadir_silva',
+          name: 'Genadir Florentino da Silva',
+          email: 'genadir.silva@araujoimoveis.com.br',
+          phone: '',
+          cpf: '058.493.436-01',
+          rg: 'MG-13268271 SSP',
+          address: 'Cabeceira do Jacutinga, s/n, Distrito de Santa Luzia, Caratinga-MG',
+          role: 'Proprietário',
+          status: 'Ativo',
+          password: '058493',
+          color: '#3b82f6'
+        },
+        {
+          id: 'usr_inq_elisabeth_batalha',
+          name: 'Elisabeth Carlos Batalha',
+          email: 'elisabeth.batalha@araujoimoveis.com.br',
+          phone: '',
+          cpf: '565.385.966-49',
+          rg: 'MG3690547 SSP',
+          address: 'Rua Raimunda Lopes da Cunha, nº 125, Bairro Limoeiro, Caratinga-MG',
+          spouse: 'Silvio das Dores Gonçalves de Sousa (CPF 041.830.916-75)',
+          role: 'Inquilino',
+          status: 'Ativo',
+          password: '565385',
+          color: '#10b981'
+        }
+      ].filter(u => !isUserDeleted(u, deleted));
+
+      // 1. Adiciona em systemUsers e portalUsers
+      setSystemUsersState(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        let changed = false;
+        seedUsers.forEach(su => {
+          if (!list.some(u => (u.email || '').toLowerCase() === su.email.toLowerCase())) {
+            list.push(su);
+            changed = true;
+          }
+        });
+        if (changed) {
+          try { localStorage.setItem('crmbase_system_users', JSON.stringify(list)); } catch (e) {}
+        }
+        return changed ? list : prev;
+      });
+
+      setPortalUsers(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        let changed = false;
+        seedUsers.forEach(su => {
+          if (!list.some(u => (u.email || '').toLowerCase() === su.email.toLowerCase())) {
+            list.push(su);
+            changed = true;
+          }
+        });
+        return changed ? list : prev;
+      });
+
+      // 2. Adiciona na aba Clientes do CRM
+      const seedClients = [
+        {
+          id: 'cli_patricia_reis',
+          name: 'Patricia Ribeiro Alves Reis',
+          email: 'patricia.reis@araujoimoveis.com.br',
+          phone: '(33) 99914-1089',
+          cpf: '819.899.891-87',
+          rg: '1.698.745 / SSP-DF',
+          address: 'Rua Professor Olinto, nº 331, Casa, Caratinga-MG',
+          role: 'Proprietário',
+          status: 'Administrativo',
+          tags: ['Proprietário', 'Locação Ativa', 'Nossa Senhora Aparecida'],
+          situacaoComercial: 'Contrato Ativo',
+          contratoConfirmado: true,
+          createdAt: '2025-11-27T12:00:00.000Z'
+        },
+        {
+          id: 'cli_felipe_ferreira',
+          name: 'Felipe José Ferreira',
+          email: 'felipe.ferreira@araujoimoveis.com.br',
+          phone: '(33) 99828-1437',
+          cpf: '020.845.106-43',
+          rg: 'MG-20.183.288 / SSP-MG',
+          address: 'Rua Professor Olinto, nº 331, Apto 01, Nossa Senhora Aparecida, Caratinga-MG',
+          role: 'Inquilino',
+          status: 'Administrativo',
+          tags: ['Inquilino', 'Locação Ativa', 'Nossa Senhora Aparecida'],
+          situacaoComercial: 'Contrato Ativo',
+          contratoConfirmado: true,
+          createdAt: '2025-11-27T12:00:00.000Z'
+        },
+        {
+          id: 'cli_genadir_silva',
+          name: 'Genadir Florentino da Silva',
+          email: 'genadir.silva@araujoimoveis.com.br',
+          phone: '',
+          cpf: '058.493.436-01',
+          rg: 'MG-13268271 SSP',
+          address: 'Cabeceira do Jacutinga, s/n, Distrito de Santa Luzia, Caratinga-MG',
+          role: 'Proprietário',
+          status: 'Administrativo',
+          tags: ['Proprietário', 'Locação Ativa', 'Limoeiro'],
+          situacaoComercial: 'Contrato Ativo',
+          contratoConfirmado: true,
+          createdAt: '2026-07-29T12:00:00.000Z'
+        },
+        {
+          id: 'cli_elisabeth_batalha',
+          name: 'Elisabeth Carlos Batalha',
+          email: 'elisabeth.batalha@araujoimoveis.com.br',
+          phone: '',
+          cpf: '565.385.966-49',
+          rg: 'MG3690547 SSP',
+          address: 'Rua Raimunda Lopes da Cunha, nº 125, Bairro Limoeiro, Caratinga-MG',
+          role: 'Inquilino',
+          status: 'Administrativo',
+          tags: ['Inquilino', 'Locação Ativa', 'Limoeiro'],
+          situacaoComercial: 'Contrato Ativo',
+          contratoConfirmado: true,
+          notes: 'Cônjuge locatário: Silvio das Dores Gonçalves de Sousa (CPF 041.830.916-75). Fiadores: Élcio Batalha Junior, Cleide Ana Alves e Batalha, Ana Lucia Batalha.',
+          createdAt: '2026-07-29T12:00:00.000Z'
+        }
+      ];
+
+      setRawClients(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        let changed = false;
+        seedClients.forEach(sc => {
+          const exists = list.some(c =>
+            c.id === sc.id ||
+            (c.email && c.email.toLowerCase() === sc.email.toLowerCase()) ||
+            (c.name && c.name.toLowerCase() === sc.name.toLowerCase())
+          );
+          if (!exists) {
+            list.push(sc);
+            changed = true;
+          }
+        });
+        return changed ? list : prev;
+      });
+
+      // 3. Adiciona os 2 imóveis alugados (vinculados ao Portal de Locação, NÃO publicados como disponíveis no site)
+      const seedProperties = [
+        {
+          id: 'prop_loc_olinto_331',
+          code: 'LOC-0001',
+          codigoImovel: 'LOC-0001',
+          title: 'Apartamento 01 (1º Andar) - Rua Professor Olinto, 331',
+          type: 'Apartamento',
+          transaction: 'alugar',
+          finalidadeImovel: 'Para locação',
+          address: 'Rua Professor Olinto, nº 331, Apartamento 01, Nossa Senhora Aparecida, Caratinga-MG',
+          neighborhood: 'Nossa Senhora Aparecida',
+          city: 'Caratinga',
+          state: 'MG',
+          rentValue: 1100,
+          price: 1100,
+          ownerId: 'usr_prop_patricia_reis',
+          ownerName: 'Patricia Ribeiro Alves Reis',
+          ownerEmail: 'patricia.reis@araujoimoveis.com.br',
+          ownerPhone: '(33) 99914-1089',
+          tenantId: 'usr_inq_felipe_ferreira',
+          currentTenantId: 'usr_inq_felipe_ferreira',
+          tenantName: 'Felipe José Ferreira',
+          currentTenantName: 'Felipe José Ferreira',
+          tenantEmail: 'felipe.ferreira@araujoimoveis.com.br',
+          status: 'Alugado',
+          statusComercial: 'Alugado',
+          publicarNoSite: false,
+          description: 'Apartamento residencial no 1º andar com pintura nova. Contrato de 30 meses (01/12/2025 a 01/06/2028).'
+        },
+        {
+          id: 'prop_loc_limoeiro_125',
+          code: 'LOC-0002',
+          codigoImovel: 'LOC-0002',
+          title: 'Apartamento 1º Andar c/ Garagem - Rua Raimunda Lopes da Cunha, 125',
+          type: 'Apartamento',
+          transaction: 'alugar',
+          finalidadeImovel: 'Para locação',
+          address: 'Rua Raimunda Lopes da Cunha, nº 125, Bairro Limoeiro, Caratinga-MG',
+          neighborhood: 'Limoeiro',
+          city: 'Caratinga',
+          state: 'MG',
+          rentValue: 1300,
+          price: 1300,
+          ownerId: 'usr_prop_genadir_silva',
+          ownerName: 'Genadir Florentino da Silva',
+          ownerEmail: 'genadir.silva@araujoimoveis.com.br',
+          ownerPhone: '',
+          tenantId: 'usr_inq_elisabeth_batalha',
+          currentTenantId: 'usr_inq_elisabeth_batalha',
+          tenantName: 'Elisabeth Carlos Batalha',
+          currentTenantName: 'Elisabeth Carlos Batalha',
+          tenantEmail: 'elisabeth.batalha@araujoimoveis.com.br',
+          status: 'Alugado',
+          statusComercial: 'Alugado',
+          publicarNoSite: false,
+          description: 'Apartamento no 1º andar com garagem e entrada independente. Matrícula Municipal: 10514001240010. Contrato de 30 meses (01/08/2026 a 31/01/2029).'
+        }
+      ];
+
+      setProperties(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        let changed = false;
+        seedProperties.forEach(sp => {
+          if (!list.some(p => p.id === sp.id || p.code === sp.code)) {
+            list.push(sp);
+            changed = true;
+          }
+        });
+        return changed ? list : prev;
+      });
+
+      // 4. Adiciona os 2 contratos ativos (Portal de Locação + Contratos & Assinaturas)
+      const seedContracts = [
+        {
+          id: 'cnt_loc_patricia_felipe',
+          contractNumber: 'LOC-2025-001',
+          propertyId: 'prop_loc_olinto_331',
+          propertyName: 'Apartamento 01 (1º Andar) - Rua Professor Olinto, 331 - Nossa Senhora Aparecida',
+          ownerId: 'usr_prop_patricia_reis',
+          ownerName: 'Patricia Ribeiro Alves Reis',
+          ownerEmail: 'patricia.reis@araujoimoveis.com.br',
+          tenantId: 'usr_inq_felipe_ferreira',
+          tenantName: 'Felipe José Ferreira',
+          tenantEmail: 'felipe.ferreira@araujoimoveis.com.br',
+          startDate: '2025-12-01',
+          endDate: '2028-06-01',
+          durationMonths: 30,
+          rentValue: 1100.00,
+          admFeePercent: 10,
+          adjustmentIndex: 'IGP-M / IPCA / INPC (maior índice anual)',
+          dueDateDay: 10,
+          guarantee: 'Sem garantia locatícia (1º aluguel pago antecipadamente)',
+          status: 'Ativo',
+          documents: [
+            {
+              id: 'doc_cnt_patricia_felipe',
+              title: 'Contrato de Locação Residencial - Patricia Reis & Felipe Ferreira.pdf',
+              type: 'Contrato de Locação Assinado Eletronicamente',
+              date: '27/11/2025',
+              size: '3 páginas',
+              url: 'https://valida.ae/9c3bed2cd00fc7d1b977e45377b6e1eaca076438ac67bc943'
+            }
+          ]
+        },
+        {
+          id: 'cnt_loc_genadir_elisabeth',
+          contractNumber: 'LOC-2026-002',
+          propertyId: 'prop_loc_limoeiro_125',
+          propertyName: 'Apartamento 1º Andar c/ Garagem - Rua Raimunda Lopes da Cunha, 125 - Limoeiro',
+          ownerId: 'usr_prop_genadir_silva',
+          ownerName: 'Genadir Florentino da Silva',
+          ownerEmail: 'genadir.silva@araujoimoveis.com.br',
+          tenantId: 'usr_inq_elisabeth_batalha',
+          tenantName: 'Elisabeth Carlos Batalha',
+          tenantEmail: 'elisabeth.batalha@araujoimoveis.com.br',
+          coTenantName: 'Silvio das Dores Gonçalves de Sousa',
+          startDate: '2026-08-01',
+          endDate: '2029-01-31',
+          durationMonths: 30,
+          rentValue: 1300.00,
+          admFeePercent: 10,
+          adjustmentIndex: 'IGP-M / IPC-R (anual — próximo em Julho/2027)',
+          dueDateDay: 10,
+          guarantee: 'Fiadores Solidários: Élcio Batalha Junior, Cleide Ana Alves e Batalha e Ana Lucia Batalha',
+          status: 'Ativo',
+          documents: [
+            {
+              id: 'doc_cnt_genadir_elisabeth',
+              title: 'Contrato de Locação - Genadir Silva & Elisabeth Batalha.pdf',
+              type: 'Contrato de Locação Assinado',
+              date: '29/07/2026',
+              size: '9 páginas',
+              url: '#'
+            }
+          ]
+        }
+      ];
+
+      setContracts(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        let changed = false;
+        seedContracts.forEach(sc => {
+          if (!list.some(c => c.id === sc.id)) {
+            list.push(sc);
+            changed = true;
+          }
+        });
+        return changed ? list : prev;
+      });
+
+      setImoveisContratos(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        let changed = false;
+        seedContracts.forEach(sc => {
+          if (!list.some(c => c.id === sc.id)) {
+            list.push({
+              id: sc.id,
+              numeroContrato: sc.contractNumber,
+              imovelCodigo: sc.propertyId === 'prop_loc_olinto_331' ? 'LOC-0001' : 'LOC-0002',
+              imovelTitulo: sc.propertyName,
+              tipo: 'Locação Residencial',
+              proprietario: sc.ownerName,
+              cliente: sc.tenantName,
+              valor: sc.rentValue,
+              dataInicio: sc.startDate,
+              dataFim: sc.endDate,
+              statusAssinatura: 'Assinado',
+              status: 'Ativo'
+            });
+            changed = true;
+          }
+        });
+        return changed ? list : prev;
+      });
+
+      // 5. Adiciona lançamentos financeiros do mês vigente (12/2026)
+      const seedFinancials = [
+        {
+          id: 'fin_real_olinto_122026',
+          contractId: 'cnt_loc_patricia_felipe',
+          propertyId: 'prop_loc_olinto_331',
+          propertyName: 'Apto 01 - Rua Professor Olinto, 331 (N. Sra. Aparecida)',
+          ownerId: 'usr_prop_patricia_reis',
+          ownerName: 'Patricia Ribeiro Alves Reis',
+          ownerEmail: 'patricia.reis@araujoimoveis.com.br',
+          tenantId: 'usr_inq_felipe_ferreira',
+          tenantName: 'Felipe José Ferreira',
+          tenantEmail: 'felipe.ferreira@araujoimoveis.com.br',
+          competence: '12/2026',
+          dueDate: '10/12/2026',
+          grossRent: 1100.00,
+          admFee: 110.00,
+          netRepasse: 990.00,
+          tenantStatus: 'Aguardando pagamento',
+          ownerStatus: 'Pendente',
+          predictedRepasseDate: '15/12/2026',
+          pixKey: '21.477.727/0001-34'
+        },
+        {
+          id: 'fin_real_limoeiro_122026',
+          contractId: 'cnt_loc_genadir_elisabeth',
+          propertyId: 'prop_loc_limoeiro_125',
+          propertyName: 'Apto 1º Andar - Rua Raimunda Lopes da Cunha, 125 (Limoeiro)',
+          ownerId: 'usr_prop_genadir_silva',
+          ownerName: 'Genadir Florentino da Silva',
+          ownerEmail: 'genadir.silva@araujoimoveis.com.br',
+          tenantId: 'usr_inq_elisabeth_batalha',
+          tenantName: 'Elisabeth Carlos Batalha',
+          tenantEmail: 'elisabeth.batalha@araujoimoveis.com.br',
+          competence: '12/2026',
+          dueDate: '10/12/2026',
+          grossRent: 1300.00,
+          admFee: 130.00,
+          netRepasse: 1170.00,
+          tenantStatus: 'Aguardando pagamento',
+          ownerStatus: 'Pendente',
+          predictedRepasseDate: '15/12/2026',
+          pixKey: '21.477.727/0001-34'
+        }
+      ];
+
+      setFinancialRecords(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        let changed = false;
+        seedFinancials.forEach(sf => {
+          if (!list.some(f => f.id === sf.id)) {
+            list.push(sf);
+            changed = true;
+          }
+        });
+        return changed ? list : prev;
+      });
+
+      localStorage.setItem('araujo_seed_contracts_2026_v1', 'true');
+    } catch (e) {
+      console.warn('Erro ao semear clientes dos contratos:', e);
+    }
+  }, []);
+
   const [agentEnabled, setAgentEnabled] = useState(() => {
     return localStorage.getItem('eloos_lead_agent_enabled') === 'true';
   });

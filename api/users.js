@@ -20,6 +20,62 @@ const defaultUsers = [
   }
 ];
 
+const SEED_CONTRACT_PORTAL_USERS = [
+  {
+    id: "usr_prop_patricia_reis",
+    name: "Patricia Ribeiro Alves Reis",
+    email: "patricia.reis@araujoimoveis.com.br",
+    phone: "(33) 99914-1089",
+    cpf: "819.899.891-87",
+    rg: "1.698.745 / SSP-DF",
+    address: "Rua Professor Olinto, nº 331, Casa, Caratinga-MG",
+    role: "Proprietário",
+    status: "Ativo",
+    password: "819899",
+    color: "#3b82f6"
+  },
+  {
+    id: "usr_inq_felipe_ferreira",
+    name: "Felipe José Ferreira",
+    email: "felipe.ferreira@araujoimoveis.com.br",
+    phone: "(33) 99828-1437",
+    cpf: "020.845.106-43",
+    rg: "MG-20.183.288 / SSP-MG",
+    address: "Rua Professor Olinto, nº 331, Apartamento 01, Nossa Senhora Aparecida, Caratinga-MG",
+    role: "Inquilino",
+    status: "Ativo",
+    password: "020845",
+    color: "#10b981"
+  },
+  {
+    id: "usr_prop_genadir_silva",
+    name: "Genadir Florentino da Silva",
+    email: "genadir.silva@araujoimoveis.com.br",
+    phone: "",
+    cpf: "058.493.436-01",
+    rg: "MG-13268271 SSP",
+    address: "Cabeceira do Jacutinga, s/n, Distrito de Santa Luzia, Caratinga-MG",
+    role: "Proprietário",
+    status: "Ativo",
+    password: "058493",
+    color: "#3b82f6"
+  },
+  {
+    id: "usr_inq_elisabeth_batalha",
+    name: "Elisabeth Carlos Batalha",
+    email: "elisabeth.batalha@araujoimoveis.com.br",
+    phone: "",
+    cpf: "565.385.966-49",
+    rg: "MG3690547 SSP",
+    address: "Rua Raimunda Lopes da Cunha, nº 125, Bairro Limoeiro, Caratinga-MG",
+    spouse: "Silvio das Dores Gonçalves de Sousa (CPF 041.830.916-75)",
+    role: "Inquilino",
+    status: "Ativo",
+    password: "565385",
+    color: "#10b981"
+  }
+];
+
 function encodeBase64Url(str) {
   return Buffer.from(str, 'utf-8').toString('base64')
     .replace(/\+/g, '-')
@@ -53,18 +109,20 @@ export default async function handler(req, res) {
 
       const rawListText = await listRes.text();
       if (!rawListText || rawListText === '""' || rawListText === '"null"' || rawListText === 'null') {
-        // Initialize cloud database with defaults
-        const ids = defaultUsers.map(u => u.id);
+        // Initialize cloud database with defaults + contract portal clients
+        const initialAll = [...defaultUsers, ...SEED_CONTRACT_PORTAL_USERS];
+        const ids = initialAll.map(u => u.id);
         const encodedList = encodeBase64Url(JSON.stringify(ids));
         await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/users_list/${encodedList}`, { method: 'POST' });
+        await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/seed_contracts_2026_v1/true`, { method: 'POST' });
         
-        // Write each default user to the KV store in parallel
-        await Promise.all(defaultUsers.map(async (user) => {
+        // Write each user to the KV store in parallel
+        await Promise.all(initialAll.map(async (user) => {
           const encodedUser = encodeBase64Url(JSON.stringify(user));
           await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/user_${user.id}/${encodedUser}`, { method: 'POST' });
         }));
 
-        return res.status(200).json(defaultUsers);
+        return res.status(200).json(initialAll);
       }
 
       try {
@@ -106,6 +164,25 @@ export default async function handler(req, res) {
               }
             }
           });
+
+          // Garante semeadura única dos clientes dos 2 contratos de locação caso ainda não tenham sido aplicados na nuvem
+          try {
+            const seedCheckRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/seed_contracts_2026_v1`);
+            const seedCheckText = seedCheckRes.ok ? await seedCheckRes.text() : '';
+            const alreadySeeded = seedCheckText && seedCheckText.includes('true');
+            if (!alreadySeeded) {
+              SEED_CONTRACT_PORTAL_USERS.forEach(seedUser => {
+                const exists = activeUsers.some(u => (u.email || '').trim().toLowerCase() === seedUser.email.toLowerCase());
+                if (!exists) {
+                  activeUsers.push(seedUser);
+                  listModified = true;
+                }
+              });
+              await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/seed_contracts_2026_v1/true`, { method: 'POST' });
+            }
+          } catch (seedErr) {
+            console.warn("Seed check warning:", seedErr.message);
+          }
 
           if (listModified) {
             try {
