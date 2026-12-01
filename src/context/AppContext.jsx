@@ -2135,7 +2135,7 @@ export const AppProvider = ({ children }) => {
   // Semeadura única dos 2 contratos reais de locação (Patricia/Felipe e Genadir/Elisabeth)
   useEffect(() => {
     try {
-      if (localStorage.getItem('araujo_seed_contracts_2026_v1') === 'true') return;
+      if (localStorage.getItem('araujo_seed_contracts_2026_v2') === 'true') return;
       const deleted = getDeletedUsers();
 
       const seedUsers = [
@@ -2233,11 +2233,12 @@ export const AppProvider = ({ children }) => {
           rg: '1.698.745 / SSP-DF',
           address: 'Rua Professor Olinto, nº 331, Casa, Caratinga-MG',
           role: 'Proprietário',
-          status: 'Administrativo',
-          tags: ['Proprietário', 'Locação Ativa', 'Nossa Senhora Aparecida'],
+          status: 'Negociação / Fechamento',
+          tags: ['Proprietário', 'Locação Ativa', 'Nossa Sra. Aparecida'],
           situacaoComercial: 'Contrato Ativo',
           contratoConfirmado: true,
-          createdAt: '2025-11-27T12:00:00.000Z'
+          origem: 'contrato',
+          createdAt: '2025-11-27'
         },
         {
           id: 'cli_felipe_ferreira',
@@ -2248,42 +2249,45 @@ export const AppProvider = ({ children }) => {
           rg: 'MG-20.183.288 / SSP-MG',
           address: 'Rua Professor Olinto, nº 331, Apto 01, Nossa Senhora Aparecida, Caratinga-MG',
           role: 'Inquilino',
-          status: 'Administrativo',
-          tags: ['Inquilino', 'Locação Ativa', 'Nossa Senhora Aparecida'],
+          status: 'Negociação / Fechamento',
+          tags: ['Inquilino', 'Locação Ativa', 'Nossa Sra. Aparecida'],
           situacaoComercial: 'Contrato Ativo',
           contratoConfirmado: true,
-          createdAt: '2025-11-27T12:00:00.000Z'
+          origem: 'contrato',
+          createdAt: '2025-11-27'
         },
         {
           id: 'cli_genadir_silva',
           name: 'Genadir Florentino da Silva',
           email: 'genadir.silva@araujoimoveis.com.br',
-          phone: '',
+          phone: 'Não informado',
           cpf: '058.493.436-01',
           rg: 'MG-13268271 SSP',
           address: 'Cabeceira do Jacutinga, s/n, Distrito de Santa Luzia, Caratinga-MG',
           role: 'Proprietário',
-          status: 'Administrativo',
+          status: 'Negociação / Fechamento',
           tags: ['Proprietário', 'Locação Ativa', 'Limoeiro'],
           situacaoComercial: 'Contrato Ativo',
           contratoConfirmado: true,
-          createdAt: '2026-07-29T12:00:00.000Z'
+          origem: 'contrato',
+          createdAt: '2026-07-29'
         },
         {
           id: 'cli_elisabeth_batalha',
           name: 'Elisabeth Carlos Batalha',
           email: 'elisabeth.batalha@araujoimoveis.com.br',
-          phone: '',
+          phone: 'Não informado',
           cpf: '565.385.966-49',
           rg: 'MG3690547 SSP',
           address: 'Rua Raimunda Lopes da Cunha, nº 125, Bairro Limoeiro, Caratinga-MG',
           role: 'Inquilino',
-          status: 'Administrativo',
+          status: 'Negociação / Fechamento',
           tags: ['Inquilino', 'Locação Ativa', 'Limoeiro'],
           situacaoComercial: 'Contrato Ativo',
           contratoConfirmado: true,
+          origem: 'contrato',
           notes: 'Cônjuge locatário: Silvio das Dores Gonçalves de Sousa (CPF 041.830.916-75). Fiadores: Élcio Batalha Junior, Cleide Ana Alves e Batalha, Ana Lucia Batalha.',
-          createdAt: '2026-07-29T12:00:00.000Z'
+          createdAt: '2026-07-29'
         }
       ];
 
@@ -2301,6 +2305,9 @@ export const AppProvider = ({ children }) => {
             changed = true;
           }
         });
+        if (changed) {
+          try { localStorage.setItem('eloos_clients', JSON.stringify(list)); } catch (e) {}
+        }
         return changed ? list : prev;
       });
 
@@ -2538,7 +2545,7 @@ export const AppProvider = ({ children }) => {
         return changed ? list : prev;
       });
 
-      localStorage.setItem('araujo_seed_contracts_2026_v1', 'true');
+      localStorage.setItem('araujo_seed_contracts_2026_v2', 'true');
     } catch (e) {
       console.warn('Erro ao semear clientes dos contratos:', e);
     }
@@ -2706,22 +2713,31 @@ export const AppProvider = ({ children }) => {
     waTriageSyncFinishedAtRef.current = waTriageSyncFinishedAt;
   }, [waTriageSyncFinishedAt]);
 
-  // Reset triage sync status and wipe all data when WhatsApp status changes to non-ONLINE (desconectar / trocar número)
+  // Reset triage sync status and wipe ONLY WhatsApp-synced data when WhatsApp status changes to non-ONLINE (preserva clientes cadastrados manualmente e de contratos!)
   useEffect(() => {
     if (waStatus !== 'ONLINE') {
       setWaTriageSynced(false);
       setWaTriageSyncFinishedAt(0);
-      logToDisk(`waStatus changed to ${waStatus}. Resetting triage flags and clearing all local contact and chat data.`);
+      logToDisk(`waStatus changed to ${waStatus}. Resetting triage flags and clearing WhatsApp-synced chat data (preserving manual/contract clients).`);
       
-      // Clear React states
-      setRawClients([]);
+      // Preserva clientes cadastrados manualmente e clientes de contratos (remove apenas contatos vindos do WhatsApp)
+      setRawClients(prev => {
+        const preserved = (prev || []).filter(c => c && !c.jid && !c.instanceName);
+        try {
+          if (preserved.length > 0) {
+            localStorage.setItem('eloos_clients', JSON.stringify(preserved));
+          } else {
+            localStorage.removeItem('eloos_clients');
+          }
+        } catch (e) {}
+        return preserved;
+      });
       setChats({});
       setKanbanCards([]);
       setUnreadChats([]);
       setChatsClearedTimestamps({});
       
-      // Clear localStorage databases
-      localStorage.removeItem('eloos_clients');
+      // Clear WhatsApp-specific localStorage databases
       localStorage.removeItem('eloos_chats');
       localStorage.removeItem('eloos_kanban');
       localStorage.removeItem('eloos_chats_cleared_timestamps');

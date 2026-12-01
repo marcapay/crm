@@ -1015,6 +1015,28 @@ export default function PainelGestaoPortais() {
     }
   };
 
+  // Filtros de Usuários & Acessos (Layout em Lista)
+  const [portalUserSearch, setPortalUserSearch] = useState('');
+  const [portalUserRoleFilter, setPortalUserRoleFilter] = useState('Todos'); // 'Todos', 'Proprietário', 'Inquilino'
+
+  const filteredPortalUsers = useMemo(() => {
+    return (activePortalUsers || []).filter(u => {
+      if (!u) return false;
+      if (portalUserRoleFilter === 'Proprietário' && !isOwnerRole(u.role)) return false;
+      if (portalUserRoleFilter === 'Inquilino' && !isTenantRole(u.role)) return false;
+      if (portalUserSearch.trim()) {
+        const q = portalUserSearch.toLowerCase().trim();
+        return (
+          (u.name || '').toLowerCase().includes(q) ||
+          (u.email || '').toLowerCase().includes(q) ||
+          (u.phone || '').toLowerCase().includes(q) ||
+          (u.cpf || '').toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [activePortalUsers, portalUserSearch, portalUserRoleFilter]);
+
   const [providerSearch, setProviderSearch] = useState('');
   const [providerSpecialtyFilter, setProviderSpecialtyFilter] = useState('todas');
   const [providerStarsFilter, setProviderStarsFilter] = useState('todas');
@@ -1399,88 +1421,188 @@ export default function PainelGestaoPortais() {
             </div>
           </div>
 
-          <div style={styles.userGrid}>
-            {activePortalUsers.length === 0 ? (
-              <div style={{ padding: '3rem 1.5rem', textAlign: 'center', color: 'var(--text-tertiary)', background: 'rgba(255, 255, 255, 0.02)', borderRadius: '12px', border: '1px solid var(--glass-border)', gridColumn: '1 / -1' }}>
-                <p style={{ fontSize: '1rem', fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '0.5rem' }}>Nenhum proprietário ou inquilino cadastrado no sistema.</p>
-                <span style={{ fontSize: '0.875rem' }}>Para adicionar contas com acesso a esta aba, vá em <strong>Configurações &gt; Usuários</strong> e cadastre um membro com a função <strong>Proprietário</strong> ou <strong>Inquilino</strong>.</span>
-              </div>
-            ) : (
-              activePortalUsers.map(u => (
-                <div key={u.id} style={styles.userCard}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                    <div style={{
-                      width: '44px',
-                      height: '44px',
-                      borderRadius: '50%',
-                      backgroundColor: u.color || 'var(--accent-primary)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontWeight: 'bold',
-                      color: '#ffffff',
-                      fontSize: '1rem',
-                      overflow: 'hidden',
-                      flexShrink: 0
-                    }}>
-                      {u.avatar ? (
-                        <img src={u.avatar} alt={u.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                      ) : (
-                        (u.name || 'U').charAt(0).toUpperCase()
-                      )}
-                    </div>
-                    <div>
-                      <strong style={{ color: 'var(--text-primary)', fontSize: '1rem' }}>{u.name}</strong>
-                      <div style={{ color: 'var(--accent-cyan)', fontSize: '0.8125rem' }}>{u.email}</div>
-                      <div style={styles.roleTag(u.role)}>
-                        {u.role}
-                      </div>
-                    </div>
-                  </div>
+          {/* Filtros no padrão da aba Clientes */}
+          <div className="glass-panel" style={{
+            padding: '1rem 1.25rem',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '1rem',
+            flexWrap: 'wrap'
+          }}>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: '1', minWidth: '240px' }}>
+              <Search size={16} style={{ position: 'absolute', left: '0.875rem', color: 'var(--text-tertiary)' }} />
+              <input
+                type="text"
+                className="input-field"
+                placeholder="Buscar por nome, e-mail, CPF ou telefone..."
+                value={portalUserSearch}
+                onChange={e => setPortalUserSearch(e.target.value)}
+                style={{ width: '100%', paddingLeft: '2.5rem', height: '2.4rem', fontSize: '0.85rem' }}
+              />
+            </div>
 
-                  <div style={styles.userDivider} />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <Filter size={14} style={{ color: 'var(--text-secondary)' }} />
+              <span style={{ fontSize: '0.8125rem', fontWeight: '600', color: 'var(--text-secondary)', marginRight: '0.25rem' }}>Perfil:</span>
+              {['Todos', 'Proprietário', 'Inquilino'].map(roleOpt => {
+                const isActive = portalUserRoleFilter === roleOpt;
+                return (
+                  <button
+                    key={roleOpt}
+                    type="button"
+                    onClick={() => setPortalUserRoleFilter(roleOpt)}
+                    style={{
+                      padding: '0.375rem 0.75rem',
+                      fontSize: '0.75rem',
+                      fontWeight: '600',
+                      borderRadius: 'var(--border-radius-sm)',
+                      border: `1px solid ${isActive ? 'var(--accent-primary)' : 'var(--glass-border)'}`,
+                      backgroundColor: isActive ? 'var(--accent-primary)' : 'var(--glass-highlight)',
+                      color: isActive ? 'var(--bg-primary)' : 'var(--text-secondary)',
+                      cursor: 'pointer',
+                      transition: 'var(--transition-smooth)'
+                    }}
+                  >
+                    {roleOpt === 'Todos' ? `Todos (${activePortalUsers.length})` : roleOpt}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-                  <div style={styles.userInfoRow}>
-                    <span>Senha de Acesso:</span>
-                    <strong style={{ color: '#f59e0b' }}>{u.password || '123456'}</strong>
-                  </div>
-                  <div style={styles.userInfoRow}>
-                    <span>Telefone:</span>
-                    <span>{u.phone || '(37) 99999-0000'}</span>
-                  </div>
+          {/* Lista / Tabela de Usuários & Acessos (padrão aba Clientes) */}
+          <div className="glass-panel" style={{ padding: '0.75rem 1rem', backgroundColor: 'var(--glass-bg)' }}>
+            <div className="table-responsive" style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                    <th style={{ padding: '0.875rem 1rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Nome / E-mail</th>
+                    <th style={{ padding: '0.875rem 1rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Telefone</th>
+                    <th style={{ padding: '0.875rem 1rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Perfil</th>
+                    <th style={{ padding: '0.875rem 1rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Senha de Acesso</th>
+                    <th style={{ padding: '0.875rem 1rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredPortalUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan="5" style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-tertiary)', fontSize: '0.875rem' }}>
+                        {activePortalUsers.length === 0 ? (
+                          <>
+                            <div style={{ fontWeight: '600', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>Nenhum proprietário ou inquilino cadastrado no sistema.</div>
+                            <span>Para adicionar contas com acesso a esta aba, vá em <strong>Configurações &gt; Usuários</strong> e cadastre um membro com a função <strong>Proprietário</strong> ou <strong>Inquilino</strong>.</span>
+                          </>
+                        ) : (
+                          'Nenhuma conta encontrada com os filtros atuais.'
+                        )}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPortalUsers.map(u => {
+                      const isProp = isOwnerRole(u.role);
+                      const initials = (u.name || 'U').split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
+                      return (
+                        <tr key={u.id} style={{ borderBottom: '1px solid var(--glass-border)' }} className="table-row-hover">
+                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <div style={{
+                                width: '34px',
+                                height: '34px',
+                                borderRadius: '50%',
+                                backgroundColor: u.color || (isProp ? '#3b82f6' : '#10b981'),
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontWeight: '700',
+                                color: '#ffffff',
+                                fontSize: '0.75rem',
+                                overflow: 'hidden',
+                                flexShrink: 0
+                              }}>
+                                {u.avatar ? (
+                                  <img src={u.avatar} alt={u.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                ) : initials}
+                              </div>
+                              <div>
+                                <div style={{ fontWeight: '600', color: 'var(--text-primary)', fontSize: '0.875rem' }}>{u.name}</div>
+                                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{u.email}</div>
+                              </div>
+                            </div>
+                          </td>
+                          <td style={{ padding: '0.875rem 1rem', fontSize: '0.85rem', color: 'var(--text-secondary)', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                            {u.phone || 'Não informado'}
+                          </td>
+                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }}>
+                            <span style={{
+                              padding: '0.2rem 0.6rem',
+                              borderRadius: '12px',
+                              fontSize: '0.75rem',
+                              fontWeight: '600',
+                              display: 'inline-block',
+                              backgroundColor: isProp ? 'rgba(59, 130, 246, 0.16)' : 'rgba(16, 185, 129, 0.16)',
+                              color: isProp ? '#60a5fa' : '#34d399',
+                              border: `1px solid ${isProp ? 'rgba(59, 130, 246, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`
+                            }}>
+                              {u.role}
+                            </span>
+                          </td>
+                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }}>
+                            <code style={{
+                              padding: '0.2rem 0.55rem',
+                              borderRadius: '6px',
+                              backgroundColor: 'rgba(245, 158, 11, 0.12)',
+                              border: '1px solid rgba(245, 158, 11, 0.25)',
+                              color: '#fbbf24',
+                              fontWeight: '700',
+                              fontSize: '0.8rem'
+                            }}>
+                              {u.password || '123456'}
+                            </code>
+                          </td>
+                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }}>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.5rem' }}>
+                              <button
+                                type="button"
+                                onClick={() => quickLoginPortal(u)}
+                                className="btn btn-primary"
+                                style={{ padding: '0.4rem 0.85rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.375rem', whiteSpace: 'nowrap' }}
+                                title="Simular acesso direto ao portal deste cliente"
+                              >
+                                <Eye size={14} />
+                                <span>Entrar no Portal</span>
+                              </button>
 
-                  <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
-                    <button 
-                      style={{ ...styles.btnSimulateLogin, flex: 1 }} 
-                      onClick={() => quickLoginPortal(u)}
-                    >
-                      <Eye size={16} />
-                      <span>Entrar no Portal</span>
-                    </button>
-
-                    <button 
-                      style={{ padding: '0.5rem', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#ef4444', cursor: 'pointer' }}
-                      onClick={() => {
-                        if (confirm(`Deseja remover o acesso de "${u.name}"?`)) {
-                          if (typeof deleteUser === 'function') {
-                            deleteUser(u.id, u.email);
-                          } else if (typeof deletePortalUser === 'function') {
-                            deletePortalUser(u.id, u.email);
-                          } else {
-                            setSystemUsers(prev => (prev || []).filter(x => x.id !== u.id && x.email !== u.email));
-                          }
-                          setActionNotice(`Acesso de ${u.name} removido.`);
-                          setTimeout(() => setActionNotice(''), 3000);
-                        }
-                      }}
-                      title="Remover acesso"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
+                              <button
+                                type="button"
+                                className="btn btn-danger"
+                                style={{ padding: '0.4rem 0.55rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                                onClick={() => {
+                                  if (confirm(`Deseja remover o acesso de "${u.name}"?`)) {
+                                    if (typeof deleteUser === 'function') {
+                                      deleteUser(u.id, u.email);
+                                    } else if (typeof deletePortalUser === 'function') {
+                                      deletePortalUser(u.id, u.email);
+                                    } else {
+                                      setSystemUsers(prev => (prev || []).filter(x => x.id !== u.id && x.email !== u.email));
+                                    }
+                                    setActionNotice(`Acesso de ${u.name} removido.`);
+                                    setTimeout(() => setActionNotice(''), 3000);
+                                  }
+                                }}
+                                title="Remover acesso"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* Modal Novo Imóvel */}
@@ -2626,405 +2748,274 @@ export default function PainelGestaoPortais() {
             </span>
           </div>
 
-          {/* Providers Grid */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))',
-            gap: '1.25rem'
-          }}>
-            {filteredAndSortedProviders.length === 0 ? (
-              <div style={{
-                gridColumn: '1 / -1',
-                padding: '3rem 1.5rem',
-                textAlign: 'center',
-                background: 'var(--bg-secondary)',
-                borderRadius: '12px',
-                border: '1px dashed var(--glass-border)',
-                color: 'var(--text-secondary)'
-              }}>
-                <HardHat size={36} style={{ color: 'var(--text-tertiary)', margin: '0 auto 0.75rem' }} />
-                <h4 style={{ margin: '0 0 0.5rem', color: 'var(--text-primary)' }}>Nenhum prestador encontrado</h4>
-                <p style={{ margin: '0 0 1rem', fontSize: '0.875rem' }}>Nenhum prestador corresponde aos filtros selecionados.</p>
-                <button onClick={handleOpenAddProvider} className="btn btn-primary" style={{ fontSize: '0.85rem' }}>
-                  <Plus size={16} />
-                  <span>Cadastrar Prestador</span>
-                </button>
-              </div>
-            ) : (
-              filteredAndSortedProviders.map((provider) => {
-                const isFirstToCall = provider.prioridadeFila === 1;
-                const isSecondToCall = provider.prioridadeFila === 2;
-                const histCount = (provider.historicoServicos || []).length;
+          {/* Lista / Tabela de Prestadores de Serviços (padrão aba Clientes) */}
+          <div className="glass-panel" style={{ padding: '0.75rem 1rem', backgroundColor: 'var(--glass-bg)' }}>
+            <div className="table-responsive" style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                    <th style={{ padding: '0.875rem 0.75rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', whiteSpace: 'nowrap' }}>Fila / Ordem</th>
+                    <th style={{ padding: '0.875rem 0.75rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Prestador</th>
+                    <th style={{ padding: '0.875rem 0.75rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Especialidade</th>
+                    <th style={{ padding: '0.875rem 0.75rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Telefone / PIX</th>
+                    <th style={{ padding: '0.875rem 0.75rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Qualificação (5 Estrelas)</th>
+                    <th style={{ padding: '0.875rem 0.75rem', fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em', textAlign: 'right' }}>Ações</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredAndSortedProviders.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" style={{ textAlign: 'center', padding: '3rem 1.5rem', color: 'var(--text-tertiary)', fontSize: '0.875rem' }}>
+                        Nenhum prestador encontrado com os filtros atuais.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredAndSortedProviders.map((provider) => {
+                      const isFirstToCall = provider.prioridadeFila === 1;
+                      const isSecondToCall = provider.prioridadeFila === 2;
+                      const histCount = (provider.historicoServicos || []).length;
+                      const initials = (provider.nome || 'P').split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
 
-                return (
-                  <div
-                    key={provider.id}
-                    style={{
-                      background: 'var(--bg-secondary)',
-                      borderRadius: 'var(--border-radius-md)',
-                      border: isFirstToCall 
-                        ? '1px solid rgba(255, 255, 255, 0.28)' 
-                        : '1px solid var(--glass-border)',
-                      boxShadow: 'var(--card-shadow)',
-                      padding: '1.25rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '1rem',
-                      position: 'relative',
-                      overflow: 'hidden'
-                    }}
-                  >
-                    {/* Priority Queue Ribbon Bar */}
-                    <div style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      background: isFirstToCall 
-                        ? 'rgba(255, 255, 255, 0.06)' 
-                        : isSecondToCall 
-                        ? 'rgba(255, 255, 255, 0.04)' 
-                        : 'rgba(255, 255, 255, 0.02)',
-                      padding: '0.45rem 0.75rem',
-                      borderRadius: '8px',
-                      border: isFirstToCall 
-                        ? '1px solid rgba(255, 255, 255, 0.2)' 
-                        : '1px solid var(--glass-border)'
-                    }}>
-                      {/* Priority Title */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        {isFirstToCall ? (
-                          <>
-                            <Sparkles size={14} style={{ color: '#fbbf24' }} />
-                            <span style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '0.3px' }}>
-                              ★ 1º A SER CHAMADO (PRIORIDADE)
-                            </span>
-                          </>
-                        ) : isSecondToCall ? (
-                          <>
-                            <Award size={14} style={{ color: 'var(--accent-cyan)' }} />
-                            <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-secondary)' }}>
-                              2º na Fila (Reserva Imediata)
-                            </span>
-                          </>
-                        ) : (
-                          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-tertiary)' }}>
-                            #{provider.prioridadeFila}º na Fila de Chamada
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Reorder Buttons (Subir / Descer) */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <button
-                          type="button"
-                          onClick={() => handleMovePriority(provider.id, 'up')}
-                          disabled={provider.prioridadeFila <= 1}
-                          title="Subir na fila de chamada (tornar mais prioritário)"
+                      return (
+                        <tr
+                          key={provider.id}
                           style={{
-                            padding: '0.2rem 0.4rem',
-                            borderRadius: '4px',
-                            background: provider.prioridadeFila <= 1 ? 'transparent' : 'rgba(255, 255, 255, 0.08)',
-                            border: '1px solid var(--glass-border)',
-                            color: provider.prioridadeFila <= 1 ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
-                            cursor: provider.prioridadeFila <= 1 ? 'not-allowed' : 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            fontSize: '0.7rem',
-                            fontWeight: 600
+                            borderBottom: '1px solid var(--glass-border)',
+                            backgroundColor: isFirstToCall ? 'rgba(255, 255, 255, 0.025)' : 'transparent'
                           }}
+                          className="table-row-hover"
                         >
-                          <ArrowUp size={12} />
-                          <span>Subir</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleMovePriority(provider.id, 'down')}
-                          disabled={provider.prioridadeFila >= serviceProviders.length}
-                          title="Descer na fila de chamada"
-                          style={{
-                            padding: '0.2rem 0.4rem',
-                            borderRadius: '4px',
-                            background: provider.prioridadeFila >= serviceProviders.length ? 'transparent' : 'rgba(255, 255, 255, 0.08)',
-                            border: '1px solid var(--glass-border)',
-                            color: provider.prioridadeFila >= serviceProviders.length ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
-                            cursor: provider.prioridadeFila >= serviceProviders.length ? 'not-allowed' : 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            fontSize: '0.7rem',
-                            fontWeight: 600
-                          }}
-                        >
-                          <ArrowDown size={12} />
-                          <span>Descer</span>
-                        </button>
-                      </div>
-                    </div>
+                          {/* Coluna 1: Fila de Prioridade + Botões Subir/Descer */}
+                          <td style={{ padding: '0.85rem 0.75rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                              <span style={{
+                                padding: '0.2rem 0.5rem',
+                                borderRadius: '6px',
+                                fontSize: '0.72rem',
+                                fontWeight: '700',
+                                backgroundColor: isFirstToCall
+                                  ? 'rgba(251, 191, 36, 0.16)'
+                                  : isSecondToCall
+                                    ? 'rgba(56, 189, 248, 0.14)'
+                                    : 'rgba(255, 255, 255, 0.06)',
+                                color: isFirstToCall ? '#fbbf24' : isSecondToCall ? '#38bdf8' : 'var(--text-secondary)',
+                                border: `1px solid ${isFirstToCall ? 'rgba(251, 191, 36, 0.35)' : 'var(--glass-border)'}`
+                              }}>
+                                {isFirstToCall ? '★ 1º Prioridade' : isSecondToCall ? '2º Reserva' : `#${provider.prioridadeFila}º`}
+                              </span>
 
-                    {/* Name & Specialty Row */}
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem' }}>
-                        <h4 style={{ margin: 0, fontSize: '1.05rem', color: 'var(--text-primary)', fontWeight: 700 }}>
-                          {provider.nome}
-                        </h4>
-                        <span style={{
-                          fontSize: '0.6875rem',
-                          padding: '0.2rem 0.5rem',
-                          borderRadius: '6px',
-                          background: provider.status === 'Ativo' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                          color: provider.status === 'Ativo' ? '#34d399' : '#f87171',
-                          fontWeight: 600
-                        }}>
-                          {provider.status}
-                        </span>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-                        <span style={{
-                          fontSize: '0.75rem',
-                          padding: '0.2rem 0.55rem',
-                          borderRadius: '6px',
-                          background: 'rgba(255, 255, 255, 0.08)',
-                          color: 'var(--text-primary)',
-                          border: '1px solid var(--glass-border)',
-                          fontWeight: 600
-                        }}>
-                          {provider.especialidade}
-                        </span>
-
-                        {provider.precoMedio && (
-                          <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                            <DollarSign size={13} style={{ color: '#34d399' }} />
-                            {provider.precoMedio}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Interactive 5-Star Rating (⭐⭐⭐⭐⭐) */}
-                    <div style={{
-                      padding: '0.625rem 0.75rem',
-                      background: 'rgba(255, 255, 255, 0.03)',
-                      borderRadius: '8px',
-                      border: '1px solid var(--glass-border)'
-                    }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
-                        <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                          Qualificação Geral:
-                        </span>
-                        <span style={{ fontSize: '0.75rem', color: (provider.estrelas || 0) > 0 ? '#fbbf24' : 'var(--text-tertiary)', fontWeight: 700 }}>
-                          {(provider.estrelas || 0) > 0 ? `${provider.estrelas} / 5 Estrelas` : 'Aguardando Avaliação'} ({histCount} trabalho{histCount === 1 ? '' : 's'})
-                        </span>
-                      </div>
-
-                      {/* Clickable 5 Stars */}
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                        {[1, 2, 3, 4, 5].map((starIndex) => {
-                          const isFilled = starIndex <= (provider.estrelas || 0);
-                          return (
-                            <button
-                              key={starIndex}
-                              type="button"
-                              onClick={() => handleSetStars(provider.id, starIndex)}
-                              title={`Clique para marcar ${starIndex} estrela(s)`}
-                              style={{
-                                background: 'transparent',
-                                border: 'none',
-                                cursor: 'pointer',
-                                padding: '2px',
-                                display: 'inline-flex',
-                                transition: 'transform 0.15s ease'
-                              }}
-                              onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
-                              onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
-                            >
-                              <Star
-                                size={22}
-                                fill={isFilled ? '#fbbf24' : 'transparent'}
-                                color={isFilled ? '#fbbf24' : 'rgba(255, 255, 255, 0.25)'}
-                              />
-                            </button>
-                          );
-                        })}
-                        <span style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginLeft: '0.5rem' }}>
-                          (Clique nas estrelas para qualificar)
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Contact & Service Info */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.375rem', fontSize: '0.8125rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
-                        <Phone size={14} style={{ color: '#34d399', flexShrink: 0 }} />
-                        <span><strong>Telefone:</strong> {provider.telefone}</span>
-                        {provider.telefoneSecundario && (
-                          <span style={{ color: 'var(--text-tertiary)' }}>• {provider.telefoneSecundario}</span>
-                        )}
-                      </div>
-
-                      {provider.chavePix && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-primary)' }}>
-                          <DollarSign size={14} style={{ color: '#fbbf24', flexShrink: 0 }} />
-                          <span><strong>Chave PIX:</strong> <code style={{ background: 'rgba(255,255,255,0.06)', padding: '0.1rem 0.35rem', borderRadius: '4px' }}>{provider.chavePix}</code></span>
-                        </div>
-                      )}
-
-                      {provider.bairrosAtendidos && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-secondary)' }}>
-                          <Building size={14} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
-                          <span><strong>Região:</strong> {provider.bairrosAtendidos}</span>
-                        </div>
-                      )}
-
-                      {provider.observacoes && (
-                        <div style={{
-                          marginTop: '0.25rem',
-                          padding: '0.5rem 0.625rem',
-                          background: 'rgba(0, 0, 0, 0.2)',
-                          borderRadius: '6px',
-                          borderLeft: '3px solid var(--accent-cyan)',
-                          fontSize: '0.75rem',
-                          color: 'var(--text-secondary)',
-                          lineHeight: '1.3'
-                        }}>
-                          <strong>Obs:</strong> {provider.observacoes}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Histórico dos Trabalhos Realizados */}
-                    {histCount > 0 && (
-                      <div style={{
-                        paddingTop: '0.5rem',
-                        borderTop: '1px solid var(--glass-border)'
-                      }}>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                          Últimos Trabalhos Executados:
-                        </span>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.35rem' }}>
-                          {provider.historicoServicos.slice(0, 2).map((h) => (
-                            <div key={h.id} style={{
-                              padding: '0.35rem 0.5rem',
-                              background: 'rgba(255, 255, 255, 0.02)',
-                              borderRadius: '6px',
-                              border: '1px solid rgba(255, 255, 255, 0.05)',
-                              fontSize: '0.75rem',
-                              display: 'flex',
-                              justifyContent: 'space-between',
-                              alignItems: 'center'
-                            }}>
-                              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                                <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{h.imovel}</span>
-                                <span style={{ color: 'var(--text-secondary)', fontSize: '0.7rem' }}>{h.servico}</span>
-                              </div>
-                              <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                                <div style={{ color: '#fbbf24', fontWeight: 700 }}>
-                                  {'★'.repeat(h.nota || 5)}
-                                </div>
-                                {h.valor && <span style={{ color: '#34d399', fontSize: '0.6875rem' }}>R$ {h.valor}</span>}
+                              <div style={{ display: 'inline-flex', gap: '2px' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMovePriority(provider.id, 'up')}
+                                  disabled={provider.prioridadeFila <= 1}
+                                  title="Subir na fila de chamada"
+                                  style={{
+                                    padding: '0.22rem',
+                                    borderRadius: '4px',
+                                    background: provider.prioridadeFila <= 1 ? 'transparent' : 'rgba(255, 255, 255, 0.06)',
+                                    border: '1px solid var(--glass-border)',
+                                    color: provider.prioridadeFila <= 1 ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
+                                    cursor: provider.prioridadeFila <= 1 ? 'not-allowed' : 'pointer',
+                                    display: 'inline-flex'
+                                  }}
+                                >
+                                  <ArrowUp size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMovePriority(provider.id, 'down')}
+                                  disabled={provider.prioridadeFila >= serviceProviders.length}
+                                  title="Descer na fila de chamada"
+                                  style={{
+                                    padding: '0.22rem',
+                                    borderRadius: '4px',
+                                    background: provider.prioridadeFila >= serviceProviders.length ? 'transparent' : 'rgba(255, 255, 255, 0.06)',
+                                    border: '1px solid var(--glass-border)',
+                                    color: provider.prioridadeFila >= serviceProviders.length ? 'rgba(255,255,255,0.2)' : 'var(--text-primary)',
+                                    cursor: provider.prioridadeFila >= serviceProviders.length ? 'not-allowed' : 'pointer',
+                                    display: 'inline-flex'
+                                  }}
+                                >
+                                  <ArrowDown size={12} />
+                                </button>
                               </div>
                             </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                          </td>
 
-                    {/* Card Actions Footer */}
-                    <div style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      gap: '0.5rem',
-                      marginTop: 'auto',
-                      paddingTop: '0.75rem',
-                      borderTop: '1px solid var(--glass-border)'
-                    }}>
-                      {/* WhatsApp Button */}
-                      <button
-                        type="button"
-                        onClick={() => handleCallWhatsApp(provider)}
-                        style={{
-                          flex: '1 1 140px',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.375rem',
-                          padding: '0.55rem 0.75rem',
-                          borderRadius: '8px',
-                          background: 'var(--accent-success)',
-                          color: '#ffffff',
-                          border: 'none',
-                          fontSize: '0.8125rem',
-                          fontWeight: 700,
-                          cursor: 'pointer',
-                          boxShadow: '0 2px 8px rgba(16, 185, 129, 0.25)'
-                        }}
-                      >
-                        <MessageCircle size={15} />
-                        <span>Chamar no WhatsApp</span>
-                      </button>
+                          {/* Coluna 2: Nome / Status / Observação */}
+                          <td style={{ padding: '0.85rem 0.75rem', verticalAlign: 'middle' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                              <div style={{
+                                width: '32px',
+                                height: '32px',
+                                borderRadius: '50%',
+                                background: 'rgba(255, 255, 255, 0.08)',
+                                border: '1px solid var(--glass-border)',
+                                color: 'var(--text-primary)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: '0.72rem',
+                                fontWeight: '700',
+                                flexShrink: 0
+                              }}>
+                                {initials}
+                              </div>
+                              <div style={{ minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                  <span style={{ fontWeight: '600', color: 'var(--text-primary)', fontSize: '0.875rem' }}>
+                                    {provider.nome}
+                                  </span>
+                                  <span style={{
+                                    fontSize: '0.65rem',
+                                    padding: '0.1rem 0.4rem',
+                                    borderRadius: '999px',
+                                    background: provider.status === 'Ativo' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
+                                    color: provider.status === 'Ativo' ? '#34d399' : '#f87171',
+                                    fontWeight: '600'
+                                  }}>
+                                    {provider.status}
+                                  </span>
+                                </div>
+                                {(provider.observacoes || provider.bairrosAtendidos || provider.precoMedio) && (
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '0.15rem', maxWidth: '300px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={provider.observacoes || provider.bairrosAtendidos || provider.precoMedio}>
+                                    {[provider.bairrosAtendidos, provider.precoMedio, provider.observacoes].filter(Boolean).join(' • ')}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
 
-                      {/* Avaliar Trabalho Button */}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenWorkLog(provider)}
-                        title="Registrar um trabalho realizado e avaliar de 1 a 5 estrelas"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '0.35rem',
-                          padding: '0.55rem 0.75rem',
-                          borderRadius: '8px',
-                          background: 'rgba(255, 255, 255, 0.06)',
-                          border: '1px solid var(--glass-border)',
-                          color: 'var(--text-primary)',
-                          fontSize: '0.8125rem',
-                          fontWeight: 600,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Star size={14} style={{ color: '#fbbf24' }} />
-                        <span>+ Avaliar Trabalho</span>
-                      </button>
+                          {/* Coluna 3: Especialidade */}
+                          <td style={{ padding: '0.85rem 0.75rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                            <span style={{
+                              padding: '0.2rem 0.6rem',
+                              borderRadius: '12px',
+                              fontSize: '0.75rem',
+                              fontWeight: '600',
+                              backgroundColor: 'rgba(255, 255, 255, 0.07)',
+                              color: 'var(--text-primary)',
+                              border: '1px solid var(--glass-border)'
+                            }}>
+                              {provider.especialidade}
+                            </span>
+                          </td>
 
-                      {/* Edit Button */}
-                      <button
-                        type="button"
-                        onClick={() => handleOpenEditProvider(provider)}
-                        title="Editar cadastro do prestador"
-                        style={{
-                          padding: '0.55rem 0.65rem',
-                          borderRadius: '8px',
-                          background: 'var(--bg-primary)',
-                          border: '1px solid var(--glass-border)',
-                          color: 'var(--text-secondary)',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Edit size={14} />
-                      </button>
+                          {/* Coluna 4: Telefone / PIX */}
+                          <td style={{ padding: '0.85rem 0.75rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', fontWeight: '500' }}>
+                              {provider.telefone}
+                            </div>
+                            {provider.chavePix && (
+                              <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: '0.1rem' }}>
+                                PIX: <code style={{ color: '#fbbf24' }}>{provider.chavePix}</code>
+                              </div>
+                            )}
+                          </td>
 
-                      {/* Delete Button */}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteProvider(provider.id, provider.nome)}
-                        title="Excluir prestador"
-                        style={{
-                          padding: '0.55rem 0.65rem',
-                          borderRadius: '8px',
-                          background: 'rgba(239, 68, 68, 0.1)',
-                          border: '1px solid rgba(239, 68, 68, 0.25)',
-                          color: '#f87171',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
-            )}
+                          {/* Coluna 5: Qualificação Interativa por 5 Estrelas */}
+                          <td style={{ padding: '0.85rem 0.75rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.15rem' }}>
+                              {[1, 2, 3, 4, 5].map((starIndex) => {
+                                const isFilled = starIndex <= (provider.estrelas || 0);
+                                return (
+                                  <button
+                                    key={starIndex}
+                                    type="button"
+                                    onClick={() => handleSetStars(provider.id, starIndex)}
+                                    title={`Marcar ${starIndex} estrela(s)`}
+                                    style={{
+                                      background: 'transparent',
+                                      border: 'none',
+                                      cursor: 'pointer',
+                                      padding: '1px',
+                                      display: 'inline-flex',
+                                      transition: 'transform 0.15s ease'
+                                    }}
+                                    onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
+                                    onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
+                                  >
+                                    <Star
+                                      size={16}
+                                      fill={isFilled ? '#fbbf24' : 'transparent'}
+                                      color={isFilled ? '#fbbf24' : 'rgba(255, 255, 255, 0.25)'}
+                                    />
+                                  </button>
+                                );
+                              })}
+                              <span style={{ fontSize: '0.72rem', color: (provider.estrelas || 0) > 0 ? '#fbbf24' : 'var(--text-tertiary)', marginLeft: '0.4rem', fontWeight: '600' }}>
+                                {(provider.estrelas || 0) > 0 ? `${provider.estrelas}/5` : 'Zerado'}
+                                {histCount > 0 ? ` (${histCount})` : ''}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Coluna 6: Ações */}
+                          <td style={{ padding: '0.85rem 0.75rem', verticalAlign: 'middle' }}>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.4rem' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleCallWhatsApp(provider)}
+                                title="Chamar no WhatsApp"
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.3rem',
+                                  padding: '0.375rem 0.65rem',
+                                  borderRadius: '6px',
+                                  backgroundColor: 'var(--accent-success)',
+                                  color: '#ffffff',
+                                  border: 'none',
+                                  fontSize: '0.75rem',
+                                  fontWeight: '600',
+                                  cursor: 'pointer',
+                                  whiteSpace: 'nowrap'
+                                }}
+                              >
+                                <MessageCircle size={13} />
+                                <span>WhatsApp</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleOpenWorkLog(provider)}
+                                className="btn btn-secondary"
+                                title="Registrar trabalho realizado e avaliar"
+                                style={{ padding: '0.375rem 0.55rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.25rem', whiteSpace: 'nowrap' }}
+                              >
+                                <Star size={13} style={{ color: '#fbbf24' }} />
+                                <span>Avaliar</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditProvider(provider)}
+                                className="btn btn-secondary"
+                                title="Editar cadastro"
+                                style={{ padding: '0.375rem 0.5rem', display: 'inline-flex', alignItems: 'center' }}
+                              >
+                                <Edit size={13} />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteProvider(provider.id, provider.nome)}
+                                className="btn btn-danger"
+                                title="Excluir prestador"
+                                style={{ padding: '0.375rem 0.5rem', display: 'inline-flex', alignItems: 'center' }}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           {/* MODAL 1: Cadastrar / Editar Prestador */}
