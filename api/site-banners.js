@@ -281,15 +281,18 @@ export default async function handler(req, res) {
   const currentData = await readBannersData();
 
   if (req.method === 'GET') {
-    // Return array of the 6 ordered positions for easy rendering by the frontend site
-    const orderedBanners = [
-      currentData.positions.pos_1,
-      currentData.positions.pos_2,
-      currentData.positions.pos_3,
-      currentData.positions.pos_4,
-      currentData.positions.pos_5,
-      currentData.positions.pos_6
-    ].filter(Boolean);
+    // Return array of ALL ordered positions (01..06 + any custom created banners 07, 08...)
+    const orderedBanners = Object.entries(currentData.positions || {})
+      .filter(([, b]) => Boolean(b))
+      .map(([key, b]) => {
+        const posNum = Number(b.position) || parseInt(String(key).replace(/\D/g, ''), 10) || 99;
+        return {
+          ...b,
+          id: b.id || key,
+          position: posNum
+        };
+      })
+      .sort((a, b) => a.position - b.position);
 
     return res.status(200).json({
       success: true,
@@ -306,46 +309,132 @@ export default async function handler(req, res) {
     const body = req.body || {};
     const { action } = body;
 
-    // ACTION: Salvar Banner Manual (Estúdio Araújo - Posições 01 ou 04)
+    // ACTION: Salvar / Editar Qualquer Banner do Carrossel (pos_1, pos_2, ..., pos_7, etc.)
     if (action === 'save_banner') {
       const { targetPosition, bannerData, user } = body;
-      if (targetPosition !== 'pos_1' && targetPosition !== 'pos_4') {
+      if (!targetPosition || !/^pos_\d+$/.test(String(targetPosition))) {
         return res.status(400).json({
-          error: "O Estúdio Araújo gerencia exclusivamente as posições 01 e 04 (pos_1 e pos_4)."
+          error: "Posição de banner inválida. Utilize o formato pos_1, pos_2, etc."
         });
       }
 
+      const posNum = parseInt(String(targetPosition).replace('pos_', ''), 10) || 1;
+      const posLabel = String(posNum).padStart(2, '0');
+
       currentData.positions[targetPosition] = {
-        ...currentData.positions[targetPosition],
+        ...(currentData.positions[targetPosition] || {}),
         ...bannerData,
         id: targetPosition,
-        position: targetPosition === 'pos_1' ? 1 : 4,
+        position: posNum,
         type: "manual",
         isProtected: true,
         updatedAt: new Date().toISOString(),
         author: user || "Administração Araújo"
       };
 
+      currentData.logs = currentData.logs || [];
       currentData.logs.push({
         id: `log_${Date.now()}`,
         timestamp: new Date().toISOString(),
-        action: `Banner ${targetPosition === 'pos_1' ? '01' : '04'} Atualizado`,
+        action: `Banner ${posLabel} Atualizado`,
         user: user || "Administrador",
-        details: `Banner "${bannerData.title || ''}" publicado com sucesso.`
+        details: `Banner "${bannerData?.title || ''}" publicado na Posição ${posLabel}.`
       });
 
       await writeBannersData(currentData);
       return res.status(200).json({
         success: true,
-        message: `Banner ${targetPosition === 'pos_1' ? '01' : '04'} salvo e publicado com sucesso no site!`,
+        message: `Banner ${posLabel} salvo e publicado com sucesso no site!`,
+        positions: currentData.positions
+      });
+    }
+
+    // ACTION: Criar Novo Banner no Carrossel (pos_7, pos_8, ...)
+    if (action === 'create_banner') {
+      const { bannerData, user } = body;
+      const existingNums = Object.keys(currentData.positions || {})
+        .map(k => parseInt(String(k).replace(/\D/g, ''), 10))
+        .filter(n => !isNaN(n));
+      const nextNum = (existingNums.length > 0 ? Math.max(...existingNums) : 6) + 1;
+      const newKey = `pos_${nextNum}`;
+      const posLabel = String(nextNum).padStart(2, '0');
+
+      currentData.positions[newKey] = {
+        category: "personalizado",
+        ctaText: "Saiba Mais",
+        ctaLink: "/imoveis",
+        ctaTarget: "_self",
+        badge: "Destaque Especial",
+        template: "moderno",
+        overlayOpacity: 45,
+        showPrice: false,
+        price: 0,
+        ...bannerData,
+        id: newKey,
+        position: nextNum,
+        type: "manual",
+        isProtected: true,
+        isCustom: true,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        author: user || "Administração Araújo"
+      };
+
+      currentData.logs = currentData.logs || [];
+      currentData.logs.push({
+        id: `log_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        action: `Novo Banner ${posLabel} Criado`,
+        user: user || "Administrador",
+        details: `Banner "${bannerData?.title || ''}" adicionado na Posição ${posLabel}.`
+      });
+
+      await writeBannersData(currentData);
+      return res.status(200).json({
+        success: true,
+        newKey,
+        position: nextNum,
+        message: `Novo Banner ${posLabel} criado e publicado com sucesso no site!`,
+        positions: currentData.positions
+      });
+    }
+
+    // ACTION: Excluir Banner do Carrossel
+    if (action === 'delete_banner') {
+      const { targetPosition, user } = body;
+      if (!targetPosition || !currentData.positions?.[targetPosition]) {
+        return res.status(404).json({ error: "Banner não encontrado para exclusão." });
+      }
+      const totalBanners = Object.keys(currentData.positions).length;
+      if (totalBanners <= 1) {
+        return res.status(400).json({ error: "O carrossel precisa ter pelo menos 1 banner ativo." });
+      }
+
+      const removedTitle = currentData.positions[targetPosition]?.title || targetPosition;
+      delete currentData.positions[targetPosition];
+
+      currentData.logs = currentData.logs || [];
+      currentData.logs.push({
+        id: `log_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        action: `Banner ${targetPosition} Removido`,
+        user: user || "Administrador",
+        details: `Banner "${removedTitle}" removido do carrossel.`
+      });
+
+      await writeBannersData(currentData);
+      return res.status(200).json({
+        success: true,
+        message: "Banner removido do carrossel com sucesso!",
         positions: currentData.positions
       });
     }
 
     // ACTION: Atualizar Notícias Automaticamente (pos_2, pos_3, pos_5, pos_6)
-    // CRITICAL: Jamais altera pos_1 ou pos_4!
+    // Preserva banners editados manualmente (isProtected === true) a menos que forceAll seja true
     if (action === 'fetch_news_now') {
       const user = body.user || "Automação Araújo";
+      const forceAll = body.forceAll === true;
 
       // Pool de matérias curadas de alta relevância com nota >= 80
       const newsPool = {
@@ -437,11 +526,15 @@ export default async function handler(req, res) {
       const pickRandom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
       const updatePos = (posKey, cat, template) => {
+        if (!forceAll && currentData.positions?.[posKey]?.isProtected) {
+          return;
+        }
         const item = pickRandom(newsPool[posKey]);
         currentData.positions[posKey] = {
           id: posKey,
           position: parseInt(posKey.replace('pos_', ''), 10),
           type: "automatic",
+          isProtected: false,
           category: cat,
           title: item.title,
           subtitle: item.subtitle,

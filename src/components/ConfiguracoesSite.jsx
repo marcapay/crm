@@ -12,8 +12,19 @@ import {
   Monitor, 
   Sliders, 
   Newspaper, 
-  ArrowRight
+  ArrowRight,
+  Plus,
+  Trash2
 } from 'lucide-react';
+
+const DEFAULT_SLOT_META = {
+  pos_1: { num: '01', title: 'Principal' },
+  pos_2: { num: '02', title: 'Vendas' },
+  pos_3: { num: '03', title: 'Financeiro' },
+  pos_4: { num: '04', title: 'Locações' },
+  pos_5: { num: '05', title: 'Locações' },
+  pos_6: { num: '06', title: 'Legislação' }
+};
 
 export default function ConfiguracoesSite() {
   const { properties = [], profile } = useApp();
@@ -36,8 +47,9 @@ export default function ConfiguracoesSite() {
     logs: []
   });
 
-  // Estado do Estúdio Araújo (Editor Visual)
-  const [studioTargetPos, setStudioTargetPos] = useState('pos_1'); // 'pos_1' ou 'pos_4'
+  // Estado do Estúdio Araújo (Editor Visual — suporta TODAS as posições e criação de novos banners)
+  const [studioTargetPos, setStudioTargetPos] = useState('pos_1');
+  const [isCreatingNewBanner, setIsCreatingNewBanner] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [previewDevice, setPreviewDevice] = useState('desktop'); // 'desktop' ou 'mobile'
 
@@ -61,7 +73,7 @@ export default function ConfiguracoesSite() {
   const [isAiGenerating, setIsAiGenerating] = useState(false);
 
   // Carregar dados da API
-  const loadSiteBanners = async () => {
+  const loadSiteBanners = async (overrideTargetPos = null) => {
     setLoading(true);
     try {
       const res = await fetch('/api/site-banners', { cache: 'no-store' });
@@ -69,17 +81,18 @@ export default function ConfiguracoesSite() {
         const data = await res.json();
         if (data.positions) {
           setSiteData(data);
-          // Pré-carrega o formulário do estúdio com a posição selecionada
-          const currentPos = data.positions[studioTargetPos];
-          if (currentPos) {
+          const targetKey = overrideTargetPos || studioTargetPos;
+          const currentPos = data.positions[targetKey] || Object.values(data.positions)[0];
+          if (currentPos && !isCreatingNewBanner) {
             setBannerForm(prev => ({
               ...prev,
-              title: currentPos.title || prev.title,
-              subtitle: currentPos.subtitle || prev.subtitle,
-              badge: currentPos.badge || prev.badge,
-              ctaText: currentPos.ctaText || prev.ctaText,
-              ctaLink: currentPos.ctaLink || prev.ctaLink,
-              template: currentPos.template || prev.template,
+              title: currentPos.title || '',
+              subtitle: currentPos.subtitle || '',
+              badge: currentPos.badge || '',
+              ctaText: currentPos.ctaText || 'Saiba Mais',
+              ctaLink: currentPos.ctaLink || '/imoveis',
+              ctaTarget: currentPos.ctaTarget || '_self',
+              template: currentPos.template || 'moderno',
               overlayOpacity: currentPos.overlayOpacity ?? 45,
               imageUrl: currentPos.imageUrl || prev.imageUrl,
               showPrice: currentPos.showPrice ?? false,
@@ -100,11 +113,16 @@ export default function ConfiguracoesSite() {
     loadSiteBanners();
   }, []);
 
-  // Trocar posição no Estúdio Araújo
+  // Trocar posição no Estúdio Araújo (qualquer posição do carrossel)
   const handleSelectStudioPos = (posKey) => {
+    setIsCreatingNewBanner(false);
     setStudioTargetPos(posKey);
     const posData = siteData.positions?.[posKey];
     if (posData) {
+      const matchedProp = posData.propertyCode
+        ? (properties || []).find(p => p.code && p.code === posData.propertyCode) || null
+        : null;
+      setSelectedProperty(matchedProp);
       setBannerForm({
         title: posData.title || '',
         subtitle: posData.subtitle || '',
@@ -120,6 +138,28 @@ export default function ConfiguracoesSite() {
         propertyCode: posData.propertyCode || ''
       });
     }
+  };
+
+  // Iniciar criação de um Novo Banner no Carrossel
+  const handleStartNewBanner = () => {
+    setIsCreatingNewBanner(true);
+    setSelectedProperty(null);
+    setAiPrompt('');
+    setErrorMsg('');
+    setBannerForm({
+      title: 'Novo Destaque Araújo Imóveis',
+      subtitle: 'Confira esta oportunidade selecionada em Caratinga com atendimento exclusivo da nossa equipe.',
+      badge: 'Destaque Especial',
+      ctaText: 'Conhecer Imóveis',
+      ctaLink: '/comprar',
+      ctaTarget: '_self',
+      template: 'moderno',
+      overlayOpacity: 45,
+      imageUrl: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop',
+      showPrice: false,
+      price: 0,
+      propertyCode: ''
+    });
   };
 
   // Selecionar imóvel da carteira
@@ -199,8 +239,70 @@ export default function ConfiguracoesSite() {
     }, 1000);
   };
 
-  // Salvar Banner no Site
+  // Salvar Banner existente ou Criar Novo Banner no Site
   const handleSaveBanner = async () => {
+    if (!bannerForm.title?.trim()) {
+      setErrorMsg('Informe o Título Principal do banner antes de publicar.');
+      return;
+    }
+
+    setLoading(true);
+    setSuccessMsg('');
+    setErrorMsg('');
+
+    try {
+      const payload = isCreatingNewBanner
+        ? {
+            action: 'create_banner',
+            bannerData: bannerForm,
+            user: profile?.name || 'Administrador'
+          }
+        : {
+            action: 'save_banner',
+            targetPosition: studioTargetPos,
+            bannerData: bannerForm,
+            user: profile?.name || 'Administrador'
+          };
+
+      const res = await fetch('/api/site-banners', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (isCreatingNewBanner && data.newKey) {
+          const posLabel = String(data.position || '').padStart(2, '0');
+          setIsCreatingNewBanner(false);
+          setStudioTargetPos(data.newKey);
+          setSuccessMsg(`✅ Novo Banner ${posLabel} criado e publicado com sucesso no site oficial!`);
+          await loadSiteBanners(data.newKey);
+        } else {
+          const posNum = parseInt(String(studioTargetPos).replace(/\D/g, ''), 10) || 1;
+          const posLabel = String(posNum).padStart(2, '0');
+          setSuccessMsg(`✅ Banner ${posLabel} salvo e publicado com sucesso no site oficial!`);
+          await loadSiteBanners(studioTargetPos);
+        }
+        setTimeout(() => setSuccessMsg(''), 4000);
+      } else {
+        setErrorMsg(data.error || 'Erro ao salvar banner.');
+      }
+    } catch (err) {
+      setErrorMsg(`Erro de comunicação com o servidor: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Excluir Banner do Carrossel
+  const handleDeleteBanner = async (posKey) => {
+    const posNum = parseInt(String(posKey).replace(/\D/g, ''), 10) || 1;
+    const posLabel = String(posNum).padStart(2, '0');
+    if (!window.confirm(`Deseja realmente excluir o Banner ${posLabel} do carrossel do site?`)) {
+      return;
+    }
+
     setLoading(true);
     setSuccessMsg('');
     setErrorMsg('');
@@ -210,23 +312,28 @@ export default function ConfiguracoesSite() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'save_banner',
-          targetPosition: studioTargetPos,
-          bannerData: bannerForm,
+          action: 'delete_banner',
+          targetPosition: posKey,
           user: profile?.name || 'Administrador'
         })
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
-        setSuccessMsg(`✅ Banner ${studioTargetPos === 'pos_1' ? '01' : '04'} salvo e publicado com sucesso no site oficial!`);
-        await loadSiteBanners();
+        const remainingKeys = Object.keys(data.positions || {}).sort((a, b) => {
+          return (parseInt(a.replace(/\D/g, ''), 10) || 99) - (parseInt(b.replace(/\D/g, ''), 10) || 99);
+        });
+        const nextKey = remainingKeys[0] || 'pos_1';
+        setIsCreatingNewBanner(false);
+        setStudioTargetPos(nextKey);
+        setSuccessMsg(`🗑️ Banner ${posLabel} removido do carrossel do site.`);
+        await loadSiteBanners(nextKey);
         setTimeout(() => setSuccessMsg(''), 4000);
       } else {
-        setErrorMsg(data.error || 'Erro ao salvar banner.');
+        setErrorMsg(data.error || 'Erro ao excluir banner.');
       }
     } catch (err) {
-      setErrorMsg(`Erro de comunicação com o servidor: ${err.message}`);
+      setErrorMsg(`Erro ao excluir banner: ${err.message}`);
     } finally {
       setLoading(false);
     }
@@ -290,6 +397,37 @@ export default function ConfiguracoesSite() {
   };
 
   const positions = siteData.positions || {};
+
+  // Lista dinâmica e ordenada de TODOS os banners do carrossel (01..06 + novos banners 07, 08...)
+  const carouselSlots = (() => {
+    const keys = Object.keys(positions);
+    const baseKeys = keys.length > 0 ? keys : Object.keys(DEFAULT_SLOT_META);
+    return baseKeys
+      .map(key => {
+        const b = positions[key] || {};
+        const posNum = Number(b.position) || parseInt(String(key).replace(/\D/g, ''), 10) || 99;
+        const meta = DEFAULT_SLOT_META[key];
+        const shortTitle = meta?.title || b.badge || `Banner ${String(posNum).padStart(2, '0')}`;
+        const isAuto = b.type === 'automatic' && !b.isProtected;
+        return {
+          key,
+          posNum,
+          num: String(posNum).padStart(2, '0'),
+          title: shortTitle,
+          isAuto,
+          isCustom: posNum > 6 || b.isCustom === true,
+          data: b
+        };
+      })
+      .sort((a, b) => a.posNum - b.posNum);
+  })();
+
+  const nextPosNum = (carouselSlots.length > 0 ? Math.max(...carouselSlots.map(s => s.posNum)) : 6) + 1;
+  const nextPosLabel = String(nextPosNum).padStart(2, '0');
+  const activePosNum = isCreatingNewBanner
+    ? nextPosNum
+    : (parseInt(String(studioTargetPos).replace(/\D/g, ''), 10) || 1);
+  const activePosLabel = String(activePosNum).padStart(2, '0');
 
   return (
     <div style={{ padding: '0.25rem 0' }}>
@@ -398,7 +536,7 @@ export default function ConfiguracoesSite() {
         </a>
       </div>
 
-      {/* SUB-TAB 1: ESTÚDIO ARAÚJO (COM ESTRUTURA INTERCALADA INTEGRADA) */}
+      {/* SUB-TAB 1: ESTÚDIO ARAÚJO (COM ESTRUTURA INTERCALADA INTEGRADA — TODOS EDITÁVEIS + NOVOS BANNERS) */}
       {activeSubTab === 'carrossel_studio' && (
         <div>
           {/* Cabeçalho do Estúdio Araújo */}
@@ -416,57 +554,61 @@ export default function ConfiguracoesSite() {
                 <span>Estúdio Araújo: Criação Inteligente de Banners</span>
               </h3>
               <p style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', margin: '0.25rem 0 0' }}>
-                Selecione a posição editável (01 ou 04) na estrutura intercalada do carrossel abaixo para criar ou atualizar banners no site.
+                Clique em qualquer posição do carrossel abaixo para editar ou clique em <strong>+ Novo Banner</strong> para adicionar mais slides no site.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleFetchNewsNow}
-              disabled={loading}
-              className="btn btn-secondary"
-              style={{ fontSize: '0.75rem', padding: '0.45rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}
-              title="Pesquisa e atualiza notícias automáticas nas posições 02, 03, 05 e 06"
-            >
-              <RefreshCw size={14} className={loading ? 'spin' : ''} />
-              <span>Atualizar Notícias Agora</span>
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={handleStartNewBanner}
+                disabled={loading}
+                className="btn btn-primary"
+                style={{ fontSize: '0.75rem', padding: '0.45rem 0.85rem', display: 'flex', alignItems: 'center', gap: '0.375rem', fontWeight: '600' }}
+                title={`Criar novo banner na Posição ${nextPosLabel}`}
+              >
+                <Plus size={14} />
+                <span>Novo Banner</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleFetchNewsNow}
+                disabled={loading}
+                className="btn btn-secondary"
+                style={{ fontSize: '0.75rem', padding: '0.45rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.375rem' }}
+                title="Pesquisa e atualiza notícias automáticas nos slots configurados com IA"
+              >
+                <RefreshCw size={14} className={loading ? 'spin' : ''} />
+                <span>Atualizar Notícias Agora</span>
+              </button>
+            </div>
           </div>
 
-          {/* Estrutura Intercalada do Carrossel (6 Posições) integrada ao Estúdio */}
+          {/* Estrutura Intercalada do Carrossel (Todas as Posições Editáveis + Card Novo Banner) */}
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
             gap: '0.5rem',
             marginBottom: '1.25rem'
           }}>
-            {[
-              { key: 'pos_1', num: '01', title: 'Principal', type: 'manual' },
-              { key: 'pos_2', num: '02', title: 'Vendas', type: 'auto' },
-              { key: 'pos_3', num: '03', title: 'Financeiro', type: 'auto' },
-              { key: 'pos_4', num: '04', title: 'Locações', type: 'manual' },
-              { key: 'pos_5', num: '05', title: 'Locações', type: 'auto' },
-              { key: 'pos_6', num: '06', title: 'Legislação', type: 'auto' }
-            ].map(slot => {
-              const b = positions[slot.key] || {};
-              const isManual = slot.type === 'manual';
-              const isSelected = isManual && studioTargetPos === slot.key;
+            {carouselSlots.map(slot => {
+              const b = slot.data || {};
+              const isSelected = !isCreatingNewBanner && studioTargetPos === slot.key;
 
               return (
                 <div
                   key={slot.key}
-                  onClick={() => isManual && handleSelectStudioPos(slot.key)}
-                  title={isManual ? `Clique para editar a Posição ${slot.num} no Estúdio` : `${b.title || slot.title} (Atualizado automaticamente por IA)`}
+                  onClick={() => handleSelectStudioPos(slot.key)}
+                  title={`Clique para editar o Banner ${slot.num} (${b.title || slot.title})`}
                   style={{
                     backgroundColor: isSelected ? 'rgba(59, 130, 246, 0.16)' : 'var(--bg-tertiary)',
                     border: isSelected
                       ? '1.5px solid #3b82f6'
-                      : isManual
-                        ? '1px solid rgba(59, 130, 246, 0.35)'
-                        : '1px solid var(--glass-border)',
+                      : '1px solid var(--glass-border)',
                     borderRadius: '8px',
                     padding: '0.55rem 0.65rem',
-                    cursor: isManual ? 'pointer' : 'default',
+                    cursor: 'pointer',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '0.35rem',
@@ -479,7 +621,7 @@ export default function ConfiguracoesSite() {
                         width: '20px',
                         height: '20px',
                         borderRadius: '4px',
-                        backgroundColor: isManual ? '#3b82f6' : 'var(--bg-secondary)',
+                        backgroundColor: isSelected ? '#3b82f6' : (!slot.isAuto ? 'rgba(59, 130, 246, 0.45)' : 'var(--bg-secondary)'),
                         color: '#fff',
                         fontSize: '0.6875rem',
                         fontWeight: '700',
@@ -502,12 +644,12 @@ export default function ConfiguracoesSite() {
                       </span>
                     </div>
 
-                    {isManual ? (
+                    {isSelected ? (
                       <span style={{
                         fontSize: '0.625rem',
                         padding: '0.1rem 0.35rem',
-                        backgroundColor: isSelected ? '#3b82f6' : 'rgba(59, 130, 246, 0.2)',
-                        color: isSelected ? '#fff' : '#60a5fa',
+                        backgroundColor: '#3b82f6',
+                        color: '#fff',
                         borderRadius: '4px',
                         fontWeight: '600',
                         display: 'inline-flex',
@@ -516,9 +658,9 @@ export default function ConfiguracoesSite() {
                         flexShrink: 0
                       }}>
                         <ShieldCheck size={10} />
-                        {isSelected ? 'Editando' : 'Manual'}
+                        Editando
                       </span>
-                    ) : (
+                    ) : slot.isAuto ? (
                       <span style={{
                         fontSize: '0.625rem',
                         padding: '0.1rem 0.35rem',
@@ -530,6 +672,18 @@ export default function ConfiguracoesSite() {
                       }}>
                         IA Auto
                       </span>
+                    ) : (
+                      <span style={{
+                        fontSize: '0.625rem',
+                        padding: '0.1rem 0.35rem',
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        color: '#60a5fa',
+                        borderRadius: '4px',
+                        fontWeight: '600',
+                        flexShrink: 0
+                      }}>
+                        Manual
+                      </span>
                     )}
                   </div>
 
@@ -540,11 +694,39 @@ export default function ConfiguracoesSite() {
                     overflow: 'hidden',
                     textOverflow: 'ellipsis'
                   }}>
-                    {b.title || (isManual ? 'Clique para editar' : 'Notícia automática')}
+                    {b.title || 'Clique para editar'}
                   </div>
                 </div>
               );
             })}
+
+            {/* Card "+ Novo Banner" na barra do carrossel */}
+            <div
+              onClick={handleStartNewBanner}
+              title={`Adicionar um novo banner na Posição ${nextPosLabel}`}
+              style={{
+                backgroundColor: isCreatingNewBanner ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255, 255, 255, 0.02)',
+                border: isCreatingNewBanner
+                  ? '1.5px solid #10b981'
+                  : '1px dashed var(--glass-border)',
+                borderRadius: '8px',
+                padding: '0.55rem 0.65rem',
+                cursor: 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                gap: '0.25rem',
+                transition: 'all 0.15s ease'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', color: isCreatingNewBanner ? '#34d399' : 'var(--text-secondary)', fontSize: '0.75rem', fontWeight: '600' }}>
+                <Plus size={15} />
+                <span>{isCreatingNewBanner ? `Criando Banner ${nextPosLabel}` : 'Novo Banner'}</span>
+              </div>
+              <div style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)' }}>
+                Adicionar Posição {nextPosLabel}
+              </div>
+            </div>
           </div>
 
           {/* Grid de Edição: Esquerda (IA + Campos) e Direita (Preview em Tempo Real) */}
@@ -763,8 +945,8 @@ export default function ConfiguracoesSite() {
                   )}
                 </div>
 
-                {/* Botão de Publicação */}
-                <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem' }}>
+                {/* Botões de Publicação / Exclusão */}
+                <div style={{ marginTop: '0.5rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     onClick={handleSaveBanner}
@@ -772,9 +954,38 @@ export default function ConfiguracoesSite() {
                     className="btn btn-primary"
                     style={{ flex: 1, padding: '0.625rem', fontSize: '0.8125rem', fontWeight: '600', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
                   >
-                    <Save size={16} />
-                    <span>Publicar na {studioTargetPos === 'pos_1' ? 'Posição 01' : 'Posição 04'} do Site</span>
+                    {isCreatingNewBanner ? <Plus size={16} /> : <Save size={16} />}
+                    <span>
+                      {isCreatingNewBanner
+                        ? `Criar e Publicar na Posição ${activePosLabel} do Site`
+                        : `Publicar na Posição ${activePosLabel} do Site`}
+                    </span>
                   </button>
+
+                  {!isCreatingNewBanner && carouselSlots.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteBanner(studioTargetPos)}
+                      disabled={loading}
+                      title={`Excluir Banner ${activePosLabel}`}
+                      style={{
+                        padding: '0.625rem 0.875rem',
+                        borderRadius: '8px',
+                        backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                        border: '1px solid rgba(239, 68, 68, 0.3)',
+                        color: '#f87171',
+                        fontSize: '0.8125rem',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.375rem'
+                      }}
+                    >
+                      <Trash2 size={15} />
+                      <span>Excluir</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
@@ -938,7 +1149,7 @@ export default function ConfiguracoesSite() {
                 </div>
 
                 <div style={{ marginTop: '0.75rem', fontSize: '0.6875rem', color: 'var(--text-tertiary)', textAlign: 'center' }}>
-                  Destino: <strong>{studioTargetPos === 'pos_1' ? 'Posição 01 (Topo Principal)' : 'Posição 04 (Intercalado)'}</strong> • Atualização imediata sem novo deploy.
+                  Destino: <strong>{isCreatingNewBanner ? `Novo Banner — Posição ${activePosLabel}` : `Posição ${activePosLabel}`}</strong> • Atualização imediata sem novo deploy.
                 </div>
               </div>
             </div>
