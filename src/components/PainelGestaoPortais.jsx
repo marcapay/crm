@@ -34,7 +34,14 @@ import {
   Award,
   Check,
   HardHat,
-  Sparkles
+  Sparkles,
+  MapPin,
+  KeyRound,
+  ExternalLink,
+  Download,
+  Mail,
+  ShieldCheck,
+  Save
 } from 'lucide-react';
 
 const ESPECIALIDADES_PRESTADORES = [
@@ -521,12 +528,14 @@ const DEFAULT_PRESTADORES = [
 export default function PainelGestaoPortais() {
   const {
     portalUsers = [],
+    setPortalUsers,
     systemUsers = [],
     setSystemUsers,
     clients = [],
     profile,
     properties = [],
     contracts = [],
+    setContracts,
     financialRecords = [],
     maintenanceRequests = [],
     portalMessages = [],
@@ -554,17 +563,29 @@ export default function PainelGestaoPortais() {
       role: (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('inquilino') ? 'inquilino' : 
             (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('proprietario') ? 'proprietario' : (c.role || 'proprietario'),
       phone: c.phone || c.telefone || '',
+      cpf: c.cpf || '',
+      rg: c.rg || '',
+      address: c.address || '',
       password: c.password || '123456'
     }))
   ];
   const uniqueUsers = [];
-  const seenKeys = new Set();
+  const seenMap = new Map();
   allUsers.forEach(u => {
     if (!u) return;
     const key = (u.email || u.id || '').toLowerCase();
-    if (!seenKeys.has(key)) {
-      seenKeys.add(key);
-      uniqueUsers.push(u);
+    if (!seenMap.has(key)) {
+      const merged = { ...u };
+      seenMap.set(key, merged);
+      uniqueUsers.push(merged);
+    } else {
+      // Mescla campos complementares (cpf, rg, address, phone, spouse, notes, password) caso um dos registros esteja mais completo
+      const existing = seenMap.get(key);
+      ['phone', 'cpf', 'rg', 'address', 'spouse', 'notes', 'password', 'color', 'avatar'].forEach(field => {
+        if (!existing[field] && u[field]) {
+          existing[field] = u[field];
+        }
+      });
     }
   });
 
@@ -1037,6 +1058,204 @@ export default function PainelGestaoPortais() {
     });
   }, [activePortalUsers, portalUserSearch, portalUserRoleFilter]);
 
+  // ================= FICHA COMPLETA DO CLIENTE (MODAL AO CLICAR NO CONTATO) =================
+  const [selectedClientDetailKey, setSelectedClientDetailKey] = useState(null);
+  const [clientDetailTab, setClientDetailTab] = useState('dados'); // 'dados', 'contratos', 'imoveis', 'financeiro', 'atividades'
+  const [isEditingClientDetail, setIsEditingClientDetail] = useState(false);
+  const [clientEditForm, setClientEditForm] = useState({
+    name: '',
+    phone: '',
+    cpf: '',
+    rg: '',
+    address: '',
+    spouse: '',
+    password: '',
+    notes: ''
+  });
+
+  const formatBrDate = (dateStr) => {
+    if (!dateStr) return '—';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const [y, m, d] = dateStr.split('-');
+      return `${d}/${m}/${y}`;
+    }
+    return dateStr;
+  };
+
+  const selectedClientDetail = useMemo(() => {
+    if (!selectedClientDetailKey) return null;
+    const keyLower = selectedClientDetailKey.toLowerCase();
+    return (activePortalUsers || []).find(
+      u => u && ((u.email || '').toLowerCase() === keyLower || String(u.id || '').toLowerCase() === keyLower)
+    ) || null;
+  }, [activePortalUsers, selectedClientDetailKey]);
+
+  const handleOpenClientDetail = (user) => {
+    if (!user) return;
+    setSelectedClientDetailKey(user.email || user.id);
+    setClientDetailTab('dados');
+    setIsEditingClientDetail(false);
+    setClientEditForm({
+      name: user.name || '',
+      phone: user.phone || '',
+      cpf: user.cpf || '',
+      rg: user.rg || '',
+      address: user.address || '',
+      spouse: user.spouse || '',
+      password: user.password || '123456',
+      notes: user.notes || ''
+    });
+  };
+
+  const handleStartEditClient = () => {
+    if (!selectedClientDetail) return;
+    setClientEditForm({
+      name: selectedClientDetail.name || '',
+      phone: selectedClientDetail.phone || '',
+      cpf: selectedClientDetail.cpf || '',
+      rg: selectedClientDetail.rg || '',
+      address: selectedClientDetail.address || '',
+      spouse: selectedClientDetail.spouse || '',
+      password: selectedClientDetail.password || '123456',
+      notes: selectedClientDetail.notes || ''
+    });
+    setIsEditingClientDetail(true);
+  };
+
+  const handleSaveClientDetail = (e) => {
+    e.preventDefault();
+    if (!selectedClientDetail) return;
+    const targetEmail = (selectedClientDetail.email || '').toLowerCase();
+    const targetId = selectedClientDetail.id;
+    const patch = {
+      name: clientEditForm.name.trim() || selectedClientDetail.name,
+      phone: clientEditForm.phone.trim(),
+      cpf: clientEditForm.cpf.trim(),
+      rg: clientEditForm.rg.trim(),
+      address: clientEditForm.address.trim(),
+      spouse: clientEditForm.spouse.trim(),
+      password: clientEditForm.password.trim() || selectedClientDetail.password || '123456',
+      notes: clientEditForm.notes.trim()
+    };
+
+    const matchesTarget = (u) =>
+      u && ((targetEmail && (u.email || '').toLowerCase() === targetEmail) || (targetId && u.id === targetId));
+
+    if (typeof setSystemUsers === 'function') {
+      setSystemUsers(prev => (prev || []).map(u => matchesTarget(u) ? { ...u, ...patch } : u));
+    }
+    if (typeof setPortalUsers === 'function') {
+      setPortalUsers(prev => (prev || []).map(u => matchesTarget(u) ? { ...u, ...patch } : u));
+    }
+
+    setIsEditingClientDetail(false);
+    setActionNotice(`Dados de ${patch.name} atualizados com sucesso!`);
+    setTimeout(() => setActionNotice(''), 3500);
+  };
+
+  const handleAttachContractDoc = (contractId, file) => {
+    if (!file || typeof setContracts !== 'function') return;
+    if (file.size > 15 * 1024 * 1024) {
+      alert('O arquivo selecionado é maior que 15MB. Por favor selecione um arquivo menor.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const sizeStr = file.size / 1024 > 1024
+        ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+        : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+      const newDoc = {
+        id: `doc_${Date.now()}`,
+        title: file.name,
+        type: file.type?.includes('pdf') ? 'Documento PDF Anexado' : 'Arquivo Anexado',
+        date: new Date().toLocaleDateString('pt-BR'),
+        size: sizeStr,
+        url: ev.target.result,
+        dataUrl: ev.target.result
+      };
+      setContracts(prev => (prev || []).map(c => {
+        if (c.id !== contractId) return c;
+        const docs = Array.isArray(c.documents) ? [...c.documents, newDoc] : [newDoc];
+        return { ...c, documents: docs };
+      }));
+      setActionNotice(`Documento "${file.name}" anexado ao contrato!`);
+      setTimeout(() => setActionNotice(''), 3500);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveContractDoc = (contractId, docId) => {
+    if (typeof setContracts !== 'function') return;
+    if (!confirm('Deseja remover este documento do contrato?')) return;
+    setContracts(prev => (prev || []).map(c => {
+      if (c.id !== contractId) return c;
+      return { ...c, documents: (c.documents || []).filter(d => d.id !== docId) };
+    }));
+  };
+
+  const clientDetailData = useMemo(() => {
+    if (!selectedClientDetail) {
+      return { contracts: [], properties: [], financials: [], maintenances: [], messages: [] };
+    }
+    const uId = String(selectedClientDetail.id || '').toLowerCase();
+    const uEmail = (selectedClientDetail.email || '').toLowerCase().trim();
+    const uName = (selectedClientDetail.name || '').toLowerCase().trim();
+
+    const matchesPerson = (idVal, emailVal, nameVal) => {
+      const idNorm = String(idVal || '').toLowerCase();
+      const emailNorm = (emailVal || '').toLowerCase().trim();
+      const nameNorm = (nameVal || '').toLowerCase().trim();
+      return (uId && idNorm && idNorm === uId) ||
+             (uEmail && emailNorm && emailNorm === uEmail) ||
+             (uName && nameNorm && nameNorm === uName);
+    };
+
+    const linkedContracts = (contracts || []).filter(c =>
+      c && (
+        matchesPerson(c.ownerId, c.ownerEmail, c.ownerName) ||
+        matchesPerson(c.tenantId, c.tenantEmail, c.tenantName)
+      )
+    );
+
+    const linkedPropertyIds = new Set(linkedContracts.map(c => c.propertyId).filter(Boolean));
+
+    const linkedProperties = (properties || []).filter(p =>
+      p && (
+        linkedPropertyIds.has(p.id) ||
+        matchesPerson(p.ownerId, p.ownerEmail, p.ownerName) ||
+        matchesPerson(p.tenantId || p.currentTenantId, p.tenantEmail, p.tenantName || p.currentTenantName)
+      )
+    );
+
+    linkedProperties.forEach(p => { if (p?.id) linkedPropertyIds.add(p.id); });
+
+    const linkedFinancials = (financialRecords || []).filter(f =>
+      f && (
+        matchesPerson(f.ownerId, f.ownerEmail, f.ownerName) ||
+        matchesPerson(f.tenantId, f.tenantEmail, f.tenantName) ||
+        (f.propertyId && linkedPropertyIds.has(f.propertyId))
+      )
+    );
+
+    const linkedMaintenances = (maintenanceRequests || []).filter(m =>
+      m && (
+        matchesPerson(m.ownerId, m.ownerEmail, m.ownerName) ||
+        matchesPerson(m.tenantId, m.tenantEmail, m.tenantName) ||
+        (m.propertyId && linkedPropertyIds.has(m.propertyId))
+      )
+    );
+
+    const linkedMessages = (visiblePortalMessages || []).filter(msg => doesMsgMatchUser(msg, selectedClientDetail));
+
+    return {
+      contracts: linkedContracts,
+      properties: linkedProperties,
+      financials: linkedFinancials,
+      maintenances: linkedMaintenances,
+      messages: linkedMessages
+    };
+  }, [selectedClientDetail, contracts, properties, financialRecords, maintenanceRequests, visiblePortalMessages]);
+
   const [providerSearch, setProviderSearch] = useState('');
   const [providerSpecialtyFilter, setProviderSpecialtyFilter] = useState('todas');
   const [providerStarsFilter, setProviderStarsFilter] = useState('todas');
@@ -1503,7 +1722,13 @@ export default function PainelGestaoPortais() {
                       const isProp = isOwnerRole(u.role);
                       const initials = (u.name || 'U').split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
                       return (
-                        <tr key={u.id} style={{ borderBottom: '1px solid var(--glass-border)' }} className="table-row-hover">
+                        <tr
+                          key={u.id}
+                          onClick={() => handleOpenClientDetail(u)}
+                          title="Clique para abrir a ficha completa, contrato e informações deste cliente"
+                          style={{ borderBottom: '1px solid var(--glass-border)', cursor: 'pointer' }}
+                          className="table-row-hover"
+                        >
                           <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                               <div style={{
@@ -1525,7 +1750,9 @@ export default function PainelGestaoPortais() {
                                 ) : initials}
                               </div>
                               <div>
-                                <div style={{ fontWeight: '600', color: 'var(--text-primary)', fontSize: '0.875rem' }}>{u.name}</div>
+                                <div style={{ fontWeight: '600', color: 'var(--text-primary)', fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                  <span>{u.name}</span>
+                                </div>
                                 <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{u.email}</div>
                               </div>
                             </div>
@@ -1560,8 +1787,19 @@ export default function PainelGestaoPortais() {
                               {u.password || '123456'}
                             </code>
                           </td>
-                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }}>
+                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }} onClick={e => e.stopPropagation()}>
                             <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.5rem' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenClientDetail(u)}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.4rem 0.7rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap' }}
+                                title="Abrir ficha completa e contrato do cliente"
+                              >
+                                <FileText size={14} />
+                                <span>Ficha</span>
+                              </button>
+
                               <button
                                 type="button"
                                 onClick={() => quickLoginPortal(u)}
@@ -1604,6 +1842,721 @@ export default function PainelGestaoPortais() {
               </table>
             </div>
           </div>
+
+          {/* Modal Ficha Completa do Cliente (Dados, Contratos, Imóveis, Financeiro, Chamados & Recados) */}
+          {selectedClientDetail && (() => {
+            const cUser = selectedClientDetail;
+            const isProp = isOwnerRole(cUser.role);
+            const initials = (cUser.name || 'U').split(' ').filter(Boolean).map(n => n[0]).join('').slice(0, 2).toUpperCase();
+            const cleanWhatsApp = (cUser.phone || '').replace(/\D/g, '');
+            const hasValidPhone = cleanWhatsApp.length >= 10;
+            const totalMonthlyRent = clientDetailData.contracts.reduce((acc, c) => acc + (Number(c.rentValue) || 0), 0);
+            const openMaints = clientDetailData.maintenances.filter(m => m.status !== 'Concluído').length;
+
+            return (
+              <div
+                style={{ ...styles.modalOverlay, zIndex: 1200, padding: '1rem' }}
+                onClick={() => { setSelectedClientDetailKey(null); setIsEditingClientDetail(false); }}
+              >
+                <div
+                  className="glass-panel"
+                  onClick={e => e.stopPropagation()}
+                  style={{
+                    width: '100%',
+                    maxWidth: '940px',
+                    maxHeight: '90vh',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    backgroundColor: 'var(--bg-secondary)',
+                    border: '1px solid var(--glass-border)',
+                    borderRadius: '16px',
+                    boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)',
+                    overflow: 'hidden'
+                  }}
+                >
+                  {/* Cabeçalho Fixo da Ficha */}
+                  <div style={{
+                    padding: '1.25rem 1.5rem',
+                    borderBottom: '1px solid var(--glass-border)',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '1rem',
+                    flexWrap: 'wrap',
+                    backgroundColor: 'var(--bg-primary)'
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', minWidth: 0 }}>
+                      <div style={{
+                        width: '48px',
+                        height: '48px',
+                        borderRadius: '50%',
+                        backgroundColor: cUser.color || (isProp ? '#3b82f6' : '#10b981'),
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: '700',
+                        color: '#ffffff',
+                        fontSize: '1rem',
+                        flexShrink: 0,
+                        overflow: 'hidden'
+                      }}>
+                        {cUser.avatar ? (
+                          <img src={cUser.avatar} alt={cUser.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        ) : initials}
+                      </div>
+
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                            {cUser.name}
+                          </h3>
+                          <span style={{
+                            padding: '0.15rem 0.55rem',
+                            borderRadius: '12px',
+                            fontSize: '0.72rem',
+                            fontWeight: '600',
+                            backgroundColor: isProp ? 'rgba(59, 130, 246, 0.16)' : 'rgba(16, 185, 129, 0.16)',
+                            color: isProp ? '#60a5fa' : '#34d399',
+                            border: `1px solid ${isProp ? 'rgba(59, 130, 246, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`
+                          }}>
+                            {cUser.role}
+                          </span>
+                          <span style={{
+                            padding: '0.15rem 0.55rem',
+                            borderRadius: '12px',
+                            fontSize: '0.72rem',
+                            fontWeight: '600',
+                            backgroundColor: 'rgba(16, 185, 129, 0.12)',
+                            color: '#34d399',
+                            border: '1px solid rgba(16, 185, 129, 0.25)'
+                          }}>
+                            {cUser.status || 'Ativo'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}>
+                            <Mail size={13} /> {cUser.email}
+                          </span>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', color: '#fbbf24' }}>
+                            <KeyRound size={13} /> Senha: <strong>{cUser.password || '123456'}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      {hasValidPhone && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fullPhone = cleanWhatsApp.length <= 11 ? `55${cleanWhatsApp}` : cleanWhatsApp;
+                            window.open(`https://wa.me/${fullPhone}`, '_blank');
+                          }}
+                          style={{
+                            padding: '0.45rem 0.8rem',
+                            borderRadius: '8px',
+                            border: '1px solid rgba(16, 185, 129, 0.35)',
+                            backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                            color: '#34d399',
+                            fontSize: '0.78rem',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                          }}
+                        >
+                          <MessageCircle size={14} /> WhatsApp
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => quickLoginPortal(cUser)}
+                        className="btn btn-primary"
+                        style={{ padding: '0.45rem 0.85rem', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                      >
+                        <Eye size={14} /> Entrar no Portal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setSelectedClientDetailKey(null); setIsEditingClientDetail(false); }}
+                        style={{
+                          background: 'var(--glass-highlight)',
+                          border: '1px solid var(--glass-border)',
+                          color: 'var(--text-secondary)',
+                          cursor: 'pointer',
+                          padding: '0.45rem',
+                          borderRadius: '8px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                        title="Fechar ficha"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Abas Internas da Ficha */}
+                  <div style={{
+                    display: 'flex',
+                    gap: '0.5rem',
+                    padding: '0.75rem 1.5rem',
+                    borderBottom: '1px solid var(--glass-border)',
+                    overflowX: 'auto',
+                    backgroundColor: 'var(--glass-bg)'
+                  }}>
+                    {[
+                      { id: 'dados', label: 'Dados & Resumo', icon: User },
+                      { id: 'contratos', label: `Contratos (${clientDetailData.contracts.length})`, icon: FileText },
+                      { id: 'imoveis', label: `Imóveis (${clientDetailData.properties.length})`, icon: Building2 },
+                      { id: 'financeiro', label: `Financeiro (${clientDetailData.financials.length})`, icon: DollarSign },
+                      { id: 'atividades', label: `Chamados & Recados (${clientDetailData.maintenances.length + clientDetailData.messages.length})`, icon: MessageSquare }
+                    ].map(tab => {
+                      const TabIcon = tab.icon;
+                      const isActive = clientDetailTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setClientDetailTab(tab.id)}
+                          style={{
+                            padding: '0.45rem 0.85rem',
+                            borderRadius: '8px',
+                            border: `1px solid ${isActive ? 'var(--accent-primary)' : 'var(--glass-border)'}`,
+                            backgroundColor: isActive ? 'var(--accent-primary)' : 'var(--glass-highlight)',
+                            color: isActive ? 'var(--bg-primary)' : 'var(--text-secondary)',
+                            fontSize: '0.78rem',
+                            fontWeight: '600',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            whiteSpace: 'nowrap'
+                          }}
+                        >
+                          <TabIcon size={14} />
+                          <span>{tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Corpo Rolável da Ficha */}
+                  <div style={{ padding: '1.25rem 1.5rem', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+
+                    {/* ===== ABA 1: DADOS & RESUMO ===== */}
+                    {clientDetailTab === 'dados' && (
+                      <>
+                        {/* Cards de Resumo */}
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.75rem' }}>
+                          <div style={{ padding: '0.9rem 1rem', borderRadius: '10px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--glass-highlight)' }}>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Contratos Ativos</div>
+                            <div style={{ fontSize: '1.35rem', fontWeight: '700', color: 'var(--text-primary)', marginTop: '0.2rem' }}>{clientDetailData.contracts.length}</div>
+                          </div>
+                          <div style={{ padding: '0.9rem 1rem', borderRadius: '10px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--glass-highlight)' }}>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Imóveis Vinculados</div>
+                            <div style={{ fontSize: '1.35rem', fontWeight: '700', color: 'var(--text-primary)', marginTop: '0.2rem' }}>{clientDetailData.properties.length}</div>
+                          </div>
+                          <div style={{ padding: '0.9rem 1rem', borderRadius: '10px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--glass-highlight)' }}>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Valor de Locação</div>
+                            <div style={{ fontSize: '1.35rem', fontWeight: '700', color: '#34d399', marginTop: '0.2rem' }}>R$ {formatMoney(totalMonthlyRent)}</div>
+                          </div>
+                          <div style={{ padding: '0.9rem 1rem', borderRadius: '10px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--glass-highlight)' }}>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Chamados Abertos</div>
+                            <div style={{ fontSize: '1.35rem', fontWeight: '700', color: openMaints > 0 ? '#fbbf24' : 'var(--text-primary)', marginTop: '0.2rem' }}>{openMaints}</div>
+                          </div>
+                        </div>
+
+                        {/* Bloco de Informações Pessoais */}
+                        <div style={{ padding: '1.15rem 1.25rem', borderRadius: '12px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--bg-primary)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                              <User size={16} style={{ color: 'var(--accent-cyan)' }} />
+                              <span>Informações Cadastrais & Contato</span>
+                            </h4>
+                            {!isEditingClientDetail && (
+                              <button
+                                type="button"
+                                onClick={handleStartEditClient}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                              >
+                                <Edit size={13} /> Editar Dados
+                              </button>
+                            )}
+                          </div>
+
+                          {!isEditingClientDetail ? (
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '0.9rem' }}>
+                              <div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>Nome Completo</div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-primary)', fontWeight: '600' }}>{cUser.name || '—'}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>E-mail de Acesso</div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-primary)' }}>{cUser.email || '—'}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>Telefone / WhatsApp</div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-primary)' }}>{cUser.phone || 'Não informado'}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>CPF</div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-primary)', fontFamily: 'monospace' }}>{cUser.cpf || 'Não informado'}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>RG / Órgão Expedidor</div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-primary)' }}>{cUser.rg || 'Não informado'}</div>
+                              </div>
+                              <div>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>Senha do Portal</div>
+                                <div style={{ fontSize: '0.875rem', color: '#fbbf24', fontFamily: 'monospace', fontWeight: '700' }}>{cUser.password || '123456'}</div>
+                              </div>
+                              <div style={{ gridColumn: '1 / -1' }}>
+                                <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>Endereço Completo</div>
+                                <div style={{ fontSize: '0.875rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                  <MapPin size={14} style={{ color: 'var(--text-tertiary)', flexShrink: 0 }} />
+                                  <span>{cUser.address || 'Não informado'}</span>
+                                </div>
+                              </div>
+                              {cUser.spouse && (
+                                <div style={{ gridColumn: '1 / -1' }}>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>Cônjuge / Co-locatário</div>
+                                  <div style={{ fontSize: '0.875rem', color: 'var(--text-primary)' }}>{cUser.spouse}</div>
+                                </div>
+                              )}
+                              {cUser.notes && (
+                                <div style={{ gridColumn: '1 / -1' }}>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginBottom: '0.2rem' }}>Observações</div>
+                                  <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap' }}>{cUser.notes}</div>
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <form onSubmit={handleSaveClientDetail} style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Nome Completo</label>
+                                  <input className="input-field" value={clientEditForm.name} onChange={e => setClientEditForm({ ...clientEditForm, name: e.target.value })} required style={{ width: '100%' }} />
+                                </div>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Telefone / WhatsApp</label>
+                                  <input className="input-field" value={clientEditForm.phone} onChange={e => setClientEditForm({ ...clientEditForm, phone: e.target.value })} placeholder="(33) 99999-9999" style={{ width: '100%' }} />
+                                </div>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>CPF</label>
+                                  <input className="input-field" value={clientEditForm.cpf} onChange={e => setClientEditForm({ ...clientEditForm, cpf: e.target.value })} placeholder="000.000.000-00" style={{ width: '100%' }} />
+                                </div>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>RG</label>
+                                  <input className="input-field" value={clientEditForm.rg} onChange={e => setClientEditForm({ ...clientEditForm, rg: e.target.value })} style={{ width: '100%' }} />
+                                </div>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Senha de Acesso ao Portal</label>
+                                  <input className="input-field" value={clientEditForm.password} onChange={e => setClientEditForm({ ...clientEditForm, password: e.target.value })} style={{ width: '100%' }} />
+                                </div>
+                                <div>
+                                  <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Cônjuge / Co-locatário</label>
+                                  <input className="input-field" value={clientEditForm.spouse} onChange={e => setClientEditForm({ ...clientEditForm, spouse: e.target.value })} style={{ width: '100%' }} />
+                                </div>
+                              </div>
+                              <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Endereço Completo</label>
+                                <input className="input-field" value={clientEditForm.address} onChange={e => setClientEditForm({ ...clientEditForm, address: e.target.value })} style={{ width: '100%' }} />
+                              </div>
+                              <div>
+                                <label style={{ display: 'block', fontSize: '0.75rem', color: 'var(--text-secondary)', marginBottom: '0.25rem' }}>Observações</label>
+                                <textarea className="input-field" rows={3} value={clientEditForm.notes} onChange={e => setClientEditForm({ ...clientEditForm, notes: e.target.value })} style={{ width: '100%', resize: 'vertical' }} />
+                              </div>
+                              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                                <button type="button" className="btn btn-secondary" onClick={() => setIsEditingClientDetail(false)}>Cancelar</button>
+                                <button type="submit" className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                                  <Save size={14} /> Salvar Alterações
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+
+                        {/* Resumo Rápido do Contrato Vinculado */}
+                        {clientDetailData.contracts.length > 0 && (
+                          <div style={{ padding: '1.1rem 1.25rem', borderRadius: '12px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--bg-primary)' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+                              <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                                <FileText size={16} style={{ color: '#60a5fa' }} />
+                                <span>Contrato Ativo Vinculado</span>
+                              </h4>
+                              <button
+                                type="button"
+                                onClick={() => setClientDetailTab('contratos')}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.3rem 0.7rem', fontSize: '0.75rem' }}
+                              >
+                                Ver contrato completo →
+                              </button>
+                            </div>
+                            {clientDetailData.contracts.slice(0, 1).map(cnt => (
+                              <div key={cnt.id} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', fontSize: '0.84rem' }}>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Contrato / Imóvel</div>
+                                  <div style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{cnt.contractNumber || cnt.id}</div>
+                                  <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>{cnt.propertyName}</div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Vigência</div>
+                                  <div style={{ color: 'var(--text-primary)' }}>
+                                    {formatBrDate(cnt.startDate)} até {formatBrDate(cnt.endDate)}
+                                    {cnt.durationMonths ? ` (${cnt.durationMonths} meses)` : ''}
+                                  </div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Aluguel / Vencimento</div>
+                                  <div style={{ fontWeight: '700', color: '#34d399' }}>
+                                    R$ {formatMoney(cnt.rentValue)} <span style={{ fontWeight: '500', color: 'var(--text-secondary)' }}>• Dia {cnt.dueDateDay || 10}</span>
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {/* ===== ABA 2: CONTRATOS ===== */}
+                    {clientDetailTab === 'contratos' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                        {clientDetailData.contracts.length === 0 ? (
+                          <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-tertiary)', border: '1px dashed var(--glass-border)', borderRadius: '12px' }}>
+                            Nenhum contrato vinculado a este cliente até o momento.
+                          </div>
+                        ) : (
+                          clientDetailData.contracts.map(cnt => (
+                            <div key={cnt.id} style={{ padding: '1.25rem', borderRadius: '12px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap', borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.85rem' }}>
+                                <div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                    <span style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                                      Contrato {cnt.contractNumber || cnt.id}
+                                    </span>
+                                    <span style={{
+                                      padding: '0.15rem 0.55rem',
+                                      borderRadius: '12px',
+                                      fontSize: '0.72rem',
+                                      fontWeight: '600',
+                                      backgroundColor: 'rgba(16, 185, 129, 0.14)',
+                                      color: '#34d399',
+                                      border: '1px solid rgba(16, 185, 129, 0.3)'
+                                    }}>
+                                      {cnt.status || 'Ativo'}
+                                    </span>
+                                  </div>
+                                  <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                    <Building2 size={14} style={{ color: 'var(--accent-cyan)' }} />
+                                    <span>{cnt.propertyName}</span>
+                                  </div>
+                                </div>
+                                <div style={{ textAlign: 'right' }}>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Aluguel Mensal</div>
+                                  <div style={{ fontSize: '1.15rem', fontWeight: '700', color: '#34d399' }}>R$ {formatMoney(cnt.rentValue)}</div>
+                                </div>
+                              </div>
+
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem', fontSize: '0.84rem' }}>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Proprietário (Locador)</div>
+                                  <div style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{cnt.ownerName || '—'}</div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Inquilino (Locatário)</div>
+                                  <div style={{ fontWeight: '600', color: 'var(--text-primary)' }}>{cnt.tenantName || '—'}</div>
+                                  {cnt.coTenantName && (
+                                    <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '0.1rem' }}>Co-locatário: {cnt.coTenantName}</div>
+                                  )}
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Vigência</div>
+                                  <div style={{ color: 'var(--text-primary)' }}>
+                                    {formatBrDate(cnt.startDate)} até {formatBrDate(cnt.endDate)}
+                                    {cnt.durationMonths ? ` (${cnt.durationMonths} meses)` : ''}
+                                  </div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Vencimento / Taxa Adm.</div>
+                                  <div style={{ color: 'var(--text-primary)' }}>Dia {cnt.dueDateDay || 10} • Taxa Adm: {cnt.admFeePercent ?? 10}%</div>
+                                </div>
+                                <div>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Índice de Reajuste</div>
+                                  <div style={{ color: 'var(--text-primary)' }}>{cnt.adjustmentIndex || 'IGP-M Anual'}</div>
+                                </div>
+                                <div style={{ gridColumn: '1 / -1' }}>
+                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Garantia Locatícia / Fiadores</div>
+                                  <div style={{ color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '0.15rem' }}>
+                                    <ShieldCheck size={14} style={{ color: '#60a5fa', flexShrink: 0 }} />
+                                    <span>{cnt.guarantee || 'Não especificada'}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {/* Documentos & Anexos do Contrato */}
+                              <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '0.9rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                  <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-primary)', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                                    <Paperclip size={14} style={{ color: 'var(--accent-cyan)' }} /> Documentos do Contrato ({(cnt.documents || []).length})
+                                  </span>
+                                  <label style={{
+                                    padding: '0.35rem 0.7rem',
+                                    borderRadius: '8px',
+                                    border: '1px solid var(--glass-border)',
+                                    backgroundColor: 'var(--glass-highlight)',
+                                    color: 'var(--text-primary)',
+                                    fontSize: '0.75rem',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem'
+                                  }}>
+                                    <UploadCloud size={14} /> Anexar PDF / Documento
+                                    <input
+                                      type="file"
+                                      accept=".pdf,image/*"
+                                      style={{ display: 'none' }}
+                                      onChange={e => {
+                                        const file = e.target.files?.[0];
+                                        if (file) handleAttachContractDoc(cnt.id, file);
+                                        e.target.value = '';
+                                      }}
+                                    />
+                                  </label>
+                                </div>
+
+                                {(cnt.documents || []).length === 0 ? (
+                                  <div style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>Nenhum arquivo anexado a este contrato.</div>
+                                ) : (
+                                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                    {(cnt.documents || []).map(doc => {
+                                      const docLink = doc.dataUrl || doc.url;
+                                      const hasValidLink = docLink && docLink !== '#';
+                                      return (
+                                        <div key={doc.id || doc.title} style={{
+                                          display: 'flex',
+                                          justifyContent: 'space-between',
+                                          alignItems: 'center',
+                                          gap: '0.75rem',
+                                          flexWrap: 'wrap',
+                                          padding: '0.65rem 0.85rem',
+                                          borderRadius: '8px',
+                                          border: '1px solid var(--glass-border)',
+                                          backgroundColor: 'var(--glass-highlight)'
+                                        }}>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', minWidth: 0 }}>
+                                            <FileText size={16} style={{ color: '#60a5fa', flexShrink: 0 }} />
+                                            <div style={{ minWidth: 0 }}>
+                                              <div style={{ fontSize: '0.82rem', fontWeight: '600', color: 'var(--text-primary)' }}>{doc.title}</div>
+                                              <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                                                {[doc.type, doc.date, doc.size].filter(Boolean).join(' • ')}
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                            {hasValidLink ? (
+                                              <a
+                                                href={docLink}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                download={doc.dataUrl ? doc.title : undefined}
+                                                className="btn btn-primary"
+                                                style={{ padding: '0.32rem 0.65rem', fontSize: '0.73rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                                              >
+                                                {doc.dataUrl ? <Download size={13} /> : <ExternalLink size={13} />}
+                                                <span>{doc.dataUrl ? 'Baixar' : 'Abrir'}</span>
+                                              </a>
+                                            ) : (
+                                              <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>Anexe o PDF acima para abrir</span>
+                                            )}
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemoveContractDoc(cnt.id, doc.id)}
+                                              className="btn btn-danger"
+                                              style={{ padding: '0.32rem 0.45rem', display: 'inline-flex', alignItems: 'center' }}
+                                              title="Remover documento"
+                                            >
+                                              <Trash2 size={13} />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {/* ===== ABA 3: IMÓVEIS ===== */}
+                    {clientDetailTab === 'imoveis' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                        {clientDetailData.properties.length === 0 ? (
+                          <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-tertiary)', border: '1px dashed var(--glass-border)', borderRadius: '12px' }}>
+                            Nenhum imóvel vinculado a este cliente.
+                          </div>
+                        ) : (
+                          clientDetailData.properties.map(prop => (
+                            <div key={prop.id} style={{ padding: '1.1rem 1.25rem', borderRadius: '12px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--bg-primary)' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.75rem', flexWrap: 'wrap', marginBottom: '0.5rem' }}>
+                                <div>
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                    <span style={{ fontWeight: '700', color: 'var(--text-primary)', fontSize: '0.95rem' }}>{prop.title}</span>
+                                    {(prop.code || prop.codigoImovel) && (
+                                      <span style={{ fontSize: '0.72rem', padding: '0.15rem 0.45rem', borderRadius: '6px', backgroundColor: 'var(--glass-highlight)', color: 'var(--text-secondary)', border: '1px solid var(--glass-border)' }}>
+                                        {prop.code || prop.codigoImovel}
+                                      </span>
+                                    )}
+                                    <span style={{ fontSize: '0.72rem', padding: '0.15rem 0.5rem', borderRadius: '12px', backgroundColor: 'rgba(16, 185, 129, 0.14)', color: '#34d399', fontWeight: '600' }}>
+                                      {prop.status || 'Alugado'}
+                                    </span>
+                                  </div>
+                                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '0.25rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                                    <MapPin size={13} /> {prop.address || `${prop.neighborhood || ''} - ${prop.city || 'Caratinga'}`}
+                                  </div>
+                                </div>
+                                <div style={{ fontWeight: '700', color: '#34d399', fontSize: '1rem' }}>
+                                  R$ {formatMoney(prop.rentValue || prop.price)}/mês
+                                </div>
+                              </div>
+                              {prop.description && (
+                                <p style={{ margin: '0.5rem 0 0', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{prop.description}</p>
+                              )}
+                              <div style={{ display: 'flex', gap: '1.25rem', flexWrap: 'wrap', marginTop: '0.65rem', fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+                                <span>Proprietário: <strong style={{ color: 'var(--text-primary)' }}>{prop.ownerName || '—'}</strong></span>
+                                <span>Inquilino: <strong style={{ color: 'var(--text-primary)' }}>{prop.tenantName || prop.currentTenantName || 'Disponível'}</strong></span>
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+
+                    {/* ===== ABA 4: FINANCEIRO ===== */}
+                    {clientDetailTab === 'financeiro' && (
+                      <div>
+                        {clientDetailData.financials.length === 0 ? (
+                          <div style={{ textAlign: 'center', padding: '2.5rem 1rem', color: 'var(--text-tertiary)', border: '1px dashed var(--glass-border)', borderRadius: '12px' }}>
+                            Nenhum lançamento financeiro registrado para este cliente.
+                          </div>
+                        ) : (
+                          <div style={{ overflowX: 'auto', border: '1px solid var(--glass-border)', borderRadius: '12px', backgroundColor: 'var(--bg-primary)' }}>
+                            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.82rem' }}>
+                              <thead>
+                                <tr style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                                  <th style={{ padding: '0.75rem', color: 'var(--text-secondary)', fontSize: '0.72rem', textTransform: 'uppercase' }}>Competência</th>
+                                  <th style={{ padding: '0.75rem', color: 'var(--text-secondary)', fontSize: '0.72rem', textTransform: 'uppercase' }}>Imóvel</th>
+                                  <th style={{ padding: '0.75rem', color: 'var(--text-secondary)', fontSize: '0.72rem', textTransform: 'uppercase' }}>Vencimento</th>
+                                  <th style={{ padding: '0.75rem', color: 'var(--text-secondary)', fontSize: '0.72rem', textTransform: 'uppercase' }}>Aluguel</th>
+                                  <th style={{ padding: '0.75rem', color: 'var(--text-secondary)', fontSize: '0.72rem', textTransform: 'uppercase' }}>Repasse Líq.</th>
+                                  <th style={{ padding: '0.75rem', color: 'var(--text-secondary)', fontSize: '0.72rem', textTransform: 'uppercase' }}>Status</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {clientDetailData.financials.map(fin => (
+                                  <tr key={fin.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
+                                    <td style={{ padding: '0.75rem', fontWeight: '600', color: 'var(--text-primary)' }}>{fin.competence}</td>
+                                    <td style={{ padding: '0.75rem', color: 'var(--text-secondary)' }}>{fin.propertyName}</td>
+                                    <td style={{ padding: '0.75rem', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{fin.dueDate}</td>
+                                    <td style={{ padding: '0.75rem', fontWeight: '600', color: 'var(--text-primary)', whiteSpace: 'nowrap' }}>R$ {formatMoney(fin.grossRent)}</td>
+                                    <td style={{ padding: '0.75rem', fontWeight: '600', color: '#34d399', whiteSpace: 'nowrap' }}>R$ {formatMoney(fin.netRepasse)}</td>
+                                    <td style={{ padding: '0.75rem' }}>
+                                      <div style={{ fontSize: '0.74rem', color: fin.tenantStatus === 'Pago' ? '#34d399' : '#fbbf24' }}>
+                                        Inquilino: {fin.tenantStatus}
+                                      </div>
+                                      <div style={{ fontSize: '0.74rem', color: fin.ownerStatus === 'Repassado' ? '#34d399' : 'var(--text-tertiary)' }}>
+                                        Repasse: {fin.ownerStatus}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* ===== ABA 5: CHAMADOS & RECADOS ===== */}
+                    {clientDetailTab === 'atividades' && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+                        {/* Manutenções */}
+                        <div style={{ padding: '1rem 1.25rem', borderRadius: '12px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--bg-primary)' }}>
+                          <h4 style={{ margin: '0 0 0.75rem', fontSize: '0.9rem', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <Wrench size={15} style={{ color: '#fbbf24' }} /> Chamados de Manutenção ({clientDetailData.maintenances.length})
+                          </h4>
+                          {clientDetailData.maintenances.length === 0 ? (
+                            <div style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)' }}>Nenhum chamado de manutenção aberto ou registrado para este cliente.</div>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                              {clientDetailData.maintenances.map(m => (
+                                <div key={m.id} style={{ padding: '0.7rem 0.9rem', borderRadius: '8px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--glass-highlight)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                                  <div>
+                                    <div style={{ fontWeight: '600', color: 'var(--text-primary)', fontSize: '0.84rem' }}>{m.title || m.category || 'Manutenção'}</div>
+                                    <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{m.propertyName} • {m.date || m.createdAt || ''}</div>
+                                  </div>
+                                  <span style={{ fontSize: '0.72rem', fontWeight: '600', padding: '0.2rem 0.55rem', borderRadius: '12px', backgroundColor: 'rgba(245, 158, 11, 0.14)', color: '#fbbf24' }}>
+                                    {m.status}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Recados */}
+                        <div style={{ padding: '1rem 1.25rem', borderRadius: '12px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--bg-primary)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+                            <h4 style={{ margin: 0, fontSize: '0.9rem', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <MessageSquare size={15} style={{ color: '#60a5fa' }} /> Recados no Portal ({clientDetailData.messages.length})
+                            </h4>
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              style={{ padding: '0.35rem 0.75rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                              onClick={() => {
+                                setMsgTargetUser(cUser.id || cUser.email);
+                                setSelectedClientDetailKey(null);
+                                setActiveSubTab('mensagens');
+                                setShowMessageModal(true);
+                              }}
+                            >
+                              <Send size={13} /> Enviar Recado
+                            </button>
+                          </div>
+                          {clientDetailData.messages.length === 0 ? (
+                            <div style={{ fontSize: '0.82rem', color: 'var(--text-tertiary)' }}>Nenhum recado trocado nos últimos 30 dias.</div>
+                          ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                              {clientDetailData.messages.map(msg => (
+                                <div key={msg.id} style={{ padding: '0.7rem 0.9rem', borderRadius: '8px', border: '1px solid var(--glass-border)', backgroundColor: 'var(--glass-highlight)' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-tertiary)', marginBottom: '0.25rem' }}>
+                                    <strong style={{ color: 'var(--text-primary)' }}>{msg.subject || 'Recado'}</strong>
+                                    <span>{msg.date || ''}</span>
+                                  </div>
+                                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>{msg.body || msg.text}</div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Modal Novo Imóvel */}
           {showPropModal && (
