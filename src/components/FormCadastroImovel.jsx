@@ -1027,43 +1027,6 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       console.error("Erro ao salvar imóvel localmente:", err);
     }
 
-    // Auto-create client as 'Proprietário' in CRM if not exists
-    if (typeof addClient === 'function') {
-      try {
-        const currentClients = clients || [];
-        const cleanPhone = (formData.telefoneProprietario || '').replace(/\D/g, '');
-        const clientExists = currentClients.some(c => {
-          const cPhone = (c.phone || '').replace(/\D/g, '');
-          const cName = (c.name || '').trim().toLowerCase();
-          return (cleanPhone && cPhone && (cPhone === cleanPhone || cPhone.slice(-8) === cleanPhone.slice(-8))) ||
-                 (cName === formData.nomeProprietario?.trim().toLowerCase());
-        });
-
-        if (!clientExists && formData.nomeProprietario?.trim()) {
-          addClient({
-            name: formData.nomeProprietario.trim(),
-            phone: formData.telefoneProprietario?.trim() || '',
-            email: formData.emailProprietario?.trim() || `proprietario_${cleanPhone || Date.now()}@araujoimoveis.com.br`,
-            role: 'Proprietário',
-            status: 'Novo Lead / Qualificação',
-            tags: ['Cadastro Imóvel', cleanType, cleanNeighborhood],
-            empreendimento: `${cleanType} - ${cleanNeighborhood}`,
-            situacaoComercial: 'Imóvel Cadastrado',
-            linkWhatsapp: cleanPhone ? `https://wa.me/55${cleanPhone}` : '',
-            camposPersonalizados: {
-              codigoImovel: cleanCode,
-              tipoImovel: cleanType,
-              bairro: cleanNeighborhood,
-              cidade: cleanCity,
-              valor: formData.valorImovel || ''
-            }
-          });
-        }
-      } catch (err) {
-        console.warn("Erro ao auto-cadastrar proprietário em clientes:", err);
-      }
-    }
-
     if (typeof registerActivityLog === 'function') {
       registerActivityLog(profile?.name || 'Corretor', `${isEditing ? 'Atualizou' : 'Cadastrou'} o imóvel ${newProperty.code}: ${newProperty.title}${formData.publicarNoSite !== false ? ' e publicou no site oficial' : ''}`);
     }

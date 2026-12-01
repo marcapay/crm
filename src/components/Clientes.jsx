@@ -1,21 +1,17 @@
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
-  Plus, 
   Search, 
   MessageSquare, 
   Edit3, 
   Trash2, 
   X, 
-  UserPlus, 
-  Filter,
-  ArrowUpRight
+  Filter
 } from 'lucide-react';
 
 export default function Clientes() {
   const { 
     clients, 
-    addClient, 
     updateClient, 
     deleteClient, 
     setActiveModule, 
@@ -37,7 +33,6 @@ export default function Clientes() {
   ];
 
   // Modals States
-  const [isAddOpen, setIsAddOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [selectedClient, setSelectedClient] = useState(null);
 
@@ -49,60 +44,38 @@ export default function Clientes() {
   const [role, setRole] = useState('Colaborador');
   const [tagsInput, setTagsInput] = useState('');
 
-  // Filter clients list
+  // Filter prospects list (somente contatos que chegam pelo WhatsApp)
   const filteredClients = clients.filter(c => {
-    if (c.isSimulator || c.id === 'client_teste_agente' || c.phone === '37900000000' || c.email === 'teste@agente.simulador') return false;
-    const matchesSearch = c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          c.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                          c.phone.includes(searchQuery);
+    if (!c || c.isSimulator || c.id === 'client_teste_agente' || c.phone === '37900000000' || c.email === 'teste@agente.simulador') return false;
+    const isFromWhatsApp = Boolean(
+      c.jid ||
+      c.instanceName ||
+      (typeof c.id === 'string' && c.id.startsWith('c_wa_')) ||
+      c.origem === 'whatsapp'
+    );
+    if (!isFromWhatsApp) return false;
+    const q = searchQuery.toLowerCase();
+    const matchesSearch = (c.name || '').toLowerCase().includes(q) ||
+                          (c.email || '').toLowerCase().includes(q) ||
+                          (c.phone || '').includes(searchQuery);
     const matchesStatus = statusFilter === 'Todos' || c.status === statusFilter;
     const matchesInstance = selectedInstanceFilter === 'all' || c.instanceName === selectedInstanceFilter || !c.instanceName;
     return matchesSearch && matchesStatus && matchesInstance;
   });
 
   // Open Modals
-  const openAddModal = () => {
-    setName('');
-    setEmail('');
-    setPhone('');
-    setStatus(pipelinesList[0]?.name || 'Pessoal');
-    setRole('Colaborador');
-    setTagsInput('');
-    setIsAddOpen(true);
-  };
-
   const openEditModal = (client) => {
     setSelectedClient(client);
-    setName(client.name);
-    setEmail(client.email);
-    setPhone(client.phone);
-    setStatus(client.status);
+    setName(client.name || '');
+    setEmail(client.email || '');
+    setPhone(client.phone || '');
+    setStatus(client.status || pipelinesList[0]?.name || 'Pessoal');
     setRole((client.role === 'Normal' ? 'Colaborador' : client.role) || 'Colaborador');
     setTagsInput(client.tags ? client.tags.join(', ') : '');
     setIsEditOpen(true);
   };
 
   // Submits
-  const handleAddSubmit = (e) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-
-    const tags = tagsInput.split(',')
-      .map(t => t.trim())
-      .filter(t => t.length > 0);
-
-    addClient({
-      name,
-      email,
-      phone,
-      status,
-      role,
-      tags
-    });
-
-    setIsAddOpen(false);
-  };
-
   const handleEditSubmit = (e) => {
     e.preventDefault();
     if (!name.trim() || !selectedClient) return;
@@ -143,13 +116,9 @@ export default function Clientes() {
     <div className="clientes-container" style={styles.container}>
       <header className="module-header clientes-header" style={styles.header}>
         <div>
-          <h1 className="title-gradient" style={styles.title}>Clientes</h1>
-          <p style={styles.subtitle}>Gerencie seu pipeline de clientes e visualize as informações de contato.</p>
+          <h1 className="title-gradient" style={styles.title}>Prospectos</h1>
+          <p style={styles.subtitle}>Contatos e leads recebidos automaticamente pelo WhatsApp.</p>
         </div>
-        <button onClick={openAddModal} className="btn btn-primary">
-          <UserPlus size={16} />
-          <span>Cadastrar Cliente</span>
-        </button>
       </header>
 
       {/* Filters Area */}
@@ -299,7 +268,7 @@ export default function Clientes() {
               {filteredClients.length === 0 && (
                 <tr>
                   <td colSpan="7" style={styles.emptyTableCell}>
-                    Nenhum cliente cadastrado com os filtros atuais.
+                    Nenhum prospecto do WhatsApp encontrado com os filtros atuais.
                   </td>
                 </tr>
               )}
@@ -308,104 +277,12 @@ export default function Clientes() {
         </div>
       </div>
 
-      {/* Add Client Modal */}
-      {isAddOpen && (
-        <div className="modal-overlay" onClick={() => setIsAddOpen(false)}>
-          <div className="modal-content glass-panel" onClick={e => e.stopPropagation()} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
-            <button className="modal-close" onClick={() => setIsAddOpen(false)}><X size={20} /></button>
-            <h3 style={styles.modalTitle}>Cadastrar Novo Cliente</h3>
-            
-            <form onSubmit={handleAddSubmit} style={{ marginTop: '1.5rem' }}>
-              <div className="input-group">
-                <label>Nome Completo</label>
-                <input 
-                  type="text" 
-                  className="input-field" 
-                  value={name} 
-                  onChange={e => setName(e.target.value)} 
-                  placeholder="Nome do cliente"
-                  required
-                />
-              </div>
-
-              <div className="input-group">
-                <label>E-mail</label>
-                <input 
-                  type="email" 
-                  className="input-field" 
-                  value={email} 
-                  onChange={e => setEmail(e.target.value)} 
-                  placeholder="cliente@exemplo.com"
-                  required
-                />
-              </div>
-
-              <div className="input-group">
-                <label>Telefone</label>
-                <input 
-                  type="text" 
-                  className="input-field" 
-                  value={phone} 
-                  onChange={e => setPhone(e.target.value)} 
-                  placeholder="(11) 99999-9999"
-                />
-              </div>
-
-              <div className="input-group">
-                <label>Setor / Pipeline</label>
-                <select 
-                  className="input-field" 
-                  value={status} 
-                  onChange={e => setStatus(e.target.value)}
-                  style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
-                >
-                  {pipelinesList.map(p => (
-                    <option key={p.id} value={p.name}>{p.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="input-group">
-                <label>Função do Usuário</label>
-                <select 
-                  className="input-field" 
-                  value={role} 
-                  onChange={e => setRole(e.target.value)}
-                  style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
-                >
-                  <option value="Colaborador">Colaborador</option>
-                  <option value="Inquilino">Inquilino</option>
-                  <option value="Proprietário">Proprietário</option>
-                  <option value="Administrador">Administrador</option>
-                </select>
-              </div>
-
-              <div className="input-group">
-                <label>Tags (separadas por vírgula)</label>
-                <input 
-                  type="text" 
-                  className="input-field" 
-                  value={tagsInput} 
-                  onChange={e => setTagsInput(e.target.value)} 
-                  placeholder="Ex: VIP, Importante, WhatsApp"
-                />
-              </div>
-
-              <div className="modal-actions" style={styles.modalActions}>
-                <button type="button" className="btn btn-secondary" onClick={() => setIsAddOpen(false)}>Cancelar</button>
-                <button type="submit" className="btn btn-primary">Cadastrar</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Edit Client Modal */}
+      {/* Edit Prospect Modal */}
       {isEditOpen && (
         <div className="modal-overlay" onClick={() => setIsEditOpen(false)}>
           <div className="modal-content glass-panel" onClick={e => e.stopPropagation()} style={{ maxHeight: '90vh', overflowY: 'auto' }}>
             <button className="modal-close" onClick={() => setIsEditOpen(false)}><X size={20} /></button>
-            <h3 style={styles.modalTitle}>Editar Dados do Cliente</h3>
+            <h3 style={styles.modalTitle}>Editar Dados do Prospecto</h3>
             
             <form onSubmit={handleEditSubmit} style={{ marginTop: '1.5rem' }}>
               <div className="input-group">
@@ -426,7 +303,6 @@ export default function Clientes() {
                   className="input-field" 
                   value={email} 
                   onChange={e => setEmail(e.target.value)} 
-                  required
                 />
               </div>
 

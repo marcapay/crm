@@ -103,7 +103,7 @@ export default function Dashboard() {
       <section className="dashboard-stats-grid" style={styles.statsGrid}>
         <div className="glass-panel glass-panel-hover" style={styles.statCard}>
           <div style={styles.statHeader}>
-            <span style={styles.statLabel}>Total de Clientes</span>
+            <span style={styles.statLabel}>Total de Prospectos</span>
             <div style={{ ...styles.statIconWrapper, background: 'rgba(99, 102, 241, 0.1)', color: 'var(--accent-primary)' }}>
               <Users size={20} />
             </div>

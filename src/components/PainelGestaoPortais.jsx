@@ -1317,9 +1317,9 @@ export default function PainelGestaoPortais() {
       {/* Module Title */}
       <div style={styles.header}>
         <div>
-          <h1 style={styles.title}>Portal de Locação: Gestão de Proprietários & Inquilinos</h1>
+          <h1 style={styles.title}>Clientes</h1>
           <p style={styles.subtitle}>
-            Gerenciamento centralizado de acessos, chamados de manutenção, autorizações e auditoria do portal.
+            Gerenciamento centralizado de proprietários, inquilinos, acessos ao portal, manutenções, repasses e prestadores.
           </p>
         </div>
       </div>
@@ -1402,9 +1402,9 @@ export default function PainelGestaoPortais() {
         <div style={styles.tabSection}>
           <div style={styles.sectionTitleRow}>
             <div>
-              <h3>Contas do Portal (Proprietários e Inquilinos)</h3>
+              <h3>Clientes do Portal (Proprietários e Inquilinos)</h3>
               <span style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)' }}>
-                Gerencie credenciais ou simule o acesso direto ao portal.
+                Gerencie credenciais ou simule o acesso direto ao portal do cliente.
               </span>
             </div>
 

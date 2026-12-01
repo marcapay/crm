@@ -589,7 +589,11 @@ export const AppProvider = ({ children }) => {
         unique.push(c);
       }
     });
-    return unique.filter(c => c.id !== 'client_teste_agente' && !c.isSimulator && c.phone !== '37900000000' && c.email !== 'teste@agente.simulador');
+    const onlyWhatsApp = unique.filter(c => {
+      if (!c || c.id === 'client_teste_agente' || c.isSimulator || c.phone === '37900000000' || c.email === 'teste@agente.simulador') return false;
+      return Boolean(c.jid || c.instanceName || String(c.id || '').startsWith('c_wa_') || c.origem === 'whatsapp');
+    });
+    return onlyWhatsApp;
   });
 
   const setClients = (value) => {
@@ -2222,96 +2226,8 @@ export const AppProvider = ({ children }) => {
         return changed ? list : prev;
       });
 
-      // 2. Adiciona na aba Clientes do CRM
-      const seedClients = [
-        {
-          id: 'cli_patricia_reis',
-          name: 'Patricia Ribeiro Alves Reis',
-          email: 'patricia.reis@araujoimoveis.com.br',
-          phone: '(33) 99914-1089',
-          cpf: '819.899.891-87',
-          rg: '1.698.745 / SSP-DF',
-          address: 'Rua Professor Olinto, nº 331, Casa, Caratinga-MG',
-          role: 'Proprietário',
-          status: 'Negociação / Fechamento',
-          tags: ['Proprietário', 'Locação Ativa', 'Nossa Sra. Aparecida'],
-          situacaoComercial: 'Contrato Ativo',
-          contratoConfirmado: true,
-          origem: 'contrato',
-          createdAt: '2025-11-27'
-        },
-        {
-          id: 'cli_felipe_ferreira',
-          name: 'Felipe José Ferreira',
-          email: 'felipe.ferreira@araujoimoveis.com.br',
-          phone: '(33) 99828-1437',
-          cpf: '020.845.106-43',
-          rg: 'MG-20.183.288 / SSP-MG',
-          address: 'Rua Professor Olinto, nº 331, Apto 01, Nossa Senhora Aparecida, Caratinga-MG',
-          role: 'Inquilino',
-          status: 'Negociação / Fechamento',
-          tags: ['Inquilino', 'Locação Ativa', 'Nossa Sra. Aparecida'],
-          situacaoComercial: 'Contrato Ativo',
-          contratoConfirmado: true,
-          origem: 'contrato',
-          createdAt: '2025-11-27'
-        },
-        {
-          id: 'cli_genadir_silva',
-          name: 'Genadir Florentino da Silva',
-          email: 'genadir.silva@araujoimoveis.com.br',
-          phone: 'Não informado',
-          cpf: '058.493.436-01',
-          rg: 'MG-13268271 SSP',
-          address: 'Cabeceira do Jacutinga, s/n, Distrito de Santa Luzia, Caratinga-MG',
-          role: 'Proprietário',
-          status: 'Negociação / Fechamento',
-          tags: ['Proprietário', 'Locação Ativa', 'Limoeiro'],
-          situacaoComercial: 'Contrato Ativo',
-          contratoConfirmado: true,
-          origem: 'contrato',
-          createdAt: '2026-07-29'
-        },
-        {
-          id: 'cli_elisabeth_batalha',
-          name: 'Elisabeth Carlos Batalha',
-          email: 'elisabeth.batalha@araujoimoveis.com.br',
-          phone: 'Não informado',
-          cpf: '565.385.966-49',
-          rg: 'MG3690547 SSP',
-          address: 'Rua Raimunda Lopes da Cunha, nº 125, Bairro Limoeiro, Caratinga-MG',
-          role: 'Inquilino',
-          status: 'Negociação / Fechamento',
-          tags: ['Inquilino', 'Locação Ativa', 'Limoeiro'],
-          situacaoComercial: 'Contrato Ativo',
-          contratoConfirmado: true,
-          origem: 'contrato',
-          notes: 'Cônjuge locatário: Silvio das Dores Gonçalves de Sousa (CPF 041.830.916-75). Fiadores: Élcio Batalha Junior, Cleide Ana Alves e Batalha, Ana Lucia Batalha.',
-          createdAt: '2026-07-29'
-        }
-      ];
-
-      setRawClients(prev => {
-        const list = Array.isArray(prev) ? [...prev] : [];
-        let changed = false;
-        seedClients.forEach(sc => {
-          const exists = list.some(c =>
-            c.id === sc.id ||
-            (c.email && c.email.toLowerCase() === sc.email.toLowerCase()) ||
-            (c.name && c.name.toLowerCase() === sc.name.toLowerCase())
-          );
-          if (!exists) {
-            list.push(sc);
-            changed = true;
-          }
-        });
-        if (changed) {
-          try { localStorage.setItem('eloos_clients', JSON.stringify(list)); } catch (e) {}
-        }
-        return changed ? list : prev;
-      });
-
-      // 3. Adiciona os 2 imóveis alugados (vinculados ao Portal de Locação, NÃO publicados como disponíveis no site)
+      // 2. Adiciona os 2 imóveis alugados (vinculados à aba Clientes / Portal de Locação, NÃO publicados como disponíveis no site)
+      // Obs: os 4 clientes ficam exclusivamente na aba Clientes (systemUsers/portalUsers); Prospectos recebe apenas leads do WhatsApp.
       const seedProperties = [
         {
           id: 'prop_loc_olinto_331',
@@ -2713,31 +2629,22 @@ export const AppProvider = ({ children }) => {
     waTriageSyncFinishedAtRef.current = waTriageSyncFinishedAt;
   }, [waTriageSyncFinishedAt]);
 
-  // Reset triage sync status and wipe ONLY WhatsApp-synced data when WhatsApp status changes to non-ONLINE (preserva clientes cadastrados manualmente e de contratos!)
+  // Reset triage sync status and wipe WhatsApp prospects/chats when WhatsApp status changes to non-ONLINE
   useEffect(() => {
     if (waStatus !== 'ONLINE') {
       setWaTriageSynced(false);
       setWaTriageSyncFinishedAt(0);
-      logToDisk(`waStatus changed to ${waStatus}. Resetting triage flags and clearing WhatsApp-synced chat data (preserving manual/contract clients).`);
+      logToDisk(`waStatus changed to ${waStatus}. Resetting triage flags and clearing WhatsApp prospects/chat data.`);
       
-      // Preserva clientes cadastrados manualmente e clientes de contratos (remove apenas contatos vindos do WhatsApp)
-      setRawClients(prev => {
-        const preserved = (prev || []).filter(c => c && !c.jid && !c.instanceName);
-        try {
-          if (preserved.length > 0) {
-            localStorage.setItem('eloos_clients', JSON.stringify(preserved));
-          } else {
-            localStorage.removeItem('eloos_clients');
-          }
-        } catch (e) {}
-        return preserved;
-      });
+      // Aba Prospectos só exibe leads que chegam pelo WhatsApp
+      setRawClients([]);
       setChats({});
       setKanbanCards([]);
       setUnreadChats([]);
       setChatsClearedTimestamps({});
       
       // Clear WhatsApp-specific localStorage databases
+      localStorage.removeItem('eloos_clients');
       localStorage.removeItem('eloos_chats');
       localStorage.removeItem('eloos_kanban');
       localStorage.removeItem('eloos_chats_cleared_timestamps');
@@ -3456,6 +3363,7 @@ export const AppProvider = ({ children }) => {
             phone: cleanJidPhone,
             status: initialStatus,
             tags: [initialTag],
+            origem: 'whatsapp',
             createdAt: new Date().toISOString().split('T')[0],
             jid: clientJid,
             profilePicUrl: initialProfilePic,
@@ -4645,45 +4553,7 @@ export const AppProvider = ({ children }) => {
         (cleanPhone ? `proprietario_${cleanPhone}@araujoimoveis.com.br` : `proprietario_${Date.now()}@araujoimoveis.com.br`);
 
       if (ownerName) {
-        // 1. Verify if client already exists in clients
-        const currentClients = clientsRef?.current || clients || [];
-        const clientExists = currentClients.some(c => {
-          const cPhone = (c.phone || '').replace(/\D/g, '');
-          const cEmail = (c.email || '').trim().toLowerCase();
-          const cName = (c.name || '').trim().toLowerCase();
-          return (cleanPhone && cPhone && (cPhone === cleanPhone || cPhone.slice(-8) === cleanPhone.slice(-8))) ||
-                 (ownerEmail && cEmail && cEmail === ownerEmail.toLowerCase()) ||
-                 (cName === ownerName.toLowerCase());
-        });
-
-        if (!clientExists) {
-          const clientTags = ['Ficha de Visita'];
-          if (fichaData.tipoImovel) clientTags.push(fichaData.tipoImovel);
-          if (fichaData.bairroImovel) clientTags.push(fichaData.bairroImovel);
-
-          addClient({
-            name: ownerName,
-            phone: ownerPhone,
-            email: ownerEmail,
-            role: 'Proprietário',
-            status: 'Novo Lead / Qualificação',
-            tags: clientTags,
-            empreendimento: fichaData.tipoImovel || 'Imóvel para Locação',
-            situacaoComercial: 'Visita Técnica Agendada',
-            linkWhatsapp: fichaData.linkWhatsapp || '',
-            camposPersonalizados: {
-              codigoFicha: autoCodigo,
-              tipoImovel: fichaData.tipoImovel || '',
-              enderecoImovel: fichaData.enderecoImovel || '',
-              bairro: fichaData.bairroImovel || '',
-              dataVisita: fichaData.dataVisita || '',
-              horarioVisita: fichaData.horarioVisita || '',
-              linkWhatsapp: fichaData.linkWhatsapp || ''
-            }
-          });
-        }
-
-        // 2. Verify and create portal/system user on the website
+        // Verifica e cria o acesso do proprietário na aba Clientes (Portal) — não insere em Prospectos (exclusivo WhatsApp)
         const allUsers = [...(portalUsers || []), ...(systemUsers || [])];
         const userExists = allUsers.some(u => {
           const uEmail = (u.email || '').trim().toLowerCase();
