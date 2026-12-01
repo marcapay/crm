@@ -350,6 +350,85 @@ export default function FichaVisitaTecnica() {
     });
   }, [fichasVisita, properties, deletedIds]);
 
+  // Fichas de Visita Técnica (Ficha 01) — EXCLUI imóveis cadastrados da Carteira de Imóveis
+  const fichasVisitaTecnicaOnly = useMemo(() => {
+    const deletedUpper = new Set((deletedIds || []).map(id => String(id || '').trim().toUpperCase()));
+    const isDeleted = (item) => {
+      if (!item) return true;
+      const idUpper = String(item.id || '').trim().toUpperCase();
+      return Boolean(idUpper && deletedUpper.has(idUpper));
+    };
+
+    // Códigos de imóveis oficialmente cadastrados (properties + localStorage araujo_imoveis_cadastrados)
+    const registeredPropertyCodes = new Set();
+    (properties || []).forEach(p => {
+      const code = String(p?.codigoImovel || p?.code || '').trim().toUpperCase();
+      if (code) registeredPropertyCodes.add(code);
+    });
+    try {
+      const savedLocal = JSON.parse(localStorage.getItem('araujo_imoveis_cadastrados') || '[]');
+      if (Array.isArray(savedLocal)) {
+        savedLocal.forEach(p => {
+          const code = String(p?.codigoImovel || p?.code || '').trim().toUpperCase();
+          if (code) registeredPropertyCodes.add(code);
+        });
+      }
+    } catch (e) {}
+
+    const visitStatuses = new Set([
+      'aguardando agendamento',
+      'agendado',
+      'confirmado',
+      'realizado',
+      'reagendar',
+      'cancelado'
+    ]);
+
+    const isImovelCadastrado = (item) => {
+      if (!item) return true;
+      if (item.tipoRegistro === 'ficha_visita') return false;
+      if (item.origemCadastroImovel === true) return true;
+      if (item.origemCaptacao === 'Cadastro Completo de Imóvel') return true;
+
+      const codeUpper = String(item.codigoImovel || item.code || '').trim().toUpperCase();
+      const idStr = String(item.id || '').trim().toLowerCase();
+
+      // Códigos no padrão IM-0001 / IDs de imóvel cadastrado pertencem à Carteira de Imóveis
+      if (/^IM-\d+/i.test(codeUpper)) return true;
+      if (idStr.startsWith('prop_') || idStr.startsWith('imovel-') || idStr.startsWith('ficha_im-')) return true;
+      if (codeUpper && registeredPropertyCodes.has(codeUpper)) return true;
+
+      // Status comercial (Disponível, Alugado, Vendido, Reservado, etc.) indica imóvel já cadastrado
+      const statusNorm = String(item.status || '').trim().toLowerCase();
+      if (statusNorm && !visitStatuses.has(statusNorm)) return true;
+
+      return false;
+    };
+
+    const list = [];
+    const seenIds = new Set();
+
+    const addIfValidFicha = (f) => {
+      if (!f || isSiteFicha(f) || isDeleted(f) || isImovelCadastrado(f)) return;
+      const key = String(f.id || f.codigoImovel || '').trim().toUpperCase();
+      if (key && !seenIds.has(key)) {
+        seenIds.add(key);
+        list.push(f);
+      }
+    };
+
+    (fichasVisita || []).forEach(addIfValidFicha);
+
+    try {
+      const savedFichas = JSON.parse(localStorage.getItem('araujo_fichas_visita') || '[]');
+      if (Array.isArray(savedFichas)) {
+        savedFichas.forEach(addIfValidFicha);
+      }
+    } catch (e) {}
+
+    return list;
+  }, [fichasVisita, properties, deletedIds]);
+
   // Print state
   const [printData, setPrintData] = useState(null);
   const [isBlankPrint, setIsBlankPrint] = useState(false);
@@ -465,19 +544,30 @@ export default function FichaVisitaTecnica() {
   const [successMsg, setSuccessMsg] = useState('');
   const [toastError, setToastError] = useState('');
 
-  // Auto-generate code when opening form for new entry
+  // Auto-generate code when opening form for new entry (baseado apenas nas fichas de visita técnica)
+  const getNextFichaCode = () => {
+    let maxNum = 0;
+    (fichasVisitaTecnicaOnly || []).forEach(f => {
+      const m = String(f?.codigoImovel || '').match(/^AI-(\d+)$/i);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (n > maxNum) maxNum = n;
+      }
+    });
+    const nextNum = Math.max(maxNum, (fichasVisitaTecnicaOnly?.length || 0)) + 1;
+    return `AI-${String(nextNum).padStart(4, '0')}`;
+  };
+
   useEffect(() => {
     if (viewMode === 'form' && !editingId && (!formData.codigoImovel || formData.codigoImovel.startsWith('VT-'))) {
-      const count = (fichasVisita?.length || 0) + 1;
-      const autoCode = `AI-${String(count).padStart(4, '0')}`;
+      const autoCode = getNextFichaCode();
       setFormData(prev => ({ ...prev, codigoImovel: autoCode }));
     }
-  }, [viewMode, editingId, fichasVisita]);
+  }, [viewMode, editingId, fichasVisitaTecnicaOnly]);
 
   // Reset form
   const resetForm = () => {
-    const count = (fichasVisita?.length || 0) + 1;
-    const autoCode = `AI-${String(count).padStart(4, '0')}`;
+    const autoCode = getNextFichaCode();
     setEditingId(null);
     setFormErrors({});
     setSuccessMsg('');
@@ -531,16 +621,110 @@ export default function FichaVisitaTecnica() {
     });
   };
 
+  // Abre o formulário de Nova Ficha de Visita Técnica (Ficha 01)
   const handleOpenAddForm = () => {
     resetForm();
     setEditingImovel(null);
+    setViewMode('form');
+  };
+
+  // Abre o cadastro completo do imóvel já cadastrado (Carteira de Imóveis)
+  const handleOpenEditImovel = (imovel) => {
+    setEditingId(imovel.id);
+    setEditingImovel(imovel);
     setViewMode('cadastro_imovel');
   };
 
+  // Abre edição de uma Ficha de Visita Técnica (Ficha 01)
   const handleOpenEditForm = (ficha) => {
     setEditingId(ficha.id);
-    setEditingImovel(ficha);
-    setViewMode('cadastro_imovel');
+    setFormErrors({});
+    setSuccessMsg('');
+
+    const codeOrId = ficha.codigoImovel || ficha.code || ficha.id;
+    const knownPhotos = getKnownImovelPhotos(codeOrId, ficha.tipoImovel || ficha.tipo);
+
+    let initialPhotos = (Array.isArray(ficha.imagensImovel) && ficha.imagensImovel.length > 0)
+      ? ficha.imagensImovel
+      : (Array.isArray(ficha.fotos) && ficha.fotos.length > 0)
+        ? ficha.fotos
+        : (Array.isArray(ficha.images) && ficha.images.length > 0)
+          ? ficha.images
+          : (Array.isArray(ficha.details?.fotos) && ficha.details.fotos.length > 0)
+            ? ficha.details.fotos
+            : (Array.isArray(ficha.details?.imagensImovel) && ficha.details.imagensImovel.length > 0)
+              ? ficha.details.imagensImovel
+              : (ficha.photo && !ficha.photo.includes('photo-1560518883-ce09059eeffa') ? [ficha.photo] : []);
+
+    if (initialPhotos.length === 0 || (initialPhotos.length === 1 && initialPhotos[0].includes('photo-1560518883-ce09059eeffa'))) {
+      if (knownPhotos && knownPhotos.length > 0) {
+        initialPhotos = knownPhotos;
+      }
+    }
+
+    setFormData({
+      nomeFicha: ficha.nomeFicha || (ficha.codigoImovel ? `Ficha ${ficha.codigoImovel}` : ''),
+      nomeProprietario: ficha.nomeProprietario || '',
+      telefoneProprietario: ficha.telefoneProprietario || '',
+      emailProprietario: ficha.emailProprietario || '',
+      horarioContatoProprietario: ficha.horarioContatoProprietario || '',
+      linkWhatsapp: ficha.linkWhatsapp || '',
+      
+      tipoImovel: ficha.tipoImovel || 'Casa',
+      enderecoImovel: ficha.enderecoImovel || '',
+      bairroImovel: ficha.bairroImovel || '',
+      pontoReferenciaImovel: ficha.pontoReferenciaImovel || '',
+      linkLocalizacaoImovel: ficha.linkLocalizacaoImovel || '',
+      ocupacaoImovel: ficha.ocupacaoImovel || 'Vazio',
+      nomeAcesso: ficha.nomeAcesso || '',
+      telefoneAcesso: ficha.telefoneAcesso || '',
+      dificuldadeAcesso: ficha.dificuldadeAcesso || 'Não',
+      observacoesAcesso: ficha.observacoesAcesso || '',
+      aguaLigada: ficha.aguaLigada || 'Sim',
+      energiaLigada: ficha.energiaLigada || 'Sim',
+      animaisImovel: ficha.animaisImovel || 'Não',
+      observacoesImovel: ficha.observacoesImovel || '',
+      imagensImovel: initialPhotos,
+
+      valorPretendidoAluguel: ficha.valorPretendidoAluguel !== undefined ? ficha.valorPretendidoAluguel : (ficha.valorImovel !== undefined ? ficha.valorImovel : (ficha.precoPretendido || '')),
+      valorAvaliadoImobiliaria: ficha.valorAvaliadoImobiliaria !== undefined ? ficha.valorAvaliadoImobiliaria : '',
+      finalidadeImovel: ficha.finalidadeImovel || 'alugar',
+      valorImovel: ficha.valorImovel !== undefined ? ficha.valorImovel : (ficha.valorPretendidoAluguel || ''),
+      quartos: ficha.quartos !== undefined ? ficha.quartos : '',
+      banheiros: ficha.banheiros !== undefined ? ficha.banheiros : '',
+      vagas: ficha.vagas !== undefined ? ficha.vagas : '',
+      area: ficha.area !== undefined ? ficha.area : '',
+      publicarNoSite: ficha.publicarNoSite === true ? true : false,
+
+      dataVisita: ficha.dataVisita || defaultToday,
+      horarioVisita: ficha.horarioVisita || '09:00',
+      profissionalResponsavel: ficha.profissionalResponsavel || profile?.name || '',
+      proprietarioAcompanhara: ficha.proprietarioAcompanhara || 'Sim',
+      autorizacaoFotosVideos: ficha.autorizacaoFotosVideos || 'Sim',
+      confirmadoWhatsapp: ficha.confirmadoWhatsapp || 'Sim',
+
+      codigoImovel: ficha.codigoImovel || '',
+      dataCaptacao: ficha.dataCaptacao || defaultToday,
+      corretorResponsavel: ficha.corretorResponsavel || profile?.name || '',
+      linkWhatsappCorretor: ficha.linkWhatsappCorretor || ficha.whatsappCorretor || '',
+      origemCaptacao: ficha.origemCaptacao || 'WhatsApp',
+      status: ficha.status || 'Aguardando agendamento'
+    });
+
+    // Se as fotos não estiverem em memória no momento, busca automaticamente no IndexedDB
+    if (initialPhotos.length === 0 && (ficha.id || ficha.codigoImovel || ficha.code)) {
+      const searchKey = ficha.id || ficha.codigoImovel || ficha.code;
+      getPhotosFromIndexedDB(searchKey).then(idbPhotos => {
+        if (Array.isArray(idbPhotos) && idbPhotos.length > 0) {
+          setFormData(prev => ({
+            ...prev,
+            imagensImovel: idbPhotos
+          }));
+        }
+      });
+    }
+
+    setViewMode('form');
   };
 
   const handleFieldChange = (field, value) => {
@@ -793,6 +977,8 @@ export default function FichaVisitaTecnica() {
     const mainPhoto = photos.length > 0 ? photos[0] : (formData.photo || '');
     const cleanFormData = {
       ...formData,
+      origemCadastroImovel: false,
+      tipoRegistro: 'ficha_visita',
       photo: mainPhoto,
       fotos: photos,
       images: photos,
@@ -984,8 +1170,8 @@ export default function FichaVisitaTecnica() {
     return matchesSearch && matchesFinalidade && matchesStatusComercial;
   });
 
-  // List filtering para a Ficha 01 de Visita Técnica
-  const filteredFichas = internalFichas.filter(f => {
+  // List filtering para a Ficha 01 de Visita Técnica (apenas fichas, sem imóveis já cadastrados)
+  const filteredFichas = fichasVisitaTecnicaOnly.filter(f => {
     const matchesSearch = 
       (f.nomeProprietario || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (f.codigoImovel || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1383,7 +1569,7 @@ export default function FichaVisitaTecnica() {
                       >
                         {/* Imagem do Imóvel com Badges */}
                         <div 
-                          onClick={() => handleOpenEditForm(imovel)}
+                          onClick={() => handleOpenEditImovel(imovel)}
                           style={{ position: 'relative', height: '180px', width: '100%', backgroundColor: '#000', cursor: 'pointer' }}
                           title="Clique para abrir e editar este imóvel"
                         >
@@ -1455,7 +1641,7 @@ export default function FichaVisitaTecnica() {
                           </div>
 
                           <h3 
-                            onClick={() => handleOpenEditForm(imovel)}
+                            onClick={() => handleOpenEditImovel(imovel)}
                             style={{ fontSize: '1rem', color: 'var(--text-primary)', margin: 0, fontWeight: '700', lineHeight: '1.3', cursor: 'pointer' }}
                             title="Clique para abrir e editar este imóvel"
                           >
@@ -1516,10 +1702,10 @@ export default function FichaVisitaTecnica() {
 
                             <button
                               type="button"
-                              onClick={() => handleOpenEditForm(imovel)}
+                              onClick={() => handleOpenEditImovel(imovel)}
                               className="btn btn-secondary"
                               style={{ padding: '0.45rem 0.75rem', fontSize: '0.8rem' }}
-                              title="Editar Ficha e Cadastro"
+                              title="Editar Cadastro do Imóvel"
                             >
                               <Edit3 size={14} />
                             </button>
@@ -1625,7 +1811,7 @@ export default function FichaVisitaTecnica() {
                   </div>
                   <div>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block' }}>Total de Fichas</span>
-                    <strong style={{ fontSize: '1.25rem', color: 'var(--text-primary)' }}>{internalFichas.length}</strong>
+                    <strong style={{ fontSize: '1.25rem', color: 'var(--text-primary)' }}>{fichasVisitaTecnicaOnly.length}</strong>
                   </div>
                 </div>
 
@@ -1636,7 +1822,7 @@ export default function FichaVisitaTecnica() {
                   <div>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block' }}>Aguardando / Agendadas</span>
                     <strong style={{ fontSize: '1.25rem', color: 'var(--text-primary)' }}>
-                      {internalFichas.filter(f => f.status === 'Aguardando agendamento' || f.status === 'Agendado').length}
+                      {fichasVisitaTecnicaOnly.filter(f => f.status === 'Aguardando agendamento' || f.status === 'Agendado').length}
                     </strong>
                   </div>
                 </div>
@@ -1648,7 +1834,7 @@ export default function FichaVisitaTecnica() {
                   <div>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block' }}>Confirmadas / Realizadas</span>
                     <strong style={{ fontSize: '1.25rem', color: 'var(--text-primary)' }}>
-                      {internalFichas.filter(f => f.status === 'Confirmado' || f.status === 'Realizado').length}
+                      {fichasVisitaTecnicaOnly.filter(f => f.status === 'Confirmado' || f.status === 'Realizado').length}
                     </strong>
                   </div>
                 </div>
