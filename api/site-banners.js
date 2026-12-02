@@ -430,6 +430,70 @@ export default async function handler(req, res) {
       });
     }
 
+    // ACTION: Reordenar Banners do Carrossel (Drag & Drop / Setas)
+    if (action === 'reorder_banners') {
+      const { orderedKeys, slotLabels = {}, user } = body;
+      if (!Array.isArray(orderedKeys) || orderedKeys.length === 0) {
+        return res.status(400).json({ error: "Lista de ordenação inválida." });
+      }
+
+      const existingPositions = currentData.positions || {};
+      const existingKeys = Object.keys(existingPositions);
+
+      // Garante que nenhuma chave existente se perca caso haja discrepância
+      const finalOrderedKeys = [
+        ...orderedKeys.filter(k => Boolean(existingPositions[k])),
+        ...existingKeys.filter(k => !orderedKeys.includes(k))
+      ];
+
+      const defaultLabels = {
+        pos_1: 'Principal',
+        pos_2: 'Vendas',
+        pos_3: 'Financeiro',
+        pos_4: 'Locações',
+        pos_5: 'Locações',
+        pos_6: 'Legislação'
+      };
+
+      const reindexedPositions = {};
+      finalOrderedKeys.forEach((oldKey, index) => {
+        const newPosNum = index + 1;
+        const newKey = `pos_${newPosNum}`;
+        const originalBanner = existingPositions[oldKey];
+        const preservedLabel =
+          originalBanner.slotTitle ||
+          slotLabels[oldKey] ||
+          defaultLabels[oldKey] ||
+          originalBanner.badge ||
+          `Banner ${String(newPosNum).padStart(2, '0')}`;
+
+        reindexedPositions[newKey] = {
+          ...originalBanner,
+          id: newKey,
+          position: newPosNum,
+          slotTitle: preservedLabel,
+          updatedAt: new Date().toISOString()
+        };
+      });
+
+      currentData.positions = reindexedPositions;
+      currentData.logs = currentData.logs || [];
+      currentData.logs.push({
+        id: `log_${Date.now()}`,
+        timestamp: new Date().toISOString(),
+        action: "Ordem dos Banners Atualizada",
+        user: user || "Administrador",
+        details: `Carrossel reordenado (${finalOrderedKeys.length} posições).`
+      });
+
+      await writeBannersData(currentData);
+      return res.status(200).json({
+        success: true,
+        message: "Ordem dos banners salva e publicada no site!",
+        positions: currentData.positions
+      });
+    }
+
     // ACTION: Atualizar Notícias Automaticamente (pos_2, pos_3, pos_5, pos_6)
     // Preserva banners editados manualmente (isProtected === true) a menos que forceAll seja true
     if (action === 'fetch_news_now') {

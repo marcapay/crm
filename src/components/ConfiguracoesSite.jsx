@@ -25,7 +25,10 @@ import {
   FileText,
   X,
   RotateCcw,
-  Bot
+  Bot,
+  GripVertical,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 const DEFAULT_SLOT_META = {
@@ -272,11 +275,14 @@ export default function ConfiguracoesSite() {
     logs: []
   });
 
-  // Estado do Estúdio Araújo (Editor Visual — suporta TODAS as posições e criação de novos banners)
+  // Estado do Estúdio Araújo (Editor Visual — suporta TODAS as posições, reordenação e criação de novos banners)
   const [studioTargetPos, setStudioTargetPos] = useState('pos_1');
   const [isCreatingNewBanner, setIsCreatingNewBanner] = useState(false);
   const [selectedProperty, setSelectedProperty] = useState(null);
   const [previewDevice, setPreviewDevice] = useState('desktop'); // 'desktop' ou 'mobile'
+  const [draggedSlotKey, setDraggedSlotKey] = useState(null);
+  const [dragOverSlotKey, setDragOverSlotKey] = useState(null);
+  const [isReordering, setIsReordering] = useState(false);
 
   const [bannerForm, setBannerForm] = useState({
     title: 'Araújo Imóveis - Credibilidade começa no nome',
@@ -1124,7 +1130,7 @@ export default function ConfiguracoesSite() {
         const b = positions[key] || {};
         const posNum = Number(b.position) || parseInt(String(key).replace(/\D/g, ''), 10) || 99;
         const meta = DEFAULT_SLOT_META[key];
-        const shortTitle = meta?.title || b.badge || `Banner ${String(posNum).padStart(2, '0')}`;
+        const shortTitle = b.slotTitle || meta?.title || b.badge || `Banner ${String(posNum).padStart(2, '0')}`;
         const isAuto = b.type === 'automatic' && !b.isProtected;
         return {
           key,
@@ -1138,6 +1144,88 @@ export default function ConfiguracoesSite() {
       })
       .sort((a, b) => a.posNum - b.posNum);
   })();
+
+  // Reordenar banners (por Drag & Drop ou setas ◀ / ▶) com atualização otimista + envio ao servidor
+  const handleReorderBanners = async (fromIndex, toIndex) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= carouselSlots.length ||
+      toIndex >= carouselSlots.length ||
+      isReordering
+    ) {
+      return;
+    }
+
+    const reordered = [...carouselSlots];
+    const [moved] = reordered.splice(fromIndex, 1);
+    reordered.splice(toIndex, 0, moved);
+
+    const orderedKeys = reordered.map(s => s.key);
+    const slotLabels = {};
+    reordered.forEach(s => {
+      slotLabels[s.key] = s.title;
+    });
+
+    // Descobre para qual nova posição (pos_N) o banner atualmente editado foi movido
+    const newSelectedIndex = reordered.findIndex(s => s.key === studioTargetPos);
+    const nextSelectedKey = newSelectedIndex !== -1 ? `pos_${newSelectedIndex + 1}` : studioTargetPos;
+
+    // Atualiza imediatamente na tela (otimista) para movimentação fluida
+    const optimisticPositions = {};
+    reordered.forEach((slot, idx) => {
+      const newPosNum = idx + 1;
+      const newKey = `pos_${newPosNum}`;
+      optimisticPositions[newKey] = {
+        ...slot.data,
+        id: newKey,
+        position: newPosNum,
+        slotTitle: slot.title
+      };
+    });
+
+    const previousPositions = siteData.positions;
+    const previousTargetPos = studioTargetPos;
+
+    setSiteData(prev => ({ ...prev, positions: optimisticPositions }));
+    if (!isCreatingNewBanner) {
+      setStudioTargetPos(nextSelectedKey);
+    }
+    setIsReordering(true);
+    setErrorMsg('');
+
+    try {
+      const res = await fetch('/api/site-banners', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reorder_banners',
+          orderedKeys,
+          slotLabels,
+          user: profile?.name || 'Administrador'
+        })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        if (data.positions) {
+          setSiteData(prev => ({ ...prev, positions: data.positions }));
+        }
+        setSuccessMsg('✅ Ordem dos banners atualizada no site oficial!');
+        setTimeout(() => setSuccessMsg(''), 3000);
+      } else {
+        setSiteData(prev => ({ ...prev, positions: previousPositions }));
+        setStudioTargetPos(previousTargetPos);
+        setErrorMsg(data.error || 'Não foi possível salvar a nova ordem dos banners.');
+      }
+    } catch (err) {
+      setSiteData(prev => ({ ...prev, positions: previousPositions }));
+      setStudioTargetPos(previousTargetPos);
+      setErrorMsg(`Erro ao reordenar banners: ${err.message}`);
+    } finally {
+      setIsReordering(false);
+    }
+  };
 
   const nextPosNum = (carouselSlots.length > 0 ? Math.max(...carouselSlots.map(s => s.posNum)) : 6) + 1;
   const nextPosLabel = String(nextPosNum).padStart(2, '0');
@@ -1299,38 +1387,90 @@ export default function ConfiguracoesSite() {
             </div>
           </div>
 
-          {/* Estrutura Intercalada do Carrossel (Todas as Posições Editáveis + Card Novo Banner) */}
+          {/* Estrutura Intercalada do Carrossel (Arraste para reordenar ou use as setas ◀ ▶) */}
           <div style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))',
             gap: '0.5rem',
             marginBottom: '1.25rem'
           }}>
-            {carouselSlots.map(slot => {
+            {carouselSlots.map((slot, slotIdx) => {
               const b = slot.data || {};
               const isSelected = !isCreatingNewBanner && studioTargetPos === slot.key;
+              const isDragging = draggedSlotKey === slot.key;
+              const isDragOver = dragOverSlotKey === slot.key && draggedSlotKey && draggedSlotKey !== slot.key;
 
               return (
                 <div
                   key={slot.key}
+                  draggable={!isReordering}
+                  onDragStart={e => {
+                    setDraggedSlotKey(slot.key);
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', String(slotIdx));
+                  }}
+                  onDragOver={e => {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverSlotKey !== slot.key) {
+                      setDragOverSlotKey(slot.key);
+                    }
+                  }}
+                  onDragEnter={e => {
+                    e.preventDefault();
+                    if (draggedSlotKey && draggedSlotKey !== slot.key) {
+                      setDragOverSlotKey(slot.key);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dragOverSlotKey === slot.key) {
+                      setDragOverSlotKey(null);
+                    }
+                  }}
+                  onDrop={e => {
+                    e.preventDefault();
+                    const fromIdx = carouselSlots.findIndex(s => s.key === draggedSlotKey);
+                    setDraggedSlotKey(null);
+                    setDragOverSlotKey(null);
+                    if (fromIdx !== -1 && fromIdx !== slotIdx) {
+                      handleReorderBanners(fromIdx, slotIdx);
+                    }
+                  }}
+                  onDragEnd={() => {
+                    setDraggedSlotKey(null);
+                    setDragOverSlotKey(null);
+                  }}
                   onClick={() => handleSelectStudioPos(slot.key)}
-                  title={`Clique para editar o Banner ${slot.num} (${b.title || slot.title})`}
+                  title={`Arraste para mudar a ordem ou clique para editar o Banner ${slot.num}`}
                   style={{
-                    backgroundColor: isSelected ? 'rgba(59, 130, 246, 0.16)' : 'var(--bg-tertiary)',
-                    border: isSelected
-                      ? '1.5px solid #3b82f6'
-                      : '1px solid var(--glass-border)',
+                    backgroundColor: isDragOver
+                      ? 'rgba(59, 130, 246, 0.24)'
+                      : isSelected
+                        ? 'rgba(59, 130, 246, 0.16)'
+                        : 'var(--bg-tertiary)',
+                    border: isDragOver
+                      ? '1.5px dashed #60a5fa'
+                      : isSelected
+                        ? '1.5px solid #3b82f6'
+                        : '1px solid var(--glass-border)',
                     borderRadius: '8px',
                     padding: '0.55rem 0.65rem',
-                    cursor: 'pointer',
+                    cursor: isDragging ? 'grabbing' : 'grab',
+                    opacity: isDragging ? 0.45 : 1,
+                    transform: isDragOver ? 'scale(1.03)' : 'scale(1)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '0.35rem',
-                    transition: 'all 0.15s ease'
+                    transition: 'transform 0.16s ease, border-color 0.15s ease, background-color 0.15s ease, opacity 0.15s ease',
+                    userSelect: 'none'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.375rem', minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.3rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', minWidth: 0 }}>
+                      <GripVertical
+                        size={13}
+                        style={{ color: 'var(--text-tertiary)', flexShrink: 0, cursor: 'grab' }}
+                      />
                       <span style={{
                         width: '20px',
                         height: '20px',
@@ -1401,14 +1541,67 @@ export default function ConfiguracoesSite() {
                     )}
                   </div>
 
-                  <div style={{
-                    fontSize: '0.6875rem',
-                    color: 'var(--text-tertiary)',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis'
-                  }}>
-                    {b.title || 'Clique para editar'}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.35rem' }}>
+                    <div style={{
+                      fontSize: '0.6875rem',
+                      color: 'var(--text-tertiary)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      minWidth: 0,
+                      flex: 1
+                    }}>
+                      {b.title || 'Sem título'}
+                    </div>
+
+                    {/* Botões rápidos para mover para esquerda / direita */}
+                    <div
+                      style={{ display: 'flex', alignItems: 'center', gap: '0.2rem', flexShrink: 0 }}
+                      onClick={e => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        disabled={slotIdx === 0 || isReordering}
+                        onClick={() => handleReorderBanners(slotIdx, slotIdx - 1)}
+                        title="Mover para esquerda"
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '4px',
+                          border: '1px solid var(--glass-border)',
+                          backgroundColor: 'var(--bg-secondary)',
+                          color: slotIdx === 0 ? 'rgba(148,163,184,0.3)' : 'var(--text-secondary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: 0,
+                          cursor: slotIdx === 0 ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <ChevronLeft size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={slotIdx === carouselSlots.length - 1 || isReordering}
+                        onClick={() => handleReorderBanners(slotIdx, slotIdx + 1)}
+                        title="Mover para direita"
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '4px',
+                          border: '1px solid var(--glass-border)',
+                          backgroundColor: 'var(--bg-secondary)',
+                          color: slotIdx === carouselSlots.length - 1 ? 'rgba(148,163,184,0.3)' : 'var(--text-secondary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: 0,
+                          cursor: slotIdx === carouselSlots.length - 1 ? 'not-allowed' : 'pointer'
+                        }}
+                      >
+                        <ChevronRight size={11} />
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
