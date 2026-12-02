@@ -40,6 +40,42 @@ const DEFAULT_SLOT_META = {
   pos_6: { num: '06', title: 'Legislação' }
 };
 
+const FONT_FAMILY_OPTIONS = [
+  { value: 'padrao', label: 'Padrão do Layout', css: undefined },
+  { value: 'inter', label: 'Inter (Moderna / Clean)', css: "'Inter', sans-serif" },
+  { value: 'montserrat', label: 'Montserrat (Geométrica)', css: "'Montserrat', sans-serif" },
+  { value: 'playfair', label: 'Playfair Display (Luxo / Serif)', css: "'Playfair Display', Georgia, serif" },
+  { value: 'poppins', label: 'Poppins (Suave)', css: "'Poppins', sans-serif" },
+  { value: 'oswald', label: 'Oswald (Impacto / Condensada)', css: "'Oswald', sans-serif" },
+  { value: 'merriweather', label: 'Merriweather (Editorial)', css: "'Merriweather', Georgia, serif" }
+];
+
+const FONT_SIZE_OPTIONS = [
+  { value: 'pequeno', label: 'Pequeno' },
+  { value: 'medio', label: 'Médio (Padrão)' },
+  { value: 'grande', label: 'Grande' },
+  { value: 'extra', label: 'Extra Grande' }
+];
+
+const getFontFamilyCss = (fontKey) => {
+  const found = FONT_FAMILY_OPTIONS.find(f => f.value === fontKey);
+  return found?.css;
+};
+
+const getPreviewFontSizes = (sizeKey, isMobile) => {
+  switch (sizeKey) {
+    case 'pequeno':
+      return { title: isMobile ? '0.72rem' : '0.82rem', subtitle: '0.62rem' };
+    case 'grande':
+      return { title: isMobile ? '0.96rem' : '1.15rem', subtitle: '0.76rem' };
+    case 'extra':
+      return { title: isMobile ? '1.1rem' : '1.35rem', subtitle: '0.82rem' };
+    case 'medio':
+    default:
+      return { title: isMobile ? '0.8125rem' : '0.95rem', subtitle: '0.6875rem' };
+  }
+};
+
 const getTemplatePreviewStyles = (template, overlayOpacity = 45) => {
   const rawOpacity = Number(overlayOpacity);
   const alpha = isNaN(rawOpacity) ? 0.45 : Math.max(0, Math.min(0.85, rawOpacity / 100));
@@ -292,6 +328,8 @@ export default function ConfiguracoesSite() {
     ctaLink: '/comprar',
     ctaTarget: '_self',
     template: 'institucional', // institucional, moderno, premium, comercial, minimalista
+    fontFamily: 'padrao', // padrao, inter, montserrat, playfair, poppins, oswald, merriweather
+    fontSize: 'medio', // pequeno, medio, grande, extra
     overlayOpacity: 45,
     imageUrl: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop',
     showPrice: true,
@@ -505,6 +543,8 @@ export default function ConfiguracoesSite() {
               ctaLink: currentPos.ctaLink || '/imoveis',
               ctaTarget: currentPos.ctaTarget || '_self',
               template: currentPos.template || 'moderno',
+              fontFamily: currentPos.fontFamily || 'padrao',
+              fontSize: currentPos.fontSize || 'medio',
               overlayOpacity: currentPos.overlayOpacity ?? 45,
               imageUrl: currentPos.imageUrl || prev.imageUrl,
               showPrice: currentPos.showPrice ?? false,
@@ -543,6 +583,8 @@ export default function ConfiguracoesSite() {
         ctaLink: posData.ctaLink || '/imoveis',
         ctaTarget: posData.ctaTarget || '_self',
         template: posData.template || 'moderno',
+        fontFamily: posData.fontFamily || 'padrao',
+        fontSize: posData.fontSize || 'medio',
         overlayOpacity: posData.overlayOpacity ?? 45,
         imageUrl: posData.imageUrl || '',
         showPrice: posData.showPrice ?? false,
@@ -566,6 +608,8 @@ export default function ConfiguracoesSite() {
       ctaLink: '/comprar',
       ctaTarget: '_self',
       template: 'moderno',
+      fontFamily: 'padrao',
+      fontSize: 'medio',
       overlayOpacity: 45,
       imageUrl: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop',
       showPrice: false,
@@ -858,6 +902,48 @@ export default function ConfiguracoesSite() {
       } else if (/\b(institucional|classic|corporativ)\b/.test(norm)) {
         nextForm.template = 'institucional';
         changes.push('Layout alterado para Institucional');
+      }
+
+      // 2G-bis. Tipo de Letra e Tamanho da Letra
+      if (/\b(playfair|serifad|serif)\b/.test(norm)) {
+        nextForm.fontFamily = 'playfair';
+        changes.push('Tipo de letra alterado para Playfair Display');
+      } else if (/\b(montserrat)\b/.test(norm)) {
+        nextForm.fontFamily = 'montserrat';
+        changes.push('Tipo de letra alterado para Montserrat');
+      } else if (/\b(poppins)\b/.test(norm)) {
+        nextForm.fontFamily = 'poppins';
+        changes.push('Tipo de letra alterado para Poppins');
+      } else if (/\b(oswald|condensad)\b/.test(norm)) {
+        nextForm.fontFamily = 'oswald';
+        changes.push('Tipo de letra alterado para Oswald');
+      } else if (/\b(merriweather|editorial)\b/.test(norm)) {
+        nextForm.fontFamily = 'merriweather';
+        changes.push('Tipo de letra alterado para Merriweather');
+      } else if (/\b(fonte inter|letra inter)\b/.test(norm)) {
+        nextForm.fontFamily = 'inter';
+        changes.push('Tipo de letra alterado para Inter');
+      } else if (/\b(fonte padrao|letra padrao)\b/.test(norm)) {
+        nextForm.fontFamily = 'padrao';
+        changes.push('Tipo de letra restaurado para o padrão do layout');
+      }
+
+      const sizeSteps = ['pequeno', 'medio', 'grande', 'extra'];
+      const currSizeIdx = Math.max(0, sizeSteps.indexOf(nextForm.fontSize || 'medio'));
+      if (/\b(extra grande|gigante|muito grande|enorme)\b/.test(norm)) {
+        nextForm.fontSize = 'extra';
+        changes.push('Tamanho da letra alterado para Extra Grande');
+      } else if (/\b(aument\w*.*(letra|fonte|texto)|(letra|fonte|texto).*maior|letra grande|fonte grande)\b/.test(norm)) {
+        const nextIdx = Math.min(sizeSteps.length - 1, currSizeIdx + 1);
+        nextForm.fontSize = sizeSteps[nextIdx];
+        changes.push(`Tamanho da letra aumentado para ${FONT_SIZE_OPTIONS.find(o => o.value === nextForm.fontSize)?.label}`);
+      } else if (/\b(diminu\w*.*(letra|fonte|texto)|reduz\w*.*(letra|fonte|texto)|(letra|fonte|texto).*menor|letra pequena|fonte pequena)\b/.test(norm)) {
+        const nextIdx = Math.max(0, currSizeIdx - 1);
+        nextForm.fontSize = sizeSteps[nextIdx];
+        changes.push(`Tamanho da letra reduzido para ${FONT_SIZE_OPTIONS.find(o => o.value === nextForm.fontSize)?.label}`);
+      } else if (/\b(letra media|fonte media|tamanho medio|tamanho padrao)\b/.test(norm)) {
+        nextForm.fontSize = 'medio';
+        changes.push('Tamanho da letra definido para Médio (Padrão)');
       }
 
       // 2H. Criação/reescrita completa por tema (somente se pediu para criar/montar ou nenhum ajuste específico foi feito)
@@ -1718,6 +1804,44 @@ export default function ConfiguracoesSite() {
                   </div>
                 </div>
 
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>Tipo de Letra</label>
+                    <select
+                      className="input-field"
+                      value={bannerForm.fontFamily || 'padrao'}
+                      onChange={e => setBannerForm({ ...bannerForm, fontFamily: e.target.value })}
+                      style={{
+                        width: '100%',
+                        fontSize: '0.75rem',
+                        fontFamily: getFontFamilyCss(bannerForm.fontFamily) || 'inherit'
+                      }}
+                    >
+                      {FONT_FAMILY_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>Tamanho da Letra</label>
+                    <select
+                      className="input-field"
+                      value={bannerForm.fontSize || 'medio'}
+                      onChange={e => setBannerForm({ ...bannerForm, fontSize: e.target.value })}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
+                    >
+                      {FONT_SIZE_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
                 <div>
                   <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>Título Principal</label>
                   <input
@@ -1941,6 +2065,8 @@ export default function ConfiguracoesSite() {
                 {/* Mockup do Banner (Formato Compacto com Modelo de Layout em Tempo Real) */}
                 {(() => {
                   const tpl = getTemplatePreviewStyles(bannerForm.template, bannerForm.overlayOpacity);
+                  const customFontCss = getFontFamilyCss(bannerForm.fontFamily);
+                  const previewSizes = getPreviewFontSizes(bannerForm.fontSize, previewDevice === 'mobile');
                   const hasBadge = Boolean(bannerForm.badge?.trim());
                   const hasPrice = Boolean(bannerForm.showPrice && bannerForm.price > 0);
                   const hasTitle = Boolean(bannerForm.title?.trim());
@@ -2029,7 +2155,7 @@ export default function ConfiguracoesSite() {
 
                               {hasTitle && (
                                 <h2 style={{
-                                  fontSize: previewDevice === 'mobile' ? '0.8125rem' : '0.95rem',
+                                  fontSize: previewSizes.title,
                                   lineHeight: '1.22',
                                   margin: '0 0 0.25rem 0',
                                   textShadow: '0 2px 4px rgba(0,0,0,0.75)',
@@ -2037,7 +2163,8 @@ export default function ConfiguracoesSite() {
                                   WebkitLineClamp: 2,
                                   WebkitBoxOrient: 'vertical',
                                   overflow: 'hidden',
-                                  ...tpl.titleStyle
+                                  ...tpl.titleStyle,
+                                  ...(customFontCss ? { fontFamily: customFontCss } : {})
                                 }}>
                                   {bannerForm.title}
                                 </h2>
@@ -2046,14 +2173,15 @@ export default function ConfiguracoesSite() {
                               {hasSubtitle && (
                                 <p style={{
                                   color: 'rgba(255,255,255,0.88)',
-                                  fontSize: '0.6875rem',
+                                  fontSize: previewSizes.subtitle,
                                   lineHeight: '1.3',
                                   margin: '0 0 0.5rem 0',
                                   display: '-webkit-box',
                                   WebkitLineClamp: 2,
                                   WebkitBoxOrient: 'vertical',
                                   overflow: 'hidden',
-                                  textShadow: '0 1px 2px rgba(0,0,0,0.75)'
+                                  textShadow: '0 1px 2px rgba(0,0,0,0.75)',
+                                  ...(customFontCss ? { fontFamily: customFontCss } : {})
                                 }}>
                                   {bannerForm.subtitle}
                                 </p>
