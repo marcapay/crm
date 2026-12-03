@@ -1418,27 +1418,27 @@ export default function PainelGestaoPortais() {
         localStorage.removeItem('araujo_prestadores_servico_v4');
       } catch (_) {}
 
-      const stored = localStorage.getItem('araujo_prestadores_servico_v5');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Mescla única dos novos prestadores (Capina, Piscina, Jardinagem e Construção) preservando avaliações existentes
-          if (localStorage.getItem('araujo_prestadores_seed_2026_12_03') !== 'true') {
-            const existingIds = new Set(parsed.map(p => p.id));
-            const additions = DEFAULT_PRESTADORES.filter(dp => !existingIds.has(dp.id));
-            const merged = additions.length > 0 ? [...parsed, ...additions] : parsed;
-            try {
-              localStorage.setItem('araujo_prestadores_servico_v5', JSON.stringify(merged));
-              localStorage.setItem('araujo_prestadores_seed_2026_12_03', 'true');
-            } catch (_) {}
-            return merged;
-          }
-          return parsed;
+      const storedV6 = localStorage.getItem('araujo_prestadores_servico_v6');
+      if (storedV6) {
+        const parsedV6 = JSON.parse(storedV6);
+        if (Array.isArray(parsedV6) && parsedV6.length > 0) return parsedV6;
+      }
+
+      // Migração única de v5 -> v6: preserva avaliações já feitas e garante inclusão dos 26 novos prestadores (total 56)
+      const storedV5 = localStorage.getItem('araujo_prestadores_servico_v5');
+      let merged = DEFAULT_PRESTADORES;
+      if (storedV5) {
+        const parsedV5 = JSON.parse(storedV5);
+        if (Array.isArray(parsedV5) && parsedV5.length > 0) {
+          const existingIds = new Set(parsedV5.map(p => p.id));
+          const additions = DEFAULT_PRESTADORES.filter(dp => !existingIds.has(dp.id));
+          merged = [...parsedV5, ...additions];
         }
       }
       try {
-        localStorage.setItem('araujo_prestadores_seed_2026_12_03', 'true');
+        localStorage.setItem('araujo_prestadores_servico_v6', JSON.stringify(merged));
       } catch (_) {}
+      return merged;
     } catch (e) {
       console.warn('Erro ao carregar prestadores do localStorage', e);
     }
@@ -1448,7 +1448,7 @@ export default function PainelGestaoPortais() {
   const saveProviders = (newProviders) => {
     setServiceProviders(newProviders);
     try {
-      localStorage.setItem('araujo_prestadores_servico_v5', JSON.stringify(newProviders));
+      localStorage.setItem('araujo_prestadores_servico_v6', JSON.stringify(newProviders));
     } catch (e) {
       console.error('Erro ao salvar prestadores', e);
     }
