@@ -56,6 +56,10 @@ const ESPECIALIDADES_PRESTADORES = [
   'Ar-Condicionado / Refrigeração',
   'Limpeza / Diarista / Pós-Obra',
   'Vidraceiro / Esquadrias',
+  'Capina e Limpeza de Lotes',
+  'Manutenção de Piscina',
+  'Jardinagem',
+  'Construção (Cercas, Quiosques e Telhados)',
   'Outro'
 ];
 
@@ -519,6 +523,404 @@ const DEFAULT_PRESTADORES = [
     precoMedio: '',
     estrelas: 0,
     prioridadeFila: 30,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+
+  // ================= CAPINA E LIMPEZA DE LOTES =================
+  {
+    id: 'prov_capina_1',
+    nome: 'Alan - Limpeza de Lotes / Jardinagem',
+    especialidade: 'Capina e Limpeza de Lotes',
+    telefone: '(33) 9943-1677',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 31,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_capina_2',
+    nome: 'Cosme - Limpeza e Capina de Lotes (Ubaporanga)',
+    especialidade: 'Capina e Limpeza de Lotes',
+    telefone: '(33) 8453-6438',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: 'Ubaporanga',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 32,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_capina_3',
+    nome: 'Marcos Vinicius - Limpeza de Lotes',
+    especialidade: 'Capina e Limpeza de Lotes',
+    telefone: '(33) 9873-1507',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 33,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_capina_4',
+    nome: 'Sinésio - Capina de Terreno',
+    especialidade: 'Capina e Limpeza de Lotes',
+    telefone: '(33) 9947-4214',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 34,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_capina_5',
+    nome: 'Lucas - Limpeza de Lotes',
+    especialidade: 'Capina e Limpeza de Lotes',
+    telefone: '(33) 9900-7184',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 35,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_capina_6',
+    nome: 'Wanderley - Limpeza de Lotes',
+    especialidade: 'Capina e Limpeza de Lotes',
+    telefone: '(33) 9960-8955',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 36,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_capina_7',
+    nome: 'Ezequiel - Limpeza de Lotes e Gramados',
+    especialidade: 'Capina e Limpeza de Lotes',
+    telefone: '(33) 9924-1369',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 37,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+
+  // ================= MANUTENÇÃO DE PISCINA =================
+  {
+    id: 'prov_piscina_1',
+    nome: 'Ferreira - Limpeza de Piscina',
+    especialidade: 'Manutenção de Piscina',
+    telefone: '(33) 8428-9250',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 38,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+
+  // ================= JARDINAGEM =================
+  {
+    id: 'prov_jardinagem_1',
+    nome: 'Fláviano - Cerca / Paisagismo',
+    especialidade: 'Jardinagem',
+    telefone: '(27) 99715-1860',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 39,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_jardinagem_2',
+    nome: 'Gilmar Rosa - Jardinagem',
+    especialidade: 'Jardinagem',
+    telefone: '(31) 99699-5228',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 40,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_jardinagem_3',
+    nome: 'Milton - Jardinagem',
+    especialidade: 'Jardinagem',
+    telefone: '(33) 98861-4011',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 41,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_jardinagem_4',
+    nome: 'Juarez - Jardinagem',
+    especialidade: 'Jardinagem',
+    telefone: '(33) 99961-7432',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 42,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_jardinagem_5',
+    nome: 'Mateus Ferreira - Jardinagem',
+    especialidade: 'Jardinagem',
+    telefone: '(33) 99902-1447',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 43,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_jardinagem_6',
+    nome: 'Carlos Souza - Jardinagem',
+    especialidade: 'Jardinagem',
+    telefone: '(33) 99846-8939',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 44,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+
+  // ================= CONSTRUÇÃO (CERCAS, QUIOSQUES E TELHADOS) =================
+  {
+    id: 'prov_construcao_1',
+    nome: 'Arinaldo (Gui)',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99929-2109',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 45,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_2',
+    nome: 'Carlos Henrique (Kaka)',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99980-6250',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 46,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_3',
+    nome: 'Gilmar Rosa',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(31) 99699-5228',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 47,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_4',
+    nome: 'Juarez',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99879-4446',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 48,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_5',
+    nome: 'Juarez Paulo',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99951-1998',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 49,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_6',
+    nome: 'Luiz Eucalipto',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99951-2738',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 50,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_7',
+    nome: 'Mateus Ferreira',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99902-1447',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 51,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_8',
+    nome: 'Sérgio Teixeira (Goiaba)',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99936-0191',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 52,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_9',
+    nome: 'Ulisses (Licim)',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99930-8429',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 53,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_10',
+    nome: 'Vicente Lucas',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 98831-9385',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 54,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_11',
+    nome: 'Felipe',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99862-7326',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 55,
+    status: 'Ativo',
+    observacoes: '',
+    historicoServicos: []
+  },
+  {
+    id: 'prov_construcao_12',
+    nome: 'Baiano (Carpinteiro)',
+    especialidade: 'Construção (Cercas, Quiosques e Telhados)',
+    telefone: '(33) 99914-8050',
+    telefoneSecundario: '',
+    chavePix: '',
+    bairrosAtendidos: '',
+    precoMedio: '',
+    estrelas: 0,
+    prioridadeFila: 56,
     status: 'Ativo',
     observacoes: '',
     historicoServicos: []
@@ -1019,8 +1421,24 @@ export default function PainelGestaoPortais() {
       const stored = localStorage.getItem('araujo_prestadores_servico_v5');
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Mescla única dos novos prestadores (Capina, Piscina, Jardinagem e Construção) preservando avaliações existentes
+          if (localStorage.getItem('araujo_prestadores_seed_2026_12_03') !== 'true') {
+            const existingIds = new Set(parsed.map(p => p.id));
+            const additions = DEFAULT_PRESTADORES.filter(dp => !existingIds.has(dp.id));
+            const merged = additions.length > 0 ? [...parsed, ...additions] : parsed;
+            try {
+              localStorage.setItem('araujo_prestadores_servico_v5', JSON.stringify(merged));
+              localStorage.setItem('araujo_prestadores_seed_2026_12_03', 'true');
+            } catch (_) {}
+            return merged;
+          }
+          return parsed;
+        }
       }
+      try {
+        localStorage.setItem('araujo_prestadores_seed_2026_12_03', 'true');
+      } catch (_) {}
     } catch (e) {
       console.warn('Erro ao carregar prestadores do localStorage', e);
     }
