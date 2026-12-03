@@ -18,7 +18,8 @@ import {
   ClipboardList,
   SearchCheck,
   Sparkles,
-  Globe
+  Globe,
+  HardHat
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -59,6 +60,7 @@ export default function Sidebar({ isOpen, onClose }) {
     { id: 'visita-tecnica', name: 'Imóveis', icon: ClipboardList },
     { id: 'demanda-locacao', name: 'Demanda de Locação', icon: SearchCheck },
     { id: 'gestao-portais', name: 'Clientes', icon: Users },
+    { id: 'prestadores', name: 'Prestadores de Serviços', icon: HardHat },
     { id: 'estudio-site', name: 'Estúdio Araújo', icon: Sparkles },
     { id: 'links-rapidos', name: 'Atalhos Rápidos', icon: Link2 },
     { id: 'configuracoes', name: 'Configurações', icon: Settings },
@@ -70,9 +72,8 @@ export default function Sidebar({ isOpen, onClose }) {
       return item.id === 'gestao-portais';
     }
     if (userRole === 'normal' || userRole === 'colaborador') {
-      // Usuário Colaborador/Normal tem acesso à operação (Imóveis, Demandas, Kanban, Conversas, Clientes, Dashboard e Atalhos)
-      // Apenas Configurações é restrita à administração
-      return item.id !== 'configuracoes';
+      // Usuário Colaborador/Normal tem acesso à operação; Configurações e Prestadores são restritos à administração
+      return item.id !== 'configuracoes' && item.id !== 'prestadores';
     }
     // Administrador vê tudo
     return true;

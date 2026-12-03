@@ -927,7 +927,8 @@ const DEFAULT_PRESTADORES = [
   }
 ];
 
-export default function PainelGestaoPortais() {
+export default function PainelGestaoPortais({ standaloneSection = null }) {
+  const isStandaloneProviders = standaloneSection === 'prestadores';
   const {
     portalUsers = [],
     setPortalUsers,
@@ -1949,17 +1950,60 @@ export default function PainelGestaoPortais() {
       });
   }, [serviceProviders, providerSpecialtyFilter, providerStarsFilter, providerSearch, providerSortBy]);
 
+  const effectiveSubTab = isStandaloneProviders
+    ? 'prestadores'
+    : (activeSubTab === 'prestadores' ? 'usuarios' : activeSubTab);
+
   return (
     <div style={styles.container}>
       {/* Module Title */}
-      <div style={styles.header}>
-        <div>
-          <h1 style={styles.title}>Clientes</h1>
-          <p style={styles.subtitle}>
-            Gerenciamento centralizado de proprietários, inquilinos, acessos ao portal, manutenções, repasses e prestadores.
-          </p>
+      {!isStandaloneProviders ? (
+        <div style={styles.header}>
+          <div>
+            <h1 style={styles.title}>Clientes</h1>
+            <p style={styles.subtitle}>
+              Gerenciamento centralizado de proprietários, inquilinos, acessos ao portal, manutenções, repasses e recados.
+            </p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div style={{ ...styles.header, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', flexWrap: 'wrap' }}>
+              <h1 style={styles.title}>Prestadores de Serviços</h1>
+              <span style={{
+                fontSize: '0.6875rem',
+                padding: '0.2rem 0.55rem',
+                borderRadius: '999px',
+                background: 'rgba(255, 255, 255, 0.08)',
+                color: 'var(--text-secondary)',
+                border: '1px solid var(--glass-border)',
+                fontWeight: 700,
+                letterSpacing: '0.5px'
+              }}>
+                ADMIN EXCLUSIVO
+              </span>
+            </div>
+            <p style={styles.subtitle}>
+              Cadastro de prestadores, avaliação com 5 estrelas e fila de prioridade de chamados.
+            </p>
+          </div>
+
+          {isUserAdmin && (
+            <button
+              onClick={handleOpenAddProvider}
+              style={{
+                ...styles.btnActionPrimary,
+                padding: '0.625rem 1.15rem',
+                fontSize: '0.85rem'
+              }}
+            >
+              <Plus size={16} />
+              <span>Novo Prestador</span>
+            </button>
+          )}
+        </div>
+      )}
 
       {actionNotice && (
         <div style={styles.actionNotice}>
@@ -1968,74 +2012,53 @@ export default function PainelGestaoPortais() {
         </div>
       )}
 
-      {/* Internal Navigation Sub-Tabs */}
-      <div style={styles.subNav}>
-        <button 
-          style={styles.subTabBtn(activeSubTab === 'usuarios')} 
-          onClick={() => setActiveSubTab('usuarios')}
-        >
-          <Users size={18} />
-          <span>Usuários & Acessos</span>
-        </button>
-
-        <button 
-          style={styles.subTabBtn(activeSubTab === 'manutencoes')} 
-          onClick={() => setActiveSubTab('manutencoes')}
-        >
-          <Wrench size={18} />
-          <span>Manutenções ({maintenanceRequests.filter(m => m.status !== 'Concluído').length})</span>
-        </button>
-
-        <button 
-          style={styles.subTabBtn(activeSubTab === 'repasses')} 
-          onClick={() => setActiveSubTab('repasses')}
-        >
-          <DollarSign size={18} />
-          <span>Aluguéis & Repasses</span>
-        </button>
-
-        <button 
-          style={styles.subTabBtn(activeSubTab === 'mensagens')} 
-          onClick={() => setActiveSubTab('mensagens')}
-        >
-          <MessageSquare size={18} />
-          <span>Central de Recados</span>
-        </button>
-
-        <button 
-          style={styles.subTabBtn(activeSubTab === 'logs')} 
-          onClick={() => setActiveSubTab('logs')}
-        >
-          <Activity size={18} />
-          <span>Log de Atividades</span>
-        </button>
-
-        {isUserAdmin && (
+      {/* Internal Navigation Sub-Tabs (apenas no módulo Clientes) */}
+      {!isStandaloneProviders && (
+        <div style={styles.subNav}>
           <button 
-            style={styles.subTabBtn(activeSubTab === 'prestadores')} 
-            onClick={() => setActiveSubTab('prestadores')}
-            title="Aba exclusiva para Administradores: Cadastro de prestadores, avaliação 5 estrelas e ordem de chamada"
+            style={styles.subTabBtn(effectiveSubTab === 'usuarios')} 
+            onClick={() => setActiveSubTab('usuarios')}
           >
-            <HardHat size={18} />
-            <span>Prestadores de Serviços</span>
-            <span style={{ 
-              fontSize: '0.6875rem', 
-              padding: '0.15rem 0.45rem', 
-              borderRadius: '999px', 
-              background: activeSubTab === 'prestadores' ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.08)', 
-              color: activeSubTab === 'prestadores' ? 'var(--bg-primary)' : 'var(--text-tertiary)',
-              border: activeSubTab === 'prestadores' ? '1px solid rgba(0, 0, 0, 0.15)' : '1px solid var(--glass-border)',
-              fontWeight: 700,
-              letterSpacing: '0.5px'
-            }}>
-              ADMIN
-            </span>
+            <Users size={18} />
+            <span>Usuários & Acessos</span>
           </button>
-        )}
-      </div>
+
+          <button 
+            style={styles.subTabBtn(effectiveSubTab === 'manutencoes')} 
+            onClick={() => setActiveSubTab('manutencoes')}
+          >
+            <Wrench size={18} />
+            <span>Manutenções ({maintenanceRequests.filter(m => m.status !== 'Concluído').length})</span>
+          </button>
+
+          <button 
+            style={styles.subTabBtn(effectiveSubTab === 'repasses')} 
+            onClick={() => setActiveSubTab('repasses')}
+          >
+            <DollarSign size={18} />
+            <span>Aluguéis & Repasses</span>
+          </button>
+
+          <button 
+            style={styles.subTabBtn(effectiveSubTab === 'mensagens')} 
+            onClick={() => setActiveSubTab('mensagens')}
+          >
+            <MessageSquare size={18} />
+            <span>Central de Recados</span>
+          </button>
+
+          <button 
+            style={styles.subTabBtn(effectiveSubTab === 'logs')} 
+            onClick={() => setActiveSubTab('logs')}
+          >
+            <Activity size={18} />
+            <span>Log de Atividades</span>
+          </button>
+        </div>
+      )}
 
       {/* ================= SUB-TAB 1: USUÁRIOS & ACESSOS ================= */}
-      {activeSubTab === 'usuarios' && (
+      {effectiveSubTab === 'usuarios' && (
         <div style={styles.tabSection}>
           <div style={styles.sectionTitleRow}>
             <div>
@@ -3198,7 +3221,7 @@ export default function PainelGestaoPortais() {
       )}
 
       {/* ================= SUB-TAB 2: MANUTENÇÕES ================= */}
-      {activeSubTab === 'manutencoes' && (
+      {effectiveSubTab === 'manutencoes' && (
         <div style={styles.tabSection}>
           <div style={styles.sectionTitleRow}>
             <h3>Fluxo de Chamados de Manutenção</h3>
@@ -3307,7 +3330,7 @@ export default function PainelGestaoPortais() {
       )}
 
       {/* ================= SUB-TAB 3: ALUGUÉIS & REPASSES ================= */}
-      {activeSubTab === 'repasses' && (
+      {effectiveSubTab === 'repasses' && (
         <div style={styles.tabSection}>
           <div style={styles.sectionTitleRow}>
             <h3>Controle de Aluguéis e Repasses Financeiros</h3>
@@ -3371,7 +3394,7 @@ export default function PainelGestaoPortais() {
       )}
 
       {/* ================= SUB-TAB 4: CENTRAL DE RECADOS ================= */}
-      {activeSubTab === 'mensagens' && (
+      {effectiveSubTab === 'mensagens' && (
         <div style={styles.tabSection}>
           <div style={styles.sectionTitleRow}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -3897,7 +3920,7 @@ export default function PainelGestaoPortais() {
       )}
 
       {/* ================= SUB-TAB 5: LOG DE ATIVIDADES ================= */}
-      {activeSubTab === 'logs' && (() => {
+      {effectiveSubTab === 'logs' && (() => {
         const todayLogs = (activityLogs || []).filter(isLogFromToday);
         return (
           <div style={styles.tabSection}>
@@ -3961,54 +3984,44 @@ export default function PainelGestaoPortais() {
       })()}
 
       {/* ================= SUB-TAB 6: PRESTADORES DE SERVIÇOS (ADMIN EXCLUSIVO) ================= */}
-      {activeSubTab === 'prestadores' && isUserAdmin && (
+      {effectiveSubTab === 'prestadores' && isUserAdmin && (
         <div style={styles.tabSection}>
-          {/* Section Header */}
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '1rem',
-            paddingBottom: '0.75rem',
-            borderBottom: '1px solid var(--glass-border)'
-          }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
-                <HardHat size={20} style={{ color: 'var(--accent-cyan)' }} />
-                <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', fontWeight: 700 }}>
-                  Cadastro de Prestadores de Serviços & Fila de Chamada
-                </h3>
-                <span style={{
-                  fontSize: '0.6875rem',
-                  padding: '0.15rem 0.5rem',
-                  borderRadius: '999px',
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  color: 'var(--text-secondary)',
-                  border: '1px solid var(--glass-border)',
-                  fontWeight: 700,
-                  letterSpacing: '0.5px'
-                }}>
-                  ADMIN EXCLUSIVO
+          {/* Section Header (exibido apenas se não estiver em modo standalone, pois standalone já exibe o cabeçalho principal) */}
+          {!isStandaloneProviders && (
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '1rem',
+              paddingBottom: '0.75rem',
+              borderBottom: '1px solid var(--glass-border)'
+            }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.625rem', marginBottom: '0.25rem', flexWrap: 'wrap' }}>
+                  <HardHat size={20} style={{ color: 'var(--accent-cyan)' }} />
+                  <h3 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-primary)', fontWeight: 700 }}>
+                    Cadastro de Prestadores de Serviços & Fila de Chamada
+                  </h3>
+                </div>
+                <span style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)' }}>
+                  Avalie o prestador com 5 estrelas e defina a ordem de prioridade de chamados (1º a ser chamado e reservas subsequentes).
                 </span>
               </div>
-              <span style={{ fontSize: '0.8125rem', color: 'var(--text-tertiary)' }}>
-                Avalie o prestador com 5 estrelas e defina a ordem de prioridade de chamados (1º a ser chamado e reservas subsequentes).
-              </span>
-            </div>
 
-            <button
-              onClick={handleOpenAddProvider}
-              style={{
-                ...styles.btnActionPrimary,
-                padding: '0.625rem 1.15rem',
-                fontSize: '0.85rem'
-              }}
-            >
-              <Plus size={16} />
-              <span>Novo Prestador</span>
-            </button>
-          </div>
+              <button
+                onClick={handleOpenAddProvider}
+                style={{
+                  ...styles.btnActionPrimary,
+                  padding: '0.625rem 1.15rem',
+                  fontSize: '0.85rem'
+                }}
+              >
+                <Plus size={16} />
+                <span>Novo Prestador</span>
+              </button>
+            </div>
+          )}
 
           {/* Filters & Search Toolbar */}
           <div style={{

@@ -62,8 +62,8 @@ export default function App() {
 
   // 2. Admin / Imobiliária View
   const renderActiveModule = () => {
-    // Usuário de cargo 'Colaborador' ou 'Normal' tem acesso a todos os módulos operacionais (Imóveis, Demandas, Kanban, Conversas, Clientes, etc.); apenas Configurações é restrita a Administrador
-    if ((normalizedRole === 'normal' || normalizedRole === 'colaborador') && activeModule === 'configuracoes') {
+    // Usuário de cargo 'Colaborador' ou 'Normal' tem acesso aos módulos operacionais; Configurações e Prestadores são restritos a Administrador
+    if ((normalizedRole === 'normal' || normalizedRole === 'colaborador') && (activeModule === 'configuracoes' || activeModule === 'prestadores')) {
       return <Dashboard />;
     }
 
@@ -86,6 +86,8 @@ export default function App() {
       case 'locacao':
       case 'gestao-portais':
         return <PainelGestaoPortais />;
+      case 'prestadores':
+        return <PainelGestaoPortais standaloneSection="prestadores" />;
       case 'estudio-site':
       case 'estudio-araujo':
       case 'site-studio':
