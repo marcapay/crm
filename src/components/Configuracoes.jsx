@@ -1236,42 +1236,16 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                 marginBottom: '1.25rem',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '0.625rem'
+                justifyContent: 'flex-start'
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddInstanceModal(true)}
-                    className="btn btn-primary"
-                    style={{ gap: '0.375rem', padding: '0.5rem 1rem', fontSize: '0.8125rem' }}
-                  >
-                    <span>+ Instância</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={syncEvolutionInstances}
-                    disabled={waLoading}
-                    className="btn btn-secondary"
-                    style={{ gap: '0.375rem', padding: '0.5rem 0.875rem', fontSize: '0.8125rem' }}
-                    title="Buscar instâncias conectadas no servidor Evolution API"
-                  >
-                    <RefreshCw size={14} className={waLoading ? 'spin' : ''} />
-                    <span>Sincronizar Evolution</span>
-                  </button>
-                </div>
-
-                <span style={{
-                  fontSize: '0.72rem',
-                  color: 'var(--text-tertiary)',
-                  padding: '0.3rem 0.65rem',
-                  borderRadius: '6px',
-                  backgroundColor: 'var(--bg-secondary)',
-                  border: '1px solid var(--glass-border)'
-                }}>
-                  Servidor: <strong style={{ color: 'var(--text-secondary)' }}>araujo-imoveis-evolution-api.bscmk6.easypanel.host</strong>
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAddInstanceModal(true)}
+                  className="btn btn-primary"
+                  style={{ gap: '0.375rem', padding: '0.5rem 1rem', fontSize: '0.8125rem' }}
+                >
+                  <span>+ Instância</span>
+                </button>
               </div>
 
               {waError && (
