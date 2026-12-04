@@ -54,11 +54,15 @@ const isProtectedMasterUser = (u) => {
   );
 };
 
-const clientName = import.meta.env.VITE_CLIENT_NAME || 'CRM Base';
-const instanceName = import.meta.env.VITE_EVO_INSTANCE_NAME || clientName;
+const clientName = import.meta.env.VITE_CLIENT_NAME || 'Araújo Imóveis';
+const instanceName = import.meta.env.VITE_EVO_INSTANCE_NAME || 'araujo-imoveis';
 const EVO_CONFIG = {
-  baseUrl: import.meta.env.VITE_EVO_BASE_URL || "",
-  apiKey: import.meta.env.VITE_EVO_API_KEY || "",
+  baseUrl: (import.meta.env.VITE_EVO_BASE_URL && !import.meta.env.VITE_EVO_BASE_URL.includes('marcasolucoes.com'))
+    ? import.meta.env.VITE_EVO_BASE_URL
+    : "https://araujo-imoveis-evolution-api.bscmk6.easypanel.host",
+  apiKey: (import.meta.env.VITE_EVO_API_KEY && import.meta.env.VITE_EVO_API_KEY !== 'b49c63d8c361f2a13a28e56c3c3c19f9')
+    ? import.meta.env.VITE_EVO_API_KEY
+    : "429683C4C977415CAAFCCE10F7D57E11",
   tenant: import.meta.env.VITE_EVO_TENANT || "",
   instanceName: instanceName,
   encodedInstanceName: encodeURIComponent(instanceName)
@@ -136,6 +140,42 @@ export default function Configuracoes() {
   const [qrCodeBase64Map, setQrCodeBase64Map] = useState({});
   const [waError, setWaError] = useState('');
   const [waLoading, setWaLoading] = useState(false);
+  const [qrPollingInstance, setQrPollingInstance] = useState(EVO_CONFIG.instanceName);
+
+  const syncEvolutionInstances = async () => {
+    setWaLoading(true);
+    setWaError('');
+    try {
+      const res = await fetch('/api/whatsapp?action=list');
+      if (res.ok) {
+        const data = await res.json();
+        const remoteList = Array.isArray(data?.instances) ? data.instances : [];
+        if (remoteList.length > 0) {
+          const mapped = remoteList.map((r, idx) => {
+            const instName = r.name || r.instanceName || `inst_${idx + 1}`;
+            const isOpen = (r.connectionStatus || r.status || '').toLowerCase() === 'open';
+            return {
+              id: r.id || `inst_${instName}`,
+              name: instName === 'araujo-imoveis' ? 'Araújo Imóveis (Principal)' : instName,
+              instanceName: instName,
+              number: r.number || '',
+              status: isOpen ? 'ONLINE' : 'DISCONNECTED'
+            };
+          });
+          setWaInstances(mapped);
+          const anyOnline = mapped.some(i => i.status === 'ONLINE');
+          setWaStatus(prev => anyOnline ? 'ONLINE' : (prev === 'QR_CODE' || prev === 'GENERATING_QR' ? prev : 'DISCONNECTED'));
+          return;
+        }
+      }
+      await checkWhatsAppStatus();
+    } catch (err) {
+      console.error('Erro ao sincronizar instâncias da Evolution API:', err);
+      setWaError('Não foi possível sincronizar as instâncias da Evolution API.');
+    } finally {
+      setWaLoading(false);
+    }
+  };
 
   const checkWhatsAppStatus = async (targetInstName = EVO_CONFIG.instanceName) => {
     try {
@@ -166,27 +206,29 @@ export default function Configuracoes() {
   };
 
   useEffect(() => {
-    checkWhatsAppStatus();
+    syncEvolutionInstances();
   }, []);
 
   // Polling Connection State when QR Code is visible
   useEffect(() => {
     let statusInterval;
     let qrRefreshInterval;
+    const activeInst = qrPollingInstance || EVO_CONFIG.instanceName;
+    const encodedInst = encodeURIComponent(activeInst);
     
     if (waStatus === 'QR_CODE') {
       // Poll connection status every 3 seconds
       statusInterval = setInterval(async () => {
         try {
-          const res = await fetch(`/api/whatsapp?action=status&instance=${EVO_CONFIG.encodedInstanceName}`);
+          const res = await fetch(`/api/whatsapp?action=status&instance=${encodedInst}`);
           if (res.ok) {
             const data = await res.json();
             const state = data?.instance?.state || data?.state || "close";
             if (state === "open") {
               setWaStatus("ONLINE");
-              setQrCodeBase64Map(prev => ({ ...prev, [EVO_CONFIG.instanceName]: '' }));
+              setQrCodeBase64Map(prev => ({ ...prev, [activeInst]: '' }));
               setWaError("");
-              setWaInstances(prev => prev.map(i => i.instanceName === EVO_CONFIG.instanceName ? { ...i, status: 'ONLINE' } : i));
+              setWaInstances(prev => prev.map(i => i.instanceName === activeInst ? { ...i, status: 'ONLINE' } : i));
             }
           }
         } catch (err) {
@@ -200,14 +242,14 @@ export default function Configuracoes() {
           const res = await fetch(`/api/whatsapp?action=connect`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ instanceName: EVO_CONFIG.instanceName })
+            body: JSON.stringify({ instanceName: activeInst })
           });
           if (res.ok) {
             const data = await res.json();
             const base64 = data?.base64 || data?.qrcode?.base64 || data?.qr || "";
             if (base64) {
               const formatted = base64.startsWith("data:") ? base64 : `data:image/png;base64,${base64}`;
-              setQrCodeBase64Map(prev => ({ ...prev, [EVO_CONFIG.instanceName]: formatted }));
+              setQrCodeBase64Map(prev => ({ ...prev, [activeInst]: formatted }));
             }
           }
         } catch (err) {
@@ -220,9 +262,10 @@ export default function Configuracoes() {
       if (statusInterval) clearInterval(statusInterval);
       if (qrRefreshInterval) clearInterval(qrRefreshInterval);
     };
-  }, [waStatus]);
+  }, [waStatus, qrPollingInstance]);
 
   const handleConnectWhatsApp = async (targetInstName = EVO_CONFIG.instanceName) => {
+    setQrPollingInstance(targetInstName);
     setWaStatus('GENERATING_QR');
     setWaError("");
     setQrCodeBase64Map(prev => ({ ...prev, [targetInstName]: '' }));
@@ -280,8 +323,8 @@ export default function Configuracoes() {
     }
   };
 
-  const handleDisconnectWhatsApp = async (targetInstName = EVO_CONFIG.instanceName) => {
-    if (confirm(`Deseja realmente desconectar a instância "${targetInstName}"?`)) {
+  const handleDisconnectWhatsApp = async (targetInstName = EVO_CONFIG.instanceName, shouldDelete = false) => {
+    if (shouldDelete || confirm(`Deseja realmente desconectar a instância "${targetInstName}"?`)) {
       setWaLoading(true);
       setWaError("");
       try {
@@ -290,14 +333,16 @@ export default function Configuracoes() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ instanceName: targetInstName })
         });
-        try {
-          await fetch(`/api/whatsapp?action=delete`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ instanceName: targetInstName })
-          });
-        } catch (e) {
-          console.error("Erro ao deletar instância:", e);
+        if (shouldDelete) {
+          try {
+            await fetch(`/api/whatsapp?action=delete`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ instanceName: targetInstName })
+            });
+          } catch (e) {
+            console.error("Erro ao deletar instância:", e);
+          }
         }
         setWaStatus("DISCONNECTED");
         setWaInstances(prev => prev.map(i => i.instanceName === targetInstName ? { ...i, status: 'DISCONNECTED' } : i));
@@ -1191,17 +1236,57 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                 marginBottom: '1.25rem',
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'flex-start'
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.625rem'
               }}>
-                <button
-                  type="button"
-                  onClick={() => setShowAddInstanceModal(true)}
-                  className="btn btn-primary"
-                  style={{ gap: '0.375rem', padding: '0.5rem 1rem', fontSize: '0.8125rem' }}
-                >
-                  <span>Instância</span>
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddInstanceModal(true)}
+                    className="btn btn-primary"
+                    style={{ gap: '0.375rem', padding: '0.5rem 1rem', fontSize: '0.8125rem' }}
+                  >
+                    <span>+ Instância</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={syncEvolutionInstances}
+                    disabled={waLoading}
+                    className="btn btn-secondary"
+                    style={{ gap: '0.375rem', padding: '0.5rem 0.875rem', fontSize: '0.8125rem' }}
+                    title="Buscar instâncias conectadas no servidor Evolution API"
+                  >
+                    <RefreshCw size={14} className={waLoading ? 'spin' : ''} />
+                    <span>Sincronizar Evolution</span>
+                  </button>
+                </div>
+
+                <span style={{
+                  fontSize: '0.72rem',
+                  color: 'var(--text-tertiary)',
+                  padding: '0.3rem 0.65rem',
+                  borderRadius: '6px',
+                  backgroundColor: 'var(--bg-secondary)',
+                  border: '1px solid var(--glass-border)'
+                }}>
+                  Servidor: <strong style={{ color: 'var(--text-secondary)' }}>araujo-imoveis-evolution-api.bscmk6.easypanel.host</strong>
+                </span>
               </div>
+
+              {waError && (
+                <div style={{
+                  marginBottom: '1rem',
+                  padding: '0.65rem 0.9rem',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(239, 68, 68, 0.12)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  color: '#f87171',
+                  fontSize: '0.8rem'
+                }}>
+                  {waError}
+                </div>
+              )}
 
               {/* Instances Cards Grid */}
               <div className="config-instances-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '0.875rem', marginBottom: '1.5rem' }}>
@@ -1336,7 +1421,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                                   type="button" 
                                   onClick={() => {
                                     if (confirm(`Deseja realmente EXCLUIR a instância "${inst.name}"?`)) {
-                                      handleDisconnectWhatsApp(inst.instanceName);
+                                      handleDisconnectWhatsApp(inst.instanceName, true);
                                       removeWaInstance(inst.id);
                                     }
                                   }}

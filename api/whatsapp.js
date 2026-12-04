@@ -1,7 +1,17 @@
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-const EVO_BASE_URL = process.env.VITE_EVO_BASE_URL || "https://api.marcasolucoes.com";
-const EVO_API_KEY = process.env.EVO_API_KEY || "b49c63d8c361f2a13a28e56c3c3c19f9";
-const EVO_TENANT = process.env.EVO_TENANT || "ff3694a5-c576-4309-8805-3bb7a61d15c7";
+const DEFAULT_EVO_BASE_URL = "https://araujo-imoveis-evolution-api.bscmk6.easypanel.host";
+const DEFAULT_EVO_API_KEY = "429683C4C977415CAAFCCE10F7D57E11";
+
+// Ignora variáveis legadas do servidor antigo (marcasolucoes) caso ainda existam na Vercel
+const rawEnvUrl = (process.env.EVO_BASE_URL || process.env.VITE_EVO_BASE_URL || "").trim().replace(/\/+$/, "");
+const rawEnvKey = (process.env.EVO_API_KEY || process.env.VITE_EVO_API_KEY || "").trim();
+
+const EVO_BASE_URL = (!rawEnvUrl || rawEnvUrl.includes("marcasolucoes.com"))
+  ? DEFAULT_EVO_BASE_URL
+  : rawEnvUrl;
+
+const EVO_API_KEY = (!rawEnvKey || rawEnvKey === "b49c63d8c361f2a13a28e56c3c3c19f9")
+  ? DEFAULT_EVO_API_KEY
+  : rawEnvKey;
 
 export default async function handler(req, res) {
   // CORS Headers
@@ -16,6 +26,19 @@ export default async function handler(req, res) {
   const { action } = req.query;
 
   try {
+    if (action === 'list') {
+      const listRes = await fetch(`${EVO_BASE_URL}/instance/fetchInstances`, {
+        headers: {
+          "apikey": EVO_API_KEY
+        }
+      });
+      const listData = await listRes.json().catch(() => []);
+      return res.status(listRes.status).json({
+        baseUrl: EVO_BASE_URL,
+        instances: Array.isArray(listData) ? listData : []
+      });
+    }
+
     if (action === 'status') {
       const { instance } = req.query;
       if (!instance) {
@@ -24,8 +47,7 @@ export default async function handler(req, res) {
       
       const checkRes = await fetch(`${EVO_BASE_URL}/instance/connectionState/${encodeURIComponent(instance)}`, {
         headers: {
-          "apikey": EVO_API_KEY,
-          "tenant": EVO_TENANT
+          "apikey": EVO_API_KEY
         }
       });
       
@@ -45,8 +67,7 @@ export default async function handler(req, res) {
       // 1. Try to connect
       let connRes = await fetch(`${EVO_BASE_URL}/instance/connect/${encodeURIComponent(instanceName)}`, {
         headers: {
-          "apikey": EVO_API_KEY,
-          "tenant": EVO_TENANT
+          "apikey": EVO_API_KEY
         }
       });
       
@@ -56,7 +77,6 @@ export default async function handler(req, res) {
           method: "POST",
           headers: {
             "apikey": EVO_API_KEY,
-            "tenant": EVO_TENANT,
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
@@ -84,13 +104,20 @@ export default async function handler(req, res) {
       if (!instanceName) {
         return res.status(400).json({ error: 'instanceName is required' });
       }
-      const logoutRes = await fetch(`${EVO_BASE_URL}/instance/logout/${encodeURIComponent(instanceName)}`, {
-        method: "POST",
+      let logoutRes = await fetch(`${EVO_BASE_URL}/instance/logout/${encodeURIComponent(instanceName)}`, {
+        method: "DELETE",
         headers: {
-          "apikey": EVO_API_KEY,
-          "tenant": EVO_TENANT
+          "apikey": EVO_API_KEY
         }
       });
+      if (logoutRes.status === 404 || logoutRes.status === 405) {
+        logoutRes = await fetch(`${EVO_BASE_URL}/instance/logout/${encodeURIComponent(instanceName)}`, {
+          method: "POST",
+          headers: {
+            "apikey": EVO_API_KEY
+          }
+        });
+      }
       const data = await logoutRes.json().catch(() => ({}));
       return res.status(logoutRes.status).json(data);
     }
@@ -103,8 +130,7 @@ export default async function handler(req, res) {
       const deleteRes = await fetch(`${EVO_BASE_URL}/instance/delete/${encodeURIComponent(instanceName)}`, {
         method: "DELETE",
         headers: {
-          "apikey": EVO_API_KEY,
-          "tenant": EVO_TENANT
+          "apikey": EVO_API_KEY
         }
       });
       const data = await deleteRes.json().catch(() => ({}));
@@ -122,7 +148,6 @@ export default async function handler(req, res) {
         method,
         headers: {
           "apikey": EVO_API_KEY,
-          "tenant": EVO_TENANT,
           "Content-Type": "application/json"
         }
       };

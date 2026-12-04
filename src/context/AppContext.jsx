@@ -2529,14 +2529,22 @@ export const AppProvider = ({ children }) => {
     if (saved !== null) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          // Migra instância legada "CRM Base" para a nova instância ativa da Evolution API ("araujo-imoveis")
+          const migrated = parsed.map(inst =>
+            inst && (inst.instanceName === 'CRM Base' || inst.id === 'inst_primary') && inst.instanceName !== 'araujo-imoveis'
+              ? { ...inst, name: 'Araújo Imóveis (Principal)', instanceName: 'araujo-imoveis', number: '553330400919' }
+              : inst
+          );
+          return migrated;
+        }
       } catch (e) {}
     }
     const defaultInst = {
       id: 'inst_primary',
-      name: import.meta.env.VITE_EVO_INSTANCE_NAME || import.meta.env.VITE_CLIENT_NAME || 'CRM Base (Principal)',
-      instanceName: import.meta.env.VITE_EVO_INSTANCE_NAME || import.meta.env.VITE_CLIENT_NAME || 'CRM Base',
-      number: '',
+      name: 'Araújo Imóveis (Principal)',
+      instanceName: import.meta.env.VITE_EVO_INSTANCE_NAME || 'araujo-imoveis',
+      number: '553330400919',
       status: 'DISCONNECTED'
     };
     return [defaultInst];
@@ -2579,10 +2587,14 @@ export const AppProvider = ({ children }) => {
   };
 
   const EVO_CONFIG = {
-    baseUrl: import.meta.env.VITE_EVO_BASE_URL || "",
-    apiKey: import.meta.env.VITE_EVO_API_KEY || "",
+    baseUrl: (import.meta.env.VITE_EVO_BASE_URL && !import.meta.env.VITE_EVO_BASE_URL.includes('marcasolucoes.com'))
+      ? import.meta.env.VITE_EVO_BASE_URL
+      : "https://araujo-imoveis-evolution-api.bscmk6.easypanel.host",
+    apiKey: (import.meta.env.VITE_EVO_API_KEY && import.meta.env.VITE_EVO_API_KEY !== 'b49c63d8c361f2a13a28e56c3c3c19f9')
+      ? import.meta.env.VITE_EVO_API_KEY
+      : "429683C4C977415CAAFCCE10F7D57E11",
     tenant: import.meta.env.VITE_EVO_TENANT || "",
-    instanceName: import.meta.env.VITE_EVO_INSTANCE_NAME || import.meta.env.VITE_CLIENT_NAME || 'CRM Base',
+    instanceName: (waInstances && waInstances[0]?.instanceName) || import.meta.env.VITE_EVO_INSTANCE_NAME || 'araujo-imoveis',
     get encodedInstanceName() {
       return encodeURIComponent(this.instanceName);
     }
@@ -2894,13 +2906,8 @@ export const AppProvider = ({ children }) => {
       text: greetingText
     };
 
-    fetch(`${EVO_CONFIG.baseUrl}/message/sendText/${EVO_CONFIG.encodedInstanceName}`, {
+    fetchEvolution(`/message/sendText/${EVO_CONFIG.encodedInstanceName}`, {
       method: "POST",
-      headers: {
-        "apikey": EVO_CONFIG.apiKey,
-        "tenant": EVO_CONFIG.tenant,
-        "Content-Type": "application/json"
-      },
       body: JSON.stringify(body)
     }).then(res => {
       if (!res.ok) console.error("Error sending local triage greeting:", res.statusText);
@@ -2930,13 +2937,8 @@ export const AppProvider = ({ children }) => {
       text: confirmationText
     };
 
-    fetch(`${EVO_CONFIG.baseUrl}/message/sendText/${EVO_CONFIG.encodedInstanceName}`, {
+    fetchEvolution(`/message/sendText/${EVO_CONFIG.encodedInstanceName}`, {
       method: "POST",
-      headers: {
-        "apikey": EVO_CONFIG.apiKey,
-        "tenant": EVO_CONFIG.tenant,
-        "Content-Type": "application/json"
-      },
       body: JSON.stringify(body)
     }).then(res => {
       if (!res.ok) console.error("Error sending local triage confirmation:", res.statusText);
