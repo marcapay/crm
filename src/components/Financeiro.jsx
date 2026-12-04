@@ -13,8 +13,31 @@ import {
   Image as ImageIcon,
   X,
   Download,
-  ExternalLink
+  ExternalLink,
+  CreditCard,
+  Repeat
 } from 'lucide-react';
+
+const PAYMENT_METHODS = [
+  'PIX',
+  'Dinheiro',
+  'Cartão de Crédito',
+  'Cartão de Débito',
+  'Transferência Bancária (TED/DOC)',
+  'Boleto Bancário',
+  'Cheque',
+  'Outro'
+];
+
+const RECURRENCE_OPTIONS = [
+  { value: 'Único', label: 'Pagamento Único' },
+  { value: 'Mensal', label: 'Recorrente — Mensal' },
+  { value: 'Semanal', label: 'Recorrente — Semanal' },
+  { value: 'Quinzenal', label: 'Recorrente — Quinzenal' },
+  { value: 'Trimestral', label: 'Recorrente — Trimestral' },
+  { value: 'Semestral', label: 'Recorrente — Semestral' },
+  { value: 'Anual', label: 'Recorrente — Anual' }
+];
 
 export default function Financeiro() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -61,6 +84,8 @@ export default function Financeiro() {
   const [newValue, setNewValue] = useState('');
   const [newDueDate, setNewDueDate] = useState('');
   const [newStatus, setNewStatus] = useState('Pago');
+  const [newPaymentMethod, setNewPaymentMethod] = useState('PIX');
+  const [newRecurrence, setNewRecurrence] = useState('Único');
   const [newAttachments, setNewAttachments] = useState([]);
   const [viewingDocsTx, setViewingDocsTx] = useState(null);
   const modalFileInputRef = useRef(null);
@@ -73,6 +98,8 @@ export default function Financeiro() {
     setNewValue('');
     setNewDueDate('');
     setNewStatus('Pago');
+    setNewPaymentMethod('PIX');
+    setNewRecurrence('Único');
     setNewAttachments([]);
     setShowNewModal(true);
   };
@@ -85,6 +112,8 @@ export default function Financeiro() {
     setNewValue(tx.value !== undefined && tx.value !== null ? String(tx.value) : '');
     setNewDueDate(tx.dueDate || '');
     setNewStatus(tx.status || 'Pago');
+    setNewPaymentMethod(tx.paymentMethod || 'PIX');
+    setNewRecurrence(tx.recurrence || 'Único');
     setNewAttachments(Array.isArray(tx.attachments) ? tx.attachments : []);
     setShowNewModal(true);
   };
@@ -156,9 +185,26 @@ export default function Financeiro() {
     e.preventDefault();
     if (!quickInput.trim()) return;
 
+    const textNorm = quickInput.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const valueMatch = quickInput.match(/(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)/i);
     const parsedVal = valueMatch ? parseFloat(valueMatch[1].replace(',', '.')) : 0;
-    const isEntrada = /\b(receb|entrada|aluguel recebido|comiss|venda|pix recebido)\b/i.test(quickInput);
+    const isEntrada = /\b(receb|entrada|aluguel recebido|comiss|venda|pix recebido)\b/i.test(textNorm);
+
+    let detectedPayment = 'PIX';
+    if (/\b(credito)\b/.test(textNorm)) detectedPayment = 'Cartão de Crédito';
+    else if (/\b(debito)\b/.test(textNorm)) detectedPayment = 'Cartão de Débito';
+    else if (/\b(boleto)\b/.test(textNorm)) detectedPayment = 'Boleto Bancário';
+    else if (/\b(dinheiro|especie)\b/.test(textNorm)) detectedPayment = 'Dinheiro';
+    else if (/\b(ted|doc|transferencia)\b/.test(textNorm)) detectedPayment = 'Transferência Bancária (TED/DOC)';
+    else if (/\b(cheque)\b/.test(textNorm)) detectedPayment = 'Cheque';
+
+    let detectedRecurrence = 'Único';
+    if (/\b(mensal|todo mes|recorrente)\b/.test(textNorm)) detectedRecurrence = 'Mensal';
+    else if (/\b(semanal|toda semana)\b/.test(textNorm)) detectedRecurrence = 'Semanal';
+    else if (/\b(quinzenal)\b/.test(textNorm)) detectedRecurrence = 'Quinzenal';
+    else if (/\b(trimestral)\b/.test(textNorm)) detectedRecurrence = 'Trimestral';
+    else if (/\b(semestral)\b/.test(textNorm)) detectedRecurrence = 'Semestral';
+    else if (/\b(anual|todo ano)\b/.test(textNorm)) detectedRecurrence = 'Anual';
 
     const newTx = {
       id: `tx_${Date.now()}`,
@@ -167,6 +213,8 @@ export default function Financeiro() {
       type: isEntrada ? 'entrada' : 'saida',
       dueDate: new Date().toLocaleDateString('pt-BR'),
       status: 'Pago',
+      paymentMethod: detectedPayment,
+      recurrence: detectedRecurrence,
       value: isNaN(parsedVal) ? 0 : parsedVal,
       hasDoc: false,
       attachments: []
@@ -189,6 +237,8 @@ export default function Financeiro() {
       type: newType,
       dueDate: newDueDate.trim() || new Date().toLocaleDateString('pt-BR'),
       status: newStatus,
+      paymentMethod: newPaymentMethod || 'PIX',
+      recurrence: newRecurrence || 'Único',
       value: parsedValue,
       hasDoc: newAttachments.length > 0,
       docName: newAttachments[0]?.name || '',
@@ -209,6 +259,8 @@ export default function Financeiro() {
     setNewPerson('');
     setNewValue('');
     setNewDueDate('');
+    setNewPaymentMethod('PIX');
+    setNewRecurrence('Único');
     setNewAttachments([]);
   };
 
@@ -219,13 +271,18 @@ export default function Financeiro() {
 
   // Filter transactions
   const filteredTransactions = transactions.filter((t) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      (t.description || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (t.person || '').toLowerCase().includes(searchTerm.toLowerCase());
+      (t.description || '').toLowerCase().includes(q) ||
+      (t.person || '').toLowerCase().includes(q) ||
+      (t.paymentMethod || '').toLowerCase().includes(q) ||
+      (t.recurrence || '').toLowerCase().includes(q);
 
     const hasAttachments = Boolean(t.hasDoc || (Array.isArray(t.attachments) && t.attachments.length > 0));
+    const isRecurring = Boolean(t.recurrence && t.recurrence !== 'Único');
     if (filterType === 'entradas') return matchesSearch && t.type === 'entrada';
     if (filterType === 'saidas') return matchesSearch && t.type === 'saida';
+    if (filterType === 'recorrentes') return matchesSearch && isRecurring;
     if (filterType === 'docs') return matchesSearch && hasAttachments;
     return matchesSearch;
   });
@@ -381,6 +438,20 @@ export default function Financeiro() {
               type="button"
               style={{
                 ...styles.pillBtn,
+                backgroundColor: filterType === 'recorrentes' ? 'rgba(96, 165, 250, 0.18)' : 'var(--glass-highlight)',
+                color: '#60a5fa',
+                borderColor: filterType === 'recorrentes' ? 'rgba(96, 165, 250, 0.45)' : 'var(--glass-border)'
+              }}
+              onClick={() => setFilterType('recorrentes')}
+            >
+              <Repeat size={13} />
+              <span>Recorrentes</span>
+            </button>
+
+            <button
+              type="button"
+              style={{
+                ...styles.pillBtn,
                 backgroundColor: filterType === 'docs' ? 'rgba(96, 165, 250, 0.18)' : 'var(--glass-highlight)',
                 color: '#60a5fa',
                 borderColor: filterType === 'docs' ? 'rgba(96, 165, 250, 0.45)' : 'var(--glass-border)'
@@ -401,6 +472,7 @@ export default function Financeiro() {
                 <th style={styles.th}>DESCRIÇÃO</th>
                 <th style={styles.th}>PESSOA / EMPRESA</th>
                 <th style={styles.th}>TIPO</th>
+                <th style={styles.th}>PAGAMENTO / FREQUÊNCIA</th>
                 <th style={styles.th}>VENCIMENTO</th>
                 <th style={styles.th}>STATUS</th>
                 <th style={styles.th}>VALOR</th>
@@ -411,12 +483,14 @@ export default function Financeiro() {
             <tbody>
               {filteredTransactions.length === 0 ? (
                 <tr>
-                  <td colSpan={8} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-tertiary)', padding: '2rem' }}>
+                  <td colSpan={9} style={{ ...styles.td, textAlign: 'center', color: 'var(--text-tertiary)', padding: '2rem' }}>
                     Nenhuma transação encontrada.
                   </td>
                 </tr>
               ) : (
-                filteredTransactions.map((tx) => (
+                filteredTransactions.map((tx) => {
+                  const isRec = Boolean(tx.recurrence && tx.recurrence !== 'Único');
+                  return (
                   <tr key={tx.id} className="table-row-hover" style={styles.tableRow}>
                     <td style={{ ...styles.td, fontWeight: '600', color: 'var(--text-primary)' }}>
                       {tx.description}
@@ -438,6 +512,29 @@ export default function Financeiro() {
                       >
                         {tx.type === 'entrada' ? '+' : '-'} {tx.type === 'entrada' ? 'Entrada' : 'Saída'}
                       </span>
+                    </td>
+                    <td style={styles.td}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', alignItems: 'flex-start' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontSize: '0.8rem', color: 'var(--text-primary)', fontWeight: '500' }}>
+                          <CreditCard size={13} style={{ color: 'var(--text-tertiary)' }} />
+                          <span>{tx.paymentMethod || 'PIX'}</span>
+                        </span>
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '0.25rem',
+                          padding: '0.1rem 0.45rem',
+                          borderRadius: '999px',
+                          fontSize: '0.68rem',
+                          fontWeight: '600',
+                          backgroundColor: isRec ? 'rgba(96, 165, 250, 0.14)' : 'var(--glass-highlight)',
+                          color: isRec ? '#60a5fa' : 'var(--text-tertiary)',
+                          border: `1px solid ${isRec ? 'rgba(96, 165, 250, 0.3)' : 'var(--glass-border)'}`
+                        }}>
+                          {isRec && <Repeat size={10} />}
+                          <span>{isRec ? `Recorrente • ${tx.recurrence}` : 'Único'}</span>
+                        </span>
+                      </div>
                     </td>
                     <td style={{ ...styles.td, color: 'var(--text-secondary)' }}>
                       {tx.dueDate}
@@ -512,7 +609,8 @@ export default function Financeiro() {
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -612,6 +710,34 @@ export default function Financeiro() {
                   >
                     <option value="Pago">Pago</option>
                     <option value="Pendente">Pendente</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                <div className="input-group">
+                  <label style={styles.label}>Forma de Pagamento</label>
+                  <select
+                    className="input-field"
+                    value={newPaymentMethod}
+                    onChange={(e) => setNewPaymentMethod(e.target.value)}
+                  >
+                    {PAYMENT_METHODS.map((pm) => (
+                      <option key={pm} value={pm}>{pm}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="input-group">
+                  <label style={styles.label}>Frequência / Recorrência</label>
+                  <select
+                    className="input-field"
+                    value={newRecurrence}
+                    onChange={(e) => setNewRecurrence(e.target.value)}
+                  >
+                    {RECURRENCE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
                   </select>
                 </div>
               </div>
