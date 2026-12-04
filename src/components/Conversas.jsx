@@ -196,7 +196,10 @@ export default function Conversas() {
     selectedInstanceFilter,
     setSelectedInstanceFilter,
     systemUsers = [],
-    quickReplies = []
+    quickReplies = [],
+    maluHandoffState = {},
+    pauseMaluForClient,
+    resumeMaluForClient
   } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -889,6 +892,30 @@ export default function Conversas() {
                   <Phone size={14} />
                   <span className="chat-header-btn-text">CRM</span>
                 </button>
+                {activeClient && !activeClient.isGroup && (() => {
+                  const phoneKey = String(activeClient.phone || activeClient.jid || '').replace(/\D/g, '');
+                  const handoff = maluHandoffState[activeClient.id] || maluHandoffState[phoneKey];
+                  const isPaused = Boolean(handoff?.humanPaused);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => isPaused ? resumeMaluForClient?.(activeClient, profile?.name) : pauseMaluForClient?.(activeClient, profile?.name)}
+                      style={{
+                        ...styles.headerActionBtn,
+                        background: isPaused ? 'rgba(245, 158, 11, 0.16)' : 'rgba(16, 185, 129, 0.14)',
+                        border: isPaused ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid rgba(16, 185, 129, 0.35)',
+                        color: isPaused ? '#fbbf24' : '#34d399',
+                      }}
+                      title={isPaused
+                        ? `Atendimento humano ativo (${handoff?.assumedBy || 'Corretor'}). Clique para reativar a Malu.`
+                        : 'Malu ativa nesta conversa. Clique para assumir o atendimento humano e pausar a Malu.'}
+                    >
+                      <span className="chat-header-btn-text">
+                        {isPaused ? `Reativar Malu (${handoff?.assumedBy || 'Humano'})` : 'Assumir (Pausar Malu)'}
+                      </span>
+                    </button>
+                  );
+                })()}
                 <button 
                   onClick={navigateToKanban} 
                   style={styles.headerActionBtn}

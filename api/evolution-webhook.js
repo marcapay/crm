@@ -1,0 +1,243 @@
+// Webhook Oficial Direto — Evolution API v2.3.8 -> CRM Araújo Imóveis (MALU)
+// URL de produção: https://crm.araujoimoveiscaratinga.com.br/api/evolution-webhook
+import {
+  checkEvolutionConnection,
+  parseEvolutionWebhook,
+  sendWhatsAppText,
+  verifyWebhookAuth,
+} from './_malu/evolution.js';
+import { processMaluTurn } from './_malu/engine.js';
+import {
+  enqueueMessage,
+  getOrCreateConversation,
+  isBotSentMessage,
+  isDuplicateMessage,
+  loadMaluStore,
+  markBotMessageSent,
+  markMessageProcessed,
+  saveMaluStore,
+} from './_malu/store.js';
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-webhook-secret, webhook-authorization, apikey');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  // GET — Monitoramento da conexão, fila e status da Malu (sem expor chaves!)
+  if (req.method === 'GET') {
+    const store = await loadMaluStore();
+    const evoHealth = await checkEvolutionConnection(store.config?.evolutionInstance);
+    const queue = store.messageQueue || [];
+
+    return res.status(200).json({
+      ok: true,
+      service: 'malu-evolution-webhook',
+      agentEnabled: Boolean(store.config?.enabled),
+      webhookAuthConfigured: Boolean(process.env.EVO_WEBHOOK_SECRET),
+      evolution: evoHealth,
+      queueStats: {
+        total: queue.length,
+        delivered: queue.filter((q) => q.status === 'delivered').length,
+        failed: queue.filter((q) => q.status === 'failed').length,
+        queued: queue.filter((q) => q.status === 'queued').length,
+      },
+      activeConversations: Object.keys(store.conversations || {}).length,
+    });
+  }
+
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // 1. Autenticação segura do Webhook
+  const auth = verifyWebhookAuth(req);
+  if (!auth.ok) {
+    return res.status(401).json({ success: false, error: auth.error });
+  }
+
+  try {
+    const parsed = parseEvolutionWebhook(req.body);
+    if (!parsed.valid) {
+      return res.status(200).json({ success: true, ignored: true, reason: parsed.reason });
+    }
+
+    const store = await loadMaluStore();
+    const config = store.config;
+
+    // 2. Ignorar grupos do WhatsApp por padrão
+    if (parsed.isGroup && config.ignoreGroups !== false) {
+      return res.status(200).json({ success: true, ignored: true, reason: 'group_ignored' });
+    }
+
+    if (!parsed.phone) {
+      return res.status(200).json({ success: true, ignored: true, reason: 'invalid_phone' });
+    }
+
+    // 3. Controle de duplicidade persistente (mesmo messageId)
+    if (parsed.messageId && isDuplicateMessage(store, parsed.messageId)) {
+      return res.status(200).json({ success: true, ignored: true, reason: 'duplicate_message' });
+    }
+    if (parsed.messageId) {
+      markMessageProcessed(store, parsed.messageId);
+    }
+
+    // 4. Prevenção de loops + detecção de resposta humana fora da plataforma (fromMe === true)
+    if (parsed.fromMe) {
+      if (parsed.messageId && isBotSentMessage(store, parsed.messageId)) {
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, ignored: true, reason: 'bot_echo_prevented' });
+      }
+
+      // Resposta humana enviada fora da plataforma (WhatsApp Web / celular)
+      const conv = getOrCreateConversation(store, parsed.phone, { remoteJid: parsed.remoteJid });
+      if (conv) {
+        if (parsed.text) {
+          conv.messages.push({
+            id: parsed.messageId || `m_human_${Date.now()}`,
+            sender: 'human',
+            text: parsed.text,
+            timestamp: new Date().toISOString(),
+          });
+        }
+        if (config.disableOutside !== false || config.pauseOnHuman !== false) {
+          conv.humanPaused = true;
+          conv.status = 'human_paused';
+          conv.assumedBy = conv.assumedBy || 'Atendimento Externo (WhatsApp)';
+          conv.assumedAt = new Date().toISOString();
+        }
+        conv.updatedAt = new Date().toISOString();
+      }
+      await saveMaluStore(store);
+      return res.status(200).json({
+        success: true,
+        action: 'human_outside_detected_agent_paused',
+        phone: parsed.phone,
+      });
+    }
+
+    // 5. Mensagem do cliente recebida (!fromMe)
+    if (!parsed.text) {
+      await saveMaluStore(store);
+      return res.status(200).json({ success: true, ignored: true, reason: 'empty_text' });
+    }
+
+    const queueEntry = enqueueMessage(store, {
+      phone: parsed.phone,
+      remoteJid: parsed.remoteJid,
+      direction: 'inbound',
+      status: 'processing',
+      attempts: 1,
+      text: parsed.text,
+    });
+
+    // Se a Malu ainda NÃO foi ativada em produção pelo administrador, apenas registra histórico sem responder
+    if (!config.enabled) {
+      const conv = getOrCreateConversation(store, parsed.phone, {
+        name: parsed.pushName || 'Cliente',
+        remoteJid: parsed.remoteJid,
+      });
+      if (conv) {
+        conv.messages.push({
+          id: parsed.messageId || `m_in_${Date.now()}`,
+          sender: 'contact',
+          text: parsed.text,
+          timestamp: new Date().toISOString(),
+        });
+        conv.updatedAt = new Date().toISOString();
+      }
+      queueEntry.status = 'skipped';
+      queueEntry.error = 'Malu desativada em produção (aguardando ativação do administrador).';
+      queueEntry.updatedAt = new Date().toISOString();
+      await saveMaluStore(store);
+
+      return res.status(200).json({
+        success: true,
+        agentEnabled: false,
+        queued: true,
+        message: 'Mensagem registrada; atendimento automático da Malu desativado.',
+      });
+    }
+
+    // 6. Processar turno no motor da Malu
+    const result = await processMaluTurn({
+      store,
+      phone: parsed.phone,
+      name: parsed.pushName || 'Cliente',
+      text: parsed.text,
+      remoteJid: parsed.remoteJid,
+      origin: 'whatsapp',
+      dryRun: false,
+    });
+
+    if (result.skipped) {
+      queueEntry.status = 'skipped';
+      queueEntry.error = result.reason;
+      queueEntry.updatedAt = new Date().toISOString();
+      await saveMaluStore(store);
+      return res.status(200).json({ success: true, skipped: true, reason: result.reason });
+    }
+
+    queueEntry.replyText = result.replyText;
+
+    // 7. Enviar resposta ao cliente diretamente via Evolution API
+    const sendRes = await sendWhatsAppText({
+      to: parsed.remoteJid || parsed.phone,
+      text: result.replyText,
+      instanceOverride: config.evolutionInstance || parsed.instance,
+      provider: config.whatsappProvider || 'evolution',
+    });
+
+    if (sendRes.ok) {
+      if (sendRes.messageId) {
+        markBotMessageSent(store, sendRes.messageId);
+      }
+      queueEntry.status = 'delivered';
+      queueEntry.error = null;
+    } else {
+      queueEntry.status = 'failed';
+      queueEntry.error = sendRes.error || 'Falha no envio via Evolution API';
+    }
+    queueEntry.updatedAt = new Date().toISOString();
+
+    // 8. Enviar notificação ao Marcelo / Especialista quando qualificado e aceito (ou pedido humano)
+    let notificationDelivery = null;
+    if (result.specialistNotification && result.specialistNotification.willSend) {
+      const notifRes = await sendWhatsAppText({
+        to: result.specialistNotification.targetPhone,
+        text: result.specialistNotification.message,
+        instanceOverride: config.evolutionInstance || parsed.instance,
+        provider: config.whatsappProvider || 'evolution',
+      });
+      if (notifRes.ok && notifRes.messageId) {
+        markBotMessageSent(store, notifRes.messageId);
+      }
+      notificationDelivery = {
+        ok: notifRes.ok,
+        targetName: result.specialistNotification.targetName,
+        error: notifRes.error || null,
+      };
+    }
+
+    await saveMaluStore(store);
+
+    return res.status(200).json({
+      success: true,
+      delivered: sendRes.ok,
+      deliveryError: sendRes.ok ? null : sendRes.error,
+      queueId: queueEntry.id,
+      kanbanUpdate: result.kanbanUpdate,
+      maturity: result.maturity,
+      notificationDelivery,
+    });
+  } catch (err) {
+    console.error('[EVOLUTION WEBHOOK] Critical error:', err);
+    return res.status(500).json({
+      success: false,
+      error: err.message || 'Erro interno ao processar webhook da Evolution',
+    });
+  }
+}

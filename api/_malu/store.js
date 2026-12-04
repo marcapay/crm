@@ -1,0 +1,334 @@
+// Persistência em nuvem e memória para a central de relacionamento MALU | Araújo Imóveis
+import {
+  MALU_DEFINITIVE_PROMPT,
+  MALU_DEFAULT_GREETING,
+  MALU_DEFAULT_KNOWLEDGE,
+  MALU_DEFAULT_ROUTING_RULES,
+  MALU_DEFAULT_SPECIALIST_OFFER,
+} from './prompt.js';
+
+const BUCKET_ID = process.env.KV_BUCKET_ID || 'araujo_imoveis_crm_users_v2';
+const MALU_STORE_PTR_KEY = 'araujo_malu_store_ptr_v1';
+
+function encodeBase64Url(str) {
+  return Buffer.from(str, 'utf-8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=/g, '');
+}
+
+function decodeBase64Url(safeStr) {
+  if (!safeStr) return '';
+  const clean = safeStr.replace(/"/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4);
+  return Buffer.from(padded, 'base64').toString('utf-8');
+}
+
+export function normalizePhone(raw) {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10 || digits.length === 11) {
+    digits = `55${digits}`;
+  }
+  return digits;
+}
+
+export function getDefaultMaluConfig() {
+  return {
+    agentName: 'Malu',
+    companyName: 'Araújo Imóveis',
+    // Segurança operacional: inicia DESATIVADA em produção até validação e autorização do administrador
+    enabled: false,
+    provider: 'openai',
+    model: process.env.MALU_OPENAI_MODEL || 'gpt-4o-mini',
+    temperature: 0.35,
+    maxTokens: 380,
+    maxHistory: 20,
+    splitResponses: false,
+    disableOutside: true,
+    ignoreGroups: true,
+    pauseOnHuman: true,
+    routeMode: 'ai',
+    greetingMessage: MALU_DEFAULT_GREETING,
+    specialistOfferMessage: MALU_DEFAULT_SPECIALIST_OFFER,
+    behaviorPrompt: MALU_DEFINITIVE_PROMPT,
+    knowledgeText: MALU_DEFAULT_KNOWLEDGE,
+    routingRules: MALU_DEFAULT_ROUTING_RULES,
+    // Configurável no CRM — nunca fixado em código
+    specialistNotifyPhone: process.env.MALU_SPECIALIST_PHONE || '',
+    specialistNotifyName: process.env.MALU_SPECIALIST_NAME || 'Marcelo',
+    crmBaseUrl: process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.araujoimoveiscaratinga.com.br',
+    whatsappProvider: 'evolution', // pronto para migração futura: 'meta_cloud'
+    evolutionInstance: process.env.EVO_INSTANCE || 'araujo-imoveis',
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function createEmptyStore() {
+  return {
+    version: 1,
+    updatedAt: new Date().toISOString(),
+    config: getDefaultMaluConfig(),
+    conversations: {}, // keyed by normalized phone
+    siteLeads: {}, // keyed by normalized phone or refCode
+    processedMessageIds: {}, // messageId -> timestampMs
+    sentBotMessageIds: {}, // messageId -> timestampMs (prevenção de loops)
+    messageQueue: [], // fila persistente de mensagens com status de entrega
+  };
+}
+
+let memoryStore = null;
+
+export function resetMemoryStoreForTests() {
+  memoryStore = createEmptyStore();
+  return memoryStore;
+}
+
+function isMemoryOnlyMode() {
+  return process.env.MALU_STORE_MODE === 'memory' || process.env.NODE_ENV === 'test';
+}
+
+export async function loadMaluStore({ forceRefresh = false } = {}) {
+  if (isMemoryOnlyMode()) {
+    if (!memoryStore) memoryStore = createEmptyStore();
+    return memoryStore;
+  }
+
+  if (memoryStore && !forceRefresh) {
+    return memoryStore;
+  }
+
+  try {
+    const ptrRes = await fetch(
+      `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_STORE_PTR_KEY}`,
+      { cache: 'no-store' }
+    );
+    if (ptrRes.ok) {
+      const raw = await ptrRes.text();
+      if (raw && raw !== '""' && raw !== '"null"' && raw !== 'null') {
+        const url = decodeBase64Url(raw);
+        if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+          const dataRes = await fetch(url, { cache: 'no-store' });
+          if (dataRes.ok) {
+            const parsed = await dataRes.json();
+            if (parsed && typeof parsed === 'object') {
+              memoryStore = {
+                ...createEmptyStore(),
+                ...parsed,
+                config: {
+                  ...getDefaultMaluConfig(),
+                  ...(parsed.config || {}),
+                },
+              };
+              return memoryStore;
+            }
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[MALU STORE] loadMaluStore fallback:', err.message);
+  }
+
+  if (!memoryStore) memoryStore = createEmptyStore();
+  return memoryStore;
+}
+
+export async function saveMaluStore(store) {
+  store.updatedAt = new Date().toISOString();
+
+  // Compactação segura para evitar crescimento ilimitado
+  const now = Date.now();
+  const dedupEntries = Object.entries(store.processedMessageIds || {})
+    .filter(([, ts]) => now - Number(ts) < 24 * 60 * 60 * 1000)
+    .slice(-500);
+  store.processedMessageIds = Object.fromEntries(dedupEntries);
+
+  const sentEntries = Object.entries(store.sentBotMessageIds || {})
+    .filter(([, ts]) => now - Number(ts) < 24 * 60 * 60 * 1000)
+    .slice(-500);
+  store.sentBotMessageIds = Object.fromEntries(sentEntries);
+
+  if (Array.isArray(store.messageQueue) && store.messageQueue.length > 300) {
+    store.messageQueue = store.messageQueue.slice(-300);
+  }
+
+  memoryStore = store;
+
+  if (isMemoryOnlyMode()) {
+    return store;
+  }
+
+  try {
+    const dpRes = await fetch('https://dpaste.org/api/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        content: JSON.stringify(store),
+        expiry_days: '365',
+        format: 'url',
+      }),
+    });
+
+    if (dpRes.ok) {
+      const dpUrl = (await dpRes.text()).trim();
+      const rawUrl = `${dpUrl}/raw`;
+      const encoded = encodeBase64Url(rawUrl);
+      await fetch(
+        `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${MALU_STORE_PTR_KEY}/${encoded}`,
+        { method: 'POST' }
+      );
+    }
+  } catch (err) {
+    console.error('[MALU STORE] saveMaluStore error:', err.message);
+  }
+
+  return store;
+}
+
+export function isDuplicateMessage(store, messageId) {
+  if (!messageId) return false;
+  return Boolean(store.processedMessageIds && store.processedMessageIds[messageId]);
+}
+
+export function markMessageProcessed(store, messageId) {
+  if (!messageId) return;
+  store.processedMessageIds = store.processedMessageIds || {};
+  store.processedMessageIds[messageId] = Date.now();
+}
+
+export function markBotMessageSent(store, messageId) {
+  if (!messageId) return;
+  store.sentBotMessageIds = store.sentBotMessageIds || {};
+  store.sentBotMessageIds[messageId] = Date.now();
+}
+
+export function isBotSentMessage(store, messageId) {
+  if (!messageId) return false;
+  return Boolean(store.sentBotMessageIds && store.sentBotMessageIds[messageId]);
+}
+
+export function enqueueMessage(store, item) {
+  store.messageQueue = store.messageQueue || [];
+  const entry = {
+    id: item.id || `q_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    phone: normalizePhone(item.phone),
+    remoteJid: item.remoteJid || '',
+    direction: item.direction || 'inbound',
+    status: item.status || 'queued', // queued | processing | delivered | failed | skipped
+    attempts: item.attempts || 0,
+    text: item.text || '',
+    replyText: item.replyText || '',
+    error: item.error || null,
+    createdAt: item.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  store.messageQueue.push(entry);
+  return entry;
+}
+
+export function getOrCreateConversation(store, phone, initialData = {}) {
+  const norm = normalizePhone(phone);
+  if (!norm) return null;
+
+  store.conversations = store.conversations || {};
+  if (!store.conversations[norm]) {
+    store.conversations[norm] = {
+      phone: norm,
+      remoteJid: initialData.remoteJid || `${norm}@s.whatsapp.net`,
+      name: initialData.name || 'Cliente',
+      origin: initialData.origin || 'whatsapp',
+      status: 'active', // active | human_paused
+      humanPaused: false,
+      assumedBy: null,
+      assumedAt: null,
+      assignedBroker: initialData.assignedBroker || null,
+      assignedBrokerPhone: initialData.assignedBrokerPhone || null,
+      greeted: false,
+      maturityLevel: 1,
+      maturityCode: 'EM_PESQUISA',
+      intent: 'indefinido',
+      pipelineId: 'pipe_novo_lead',
+      pipelineName: 'Novo Lead / Qualificação',
+      columnId: 'col_novo_lead',
+      columnName: 'Novos Leads',
+      demands: [],
+      extractedProfile: {
+        tipoImovel: '',
+        cidade: '',
+        bairro: '',
+        faixaValor: '',
+        quartos: '',
+        garagem: '',
+        formaPagamento: '',
+        prazo: '',
+        finalidadeAvaliacao: '',
+        relacaoImovel: '',
+        codigoImovel: '',
+        tituloImovel: '',
+        linkImovel: '',
+      },
+      siteContext: null,
+      offeredSpecialist: false,
+      notifiedOpportunityKeys: [],
+      messages: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  const conv = store.conversations[norm];
+  if (initialData.name && (!conv.name || conv.name === 'Cliente' || conv.name === 'Lead WhatsApp')) {
+    conv.name = initialData.name;
+  }
+  if (initialData.remoteJid && !conv.remoteJid) {
+    conv.remoteJid = initialData.remoteJid;
+  }
+  conv.updatedAt = new Date().toISOString();
+  return conv;
+}
+
+export async function fetchLivePropertiesFromCloud() {
+  if (isMemoryOnlyMode() && Array.isArray(globalThis.__MALU_TEST_PROPERTIES__)) {
+    return globalThis.__MALU_TEST_PROPERTIES__;
+  }
+
+  const crmHost = (process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${crmHost}/api/properties`, { cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) return data;
+    }
+  } catch (err) {
+    console.warn('[MALU STORE] fetchLivePropertiesFromCloud error:', err.message);
+  }
+  return [];
+}
+
+export async function registerRentalDemandInCRM(demandPayload) {
+  if (isMemoryOnlyMode()) {
+    globalThis.__MALU_TEST_DEMANDS__ = globalThis.__MALU_TEST_DEMANDS__ || [];
+    globalThis.__MALU_TEST_DEMANDS__.push(demandPayload);
+    return { success: true, mocked: true, demanda: demandPayload };
+  }
+
+  const crmHost = (process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${crmHost}/api/properties`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'add_demanda',
+        demanda: demandPayload,
+      }),
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch (err) {
+    console.warn('[MALU STORE] registerRentalDemandInCRM error:', err.message);
+  }
+  return { success: false };
+}

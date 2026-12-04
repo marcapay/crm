@@ -125,7 +125,9 @@ export default function Configuracoes() {
     waInstances,
     setWaInstances,
     addWaInstance,
-    removeWaInstance
+    removeWaInstance,
+    lastSimulationTelemetry,
+    setLastSimulationTelemetry
   } = useApp();
 
   const [newInstanceInput, setNewInstanceInput] = useState('');
@@ -383,19 +385,60 @@ export default function Configuracoes() {
   const [editUserPassword, setEditUserPassword] = useState('');
   const [editUserColor, setEditUserColor] = useState('#3b82f6');
 
-  // Agente SDR Inteligente
+  // Agente SDR Inteligente — MALU | Araújo Imóveis
+  const [maluSpecialistPhone, setMaluSpecialistPhone] = useState(() => localStorage.getItem('araujo_malu_specialist_phone') || '');
+  const [maluSpecialistName, setMaluSpecialistName] = useState(() => localStorage.getItem('araujo_malu_specialist_name') || 'Marcelo');
+  const [maluKnowledgeText, setMaluKnowledgeText] = useState(() => localStorage.getItem('araujo_malu_knowledge_text') || '');
+  const [maluWebhookUrl, setMaluWebhookUrl] = useState('https://crm.araujoimoveiscaratinga.com.br/api/evolution-webhook');
+  const [maluHealth, setMaluHealth] = useState(null);
+
   const [sdrEnabled, setSdrEnabled] = useState(() => {
     return localStorage.getItem('crmbase_sdr_enabled') === 'true';
   });
   const [sdrBehavior, setSdrBehavior] = useState(() => {
-    return localStorage.getItem('crmbase_sdr_behavior') || 
-      'Você é um assistente virtual inteligente e deve responder de forma cortês, clara e objetiva. ' +
-      'Sempre que um atendente humano interagir na conversa, interrompa o atendimento automático.';
+    return localStorage.getItem('crmbase_sdr_behavior') || '';
   });
   const [sdrWelcomeMessage, setSdrWelcomeMessage] = useState(() => {
-    return localStorage.getItem('crmbase_sdr_welcome') || 
-      'Olá, seja bem-vindo! Escolha seu atendimento:';
+    return localStorage.getItem('crmbase_sdr_welcome') ||
+      'Olá! Seja bem-vindo à Araújo Imóveis! Meu nome é Malu. É um prazer atender você! Como posso ajudar hoje?';
   });
+
+  useEffect(() => {
+    fetch('/api/malu?action=config')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!data?.config) return;
+        const cfg = data.config;
+        if (typeof cfg.enabled === 'boolean') setSdrEnabled(cfg.enabled);
+        if (cfg.behaviorPrompt) setSdrBehavior(cfg.behaviorPrompt);
+        if (cfg.greetingMessage) setSdrWelcomeMessage(cfg.greetingMessage);
+        if (cfg.knowledgeText) setMaluKnowledgeText(cfg.knowledgeText);
+        if (cfg.specialistNotifyPhone !== undefined) setMaluSpecialistPhone(cfg.specialistNotifyPhone);
+        if (cfg.specialistNotifyName) setMaluSpecialistName(cfg.specialistNotifyName);
+        if (cfg.routeMode) setSdrRouteMode(cfg.routeMode);
+        if (typeof cfg.disableOutside === 'boolean') setSdrDisableOutside(cfg.disableOutside);
+        if (typeof cfg.ignoreGroups === 'boolean') setSdrIgnoreGroups(cfg.ignoreGroups);
+        if (typeof cfg.pauseOnHuman === 'boolean') setSdrPauseOnHuman(cfg.pauseOnHuman);
+        if (Array.isArray(cfg.routingRules) && cfg.routingRules.length > 0) {
+          setSdrAiMapping(cfg.routingRules.map(r => ({
+            intent: r.intent,
+            label: r.label,
+            keywords: r.keywords,
+            columnId: r.columnId,
+            pipelineId: r.pipelineId,
+            pipelineName: r.pipelineName,
+            columnName: r.columnName,
+          })));
+        }
+        if (data.webhookUrl) setMaluWebhookUrl(data.webhookUrl);
+      })
+      .catch(() => {});
+
+    fetch('/api/malu?action=health')
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => { if (data?.success) setMaluHealth(data); })
+      .catch(() => {});
+  }, []);
   const [sdrTransferMessage, setSdrTransferMessage] = useState(() => {
     return localStorage.getItem('crmbase_sdr_transfer') || 
       'Certo! Entendi sua opção. Vou transferir você para o atendimento humano correspondente. Por favor, aguarde um momento.';
@@ -1176,8 +1219,48 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
     setActivePanel(activePanel === panelId ? null : panelId);
   };
 
-  const handleSaveAll = (e) => {
-    e.preventDefault();
+  const handleSaveAll = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    try {
+      localStorage.setItem('araujo_malu_specialist_phone', maluSpecialistPhone);
+      localStorage.setItem('araujo_malu_specialist_name', maluSpecialistName);
+      localStorage.setItem('araujo_malu_knowledge_text', maluKnowledgeText);
+      localStorage.setItem('crmbase_sdr_enabled', String(sdrEnabled));
+      localStorage.setItem('crmbase_sdr_behavior', sdrBehavior);
+      localStorage.setItem('crmbase_sdr_welcome', sdrWelcomeMessage);
+      localStorage.setItem('crmbase_sdr_route_mode', sdrRouteMode);
+      localStorage.setItem('crmbase_sdr_disable_outside', String(sdrDisableOutside));
+      localStorage.setItem('crmbase_sdr_ignore_groups', String(sdrIgnoreGroups));
+      localStorage.setItem('crmbase_sdr_pause_human', String(sdrPauseOnHuman));
+
+      await fetch('/api/malu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_config',
+          config: {
+            enabled: Boolean(sdrEnabled),
+            model: sdrModel || 'gpt-4o-mini',
+            temperature: Number(sdrTemperature) || 0.35,
+            maxTokens: Number(sdrMaxTokens) || 380,
+            maxHistory: Number(sdrMaxHistory) || 20,
+            splitResponses: Boolean(sdrSplitResponses),
+            disableOutside: Boolean(sdrDisableOutside),
+            ignoreGroups: Boolean(sdrIgnoreGroups),
+            pauseOnHuman: Boolean(sdrPauseOnHuman),
+            routeMode: sdrRouteMode || 'ai',
+            greetingMessage: sdrWelcomeMessage,
+            behaviorPrompt: sdrBehavior,
+            knowledgeText: maluKnowledgeText,
+            specialistNotifyPhone: maluSpecialistPhone.replace(/\D/g, ''),
+            specialistNotifyName: maluSpecialistName || 'Marcelo',
+            routingRules: sdrAiMapping,
+          },
+        }),
+      });
+    } catch (err) {
+      console.warn('Erro ao sincronizar configurações da Malu no backend:', err);
+    }
     setIsSaved(true);
     setTimeout(() => {
       setIsSaved(false);
@@ -2315,6 +2398,38 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                         style={styles.checkboxInput}
                       />
                     </div>
+
+                    {/* Destino de Notificações (Especialista / Marcelo) — Configurável sem fixar no código */}
+                    <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                      <span style={{ ...styles.inputLabel, display: 'block' }}>Notificação ao Especialista (WhatsApp)</span>
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={maluSpecialistName}
+                        onChange={e => setMaluSpecialistName(e.target.value)}
+                        placeholder="Nome do responsável (Ex: Marcelo)"
+                        style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.8125rem' }}
+                      />
+                      <input
+                        type="text"
+                        className="input-field"
+                        value={maluSpecialistPhone}
+                        onChange={e => setMaluSpecialistPhone(e.target.value)}
+                        placeholder="5533999999999 (DDI+DDD+Número)"
+                        style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.8125rem' }}
+                      />
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', lineHeight: '1.35' }}>
+                        <strong>Webhook Evolution (Direto):</strong><br />
+                        <code style={{ wordBreak: 'break-all', color: 'var(--accent-cyan)' }}>{maluWebhookUrl}</code>
+                        {maluHealth && (
+                          <div style={{ marginTop: '0.35rem' }}>
+                            OpenAI Backend: <strong>{maluHealth.openaiConfigured ? 'Configurada' : 'Pendente'}</strong> ·
+                            Evolution: <strong>{maluHealth.evolution?.connected ? 'Conectada' : (maluHealth.evolution?.state || 'Offline')}</strong> ·
+                            Fila falhas: <strong>{maluHealth.queue?.failed || 0}</strong>
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -2613,7 +2728,24 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                          style={{ display: 'none' }}
                        />
 
-                       {/* 1. Seção: Base de conhecimento (Uploads) */}
+                       {/* 0. Conhecimento Institucional e Regras Comerciais da Malu */}
+                      <div style={{ marginBottom: '1.25rem', padding: '1rem', borderRadius: '8px', background: 'var(--bg-secondary)', border: '1px solid var(--glass-border)' }}>
+                        <label style={{ ...styles.inputLabel, display: 'block', marginBottom: '0.35rem' }}>
+                          Conhecimento Institucional & Regras Comerciais (Araújo Imóveis + Catálogo Vivo do CRM)
+                        </label>
+                        <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '0 0 0.5rem 0' }}>
+                          A Malu consulta automaticamente o catálogo atualizado de imóveis do CRM (/api/properties) combinado com este texto autorizado.
+                        </p>
+                        <textarea
+                          className="input-field"
+                          value={maluKnowledgeText}
+                          onChange={e => setMaluKnowledgeText(e.target.value)}
+                          rows={7}
+                          style={{ width: '100%', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.8125rem', lineHeight: '1.45' }}
+                        />
+                      </div>
+
+                      {/* 1. Seção: Base de conhecimento (Uploads) */}
                        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                          <h4 style={{ fontSize: '0.9375rem', fontWeight: '600', color: 'var(--text-primary)', margin: 0 }}>
                            Base de conhecimento
@@ -2983,13 +3115,68 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                         </div>
                         <button
                           type="button"
-                          onClick={() => clearChat('client_teste_agente')}
+                          onClick={() => {
+                            clearChat('client_teste_agente');
+                            if (typeof setLastSimulationTelemetry === 'function') setLastSimulationTelemetry(null);
+                            fetch('/api/malu', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ action: 'reset_simulator', simPhone: '5533900000000' }),
+                            }).catch(() => {});
+                          }}
                           className="btn btn-secondary"
                           style={{ padding: '0.25rem 0.75rem', borderRadius: '4px', fontSize: '0.75rem', borderColor: 'var(--glass-border)' }}
                         >
                           Limpar Conversa de Teste
                         </button>
                       </div>
+
+                      {lastSimulationTelemetry && (
+                        <div style={{
+                          padding: '0.75rem 1rem',
+                          borderRadius: '8px',
+                          background: 'rgba(56, 189, 248, 0.08)',
+                          border: '1px solid rgba(56, 189, 248, 0.25)',
+                          fontSize: '0.75rem',
+                          color: 'var(--text-primary)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.35rem'
+                        }}>
+                          <div style={{ fontWeight: '700', color: 'var(--accent-cyan)' }}>
+                            Diagnóstico da Simulação Malu (Modo Seguro — Sem envio real de WhatsApp)
+                          </div>
+                          <div>
+                            <strong>Intenção:</strong> {lastSimulationTelemetry.intent?.demandLabel || '—'} ·{' '}
+                            <strong>Kanban:</strong> {lastSimulationTelemetry.kanbanUpdate?.pipelineName} → {lastSimulationTelemetry.kanbanUpdate?.columnName} ·{' '}
+                            <strong>Filtro Comercial:</strong> {lastSimulationTelemetry.maturity?.label || '—'}
+                          </div>
+                          {Array.isArray(lastSimulationTelemetry.compatibleProperties) && lastSimulationTelemetry.compatibleProperties.length > 0 && (
+                            <div>
+                              <strong>Imóveis consultados no CRM:</strong>{' '}
+                              {lastSimulationTelemetry.compatibleProperties.map(p => `${p.code} (${p.neighborhood})`).join(', ')}
+                            </div>
+                          )}
+                          {lastSimulationTelemetry.demandRegistered && (
+                            <div style={{ color: '#a855f7' }}>
+                              <strong>Demanda de Locação:</strong> Registrada automaticamente (sem imóvel compatível na carteira).
+                            </div>
+                          )}
+                          {lastSimulationTelemetry.specialistNotificationPreview && (
+                            <pre style={{
+                              margin: '0.35rem 0 0 0',
+                              padding: '0.5rem',
+                              borderRadius: '6px',
+                              background: 'var(--bg-tertiary)',
+                              whiteSpace: 'pre-wrap',
+                              fontSize: '0.7rem',
+                              border: '1px dashed var(--glass-border)'
+                            }}>
+                              {lastSimulationTelemetry.specialistNotificationPreview.message}
+                            </pre>
+                          )}
+                        </div>
+                      )}
 
                       <div style={{
                         flex: 1,

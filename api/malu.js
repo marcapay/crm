@@ -1,0 +1,252 @@
+// API Unificada da MALU | Configurações, Simulador (dryRun), Controle de Atendimento Humano e Fila
+import { checkEvolutionConnection, sendWhatsAppText } from './_malu/evolution.js';
+import { processMaluTurn } from './_malu/engine.js';
+import { MALU_PIPELINES } from './_malu/prompt.js';
+import {
+  getDefaultMaluConfig,
+  getOrCreateConversation,
+  loadMaluStore,
+  markBotMessageSent,
+  normalizePhone,
+  saveMaluStore,
+} from './_malu/store.js';
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  try {
+    const store = await loadMaluStore();
+
+    if (req.method === 'GET') {
+      const action = String(req.query?.action || 'config');
+
+      if (action === 'health') {
+        const evo = await checkEvolutionConnection(store.config?.evolutionInstance);
+        const queue = store.messageQueue || [];
+        return res.status(200).json({
+          success: true,
+          agentEnabled: Boolean(store.config?.enabled),
+          openaiConfigured: Boolean((process.env.OPENAI_API_KEY || '').trim()),
+          evolutionApiKeyConfigured: Boolean((process.env.EVO_API_KEY || '').trim()),
+          webhookSecretConfigured: Boolean((process.env.EVO_WEBHOOK_SECRET || '').trim()),
+          webhookUrl: `${(store.config?.crmBaseUrl || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '')}/api/evolution-webhook`,
+          evolution: evo,
+          queue: {
+            total: queue.length,
+            delivered: queue.filter((q) => q.status === 'delivered').length,
+            failed: queue.filter((q) => q.status === 'failed').length,
+            recentFailures: queue.filter((q) => q.status === 'failed').slice(-10),
+          },
+        });
+      }
+
+      if (action === 'conversations') {
+        const list = Object.values(store.conversations || {}).sort(
+          (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+        );
+        return res.status(200).json({
+          success: true,
+          conversations: list,
+          siteLeadsCount: Object.keys(store.siteLeads || {}).length,
+        });
+      }
+
+      // Default: config (nunca retorna segredos)
+      return res.status(200).json({
+        success: true,
+        config: store.config || getDefaultMaluConfig(),
+        pipelines: MALU_PIPELINES,
+        webhookUrl: `${(store.config?.crmBaseUrl || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '')}/api/evolution-webhook`,
+      });
+    }
+
+    if (req.method === 'POST') {
+      const body = req.body || {};
+      const action = String(body.action || '');
+
+      // 1. Salvar configurações da tela Configurações > Agente
+      if (action === 'save_config') {
+        const incoming = body.config || {};
+        // Nunca aceita nem persiste chaves de API enviadas pelo frontend
+        const {
+          apiKey: _ignored1,
+          openAiApiKey: _ignored2,
+          evoApiKey: _ignored3,
+          ...safeIncoming
+        } = incoming;
+
+        store.config = {
+          ...getDefaultMaluConfig(),
+          ...(store.config || {}),
+          ...safeIncoming,
+          updatedAt: new Date().toISOString(),
+        };
+
+        await saveMaluStore(store);
+        return res.status(200).json({
+          success: true,
+          message: 'Configurações da Malu salvas com sucesso.',
+          config: store.config,
+        });
+      }
+
+      // 2. Simulador da Aba TESTE (100% dryRun — nunca envia WhatsApp real!)
+      if (action === 'simulate') {
+        const text = String(body.text || '').trim();
+        if (!text) {
+          return res.status(400).json({ success: false, error: 'Texto de simulação obrigatório.' });
+        }
+
+        const simPhone = normalizePhone(body.simPhone || '5533900000000');
+        const resetSession = body.reset === true;
+
+        // Trabalha em clone isolado ou sessão de teste dedicada (nunca afeta clientes reais)
+        const simStore = {
+          ...store,
+          config: {
+            ...store.config,
+            ...(body.configOverride || {}),
+          },
+          conversations: {
+            [simPhone]: resetSession
+              ? undefined
+              : store.conversations?.[simPhone]
+                ? JSON.parse(JSON.stringify(store.conversations[simPhone]))
+                : undefined,
+          },
+          siteLeads: store.siteLeads || {},
+        };
+        if (!simStore.conversations[simPhone]) delete simStore.conversations[simPhone];
+
+        const result = await processMaluTurn({
+          store: simStore,
+          phone: simPhone,
+          name: body.simName || 'Cliente Teste (Simulador)',
+          text,
+          origin: body.siteContext ? 'site_simulador' : 'simulador',
+          dryRun: true,
+          siteContextOverride: body.siteContext || null,
+        });
+
+        // Persiste apenas a sessão isolada de teste (para manter memória durante a simulação)
+        store.conversations = store.conversations || {};
+        store.conversations[simPhone] = simStore.conversations[simPhone];
+        await saveMaluStore(store);
+
+        return res.status(200).json({
+          success: true,
+          dryRun: true,
+          replyText: result.replyText,
+          intent: result.intent,
+          maturity: result.maturity,
+          profile: result.profile,
+          exactProperty: result.exactProperty,
+          compatibleProperties: (result.compatibleProperties || []).map((p) => ({
+            code: p.code,
+            title: p.title,
+            neighborhood: p.neighborhood,
+            city: p.city,
+            price: p.price,
+            transaction: p.transaction,
+          })),
+          demandRegistered: result.demandRegistered,
+          kanbanUpdate: result.kanbanUpdate,
+          specialistNotificationPreview: result.specialistNotification || null,
+        });
+      }
+
+      // 3. Limpar sessão do simulador
+      if (action === 'reset_simulator') {
+        const simPhone = normalizePhone(body.simPhone || '5533900000000');
+        if (store.conversations && store.conversations[simPhone]) {
+          delete store.conversations[simPhone];
+          await saveMaluStore(store);
+        }
+        return res.status(200).json({ success: true, message: 'Sessão de teste reiniciada.' });
+      }
+
+      // 4. Controle de Atendimento Humano (Assumir / Pausar / Reativar / Atribuir Corretor)
+      if (action === 'handoff_control') {
+        const phone = normalizePhone(body.phone || '');
+        const mode = String(body.mode || 'pause'); // pause | resume | assign
+        const operatorName = String(body.operatorName || 'Corretor').trim();
+
+        if (!phone) {
+          return res.status(400).json({ success: false, error: 'Telefone obrigatório.' });
+        }
+
+        const conv = getOrCreateConversation(store, phone, { name: body.clientName || 'Cliente' });
+        if (mode === 'pause') {
+          conv.humanPaused = true;
+          conv.status = 'human_paused';
+          conv.assumedBy = operatorName;
+          conv.assumedAt = new Date().toISOString();
+          if (body.assignedBroker) conv.assignedBroker = body.assignedBroker;
+        } else if (mode === 'resume') {
+          conv.humanPaused = false;
+          conv.status = 'active';
+          conv.resumedBy = operatorName;
+          conv.resumedAt = new Date().toISOString();
+        } else if (mode === 'assign') {
+          conv.assignedBroker = body.assignedBroker || operatorName;
+          if (body.assignedBrokerPhone) conv.assignedBrokerPhone = normalizePhone(body.assignedBrokerPhone);
+        }
+
+        conv.updatedAt = new Date().toISOString();
+        await saveMaluStore(store);
+
+        return res.status(200).json({
+          success: true,
+          phone,
+          humanPaused: conv.humanPaused,
+          assumedBy: conv.assumedBy,
+          assignedBroker: conv.assignedBroker,
+          status: conv.status,
+        });
+      }
+
+      // 5. Reprocessar mensagens com falha na fila persistente
+      if (action === 'retry_queue') {
+        const failedItems = (store.messageQueue || []).filter((q) => q.status === 'failed' && q.replyText);
+        let retried = 0;
+        let delivered = 0;
+
+        for (const item of failedItems.slice(0, 10)) {
+          retried += 1;
+          item.attempts = (item.attempts || 0) + 1;
+          const sendRes = await sendWhatsAppText({
+            to: item.remoteJid || item.phone,
+            text: item.replyText,
+            instanceOverride: store.config?.evolutionInstance,
+            provider: store.config?.whatsappProvider || 'evolution',
+          });
+          if (sendRes.ok) {
+            if (sendRes.messageId) markBotMessageSent(store, sendRes.messageId);
+            item.status = 'delivered';
+            item.error = null;
+            delivered += 1;
+          } else {
+            item.error = sendRes.error || 'Falha no reenvio';
+          }
+          item.updatedAt = new Date().toISOString();
+        }
+
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, retried, delivered });
+      }
+
+      return res.status(400).json({ success: false, error: 'Ação inválida.' });
+    }
+
+    return res.status(405).json({ error: 'Method not allowed' });
+  } catch (err) {
+    console.error('[API /api/malu] Error:', err);
+    return res.status(500).json({ success: false, error: err.message || 'Erro interno' });
+  }
+}

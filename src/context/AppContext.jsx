@@ -479,7 +479,11 @@ export const AppProvider = ({ children }) => {
       const defaultPipelines = [
         { id: 'pipe_novo_lead', name: 'Novo Lead / Qualificação' },
         { id: 'pipe_interesse', name: 'Interesse / Oportunidade' },
-        { id: 'pipe_negociacao', name: 'Negociação / Fechamento' }
+        { id: 'pipe_negociacao', name: 'Negociação / Fechamento' },
+        { id: 'pipe_aluguel', name: 'Aluguel' },
+        { id: 'pipe_compra', name: 'Compra' },
+        { id: 'pipe_venda', name: 'Venda (Captação)' },
+        { id: 'pipe_avaliacao', name: 'Avaliação de Imóveis' }
       ];
 
       const defaultColumns = [
@@ -493,18 +497,47 @@ export const AppProvider = ({ children }) => {
 
         { id: 'col_em_negociacao', pipelineId: 'pipe_negociacao', name: 'Em Negociação', color: '#3b82f6' },
         { id: 'col_documentacao', pipelineId: 'pipe_negociacao', name: 'Documentação & Análise', color: '#8b5cf6' },
-        { id: 'col_contrato_fechado', pipelineId: 'pipe_negociacao', name: 'Contrato Assinado / Fechado', color: '#10b981' }
+        { id: 'col_contrato_fechado', pipelineId: 'pipe_negociacao', name: 'Contrato Assinado / Fechado', color: '#10b981' },
+
+        { id: 'col_aluguel_novo', pipelineId: 'pipe_aluguel', name: 'Novo Lead (Aluguel)', color: '#38bdf8' },
+        { id: 'col_aluguel_qualificacao', pipelineId: 'pipe_aluguel', name: 'Qualificação (Inquilino)', color: '#f59e0b' },
+        { id: 'col_aluguel_proprietario', pipelineId: 'pipe_aluguel', name: 'Captação (Proprietário)', color: '#a855f7' },
+        { id: 'col_aluguel_visita', pipelineId: 'pipe_aluguel', name: 'Pronto p/ Visita / Especialista', color: '#10b981' },
+        { id: 'col_aluguel_demanda', pipelineId: 'pipe_aluguel', name: 'Demanda Registrada', color: '#6366f1' },
+
+        { id: 'col_compra_novo', pipelineId: 'pipe_compra', name: 'Novo Lead (Compra)', color: '#38bdf8' },
+        { id: 'col_compra_qualificacao', pipelineId: 'pipe_compra', name: 'Em Qualificação', color: '#f59e0b' },
+        { id: 'col_compra_oportunidade', pipelineId: 'pipe_compra', name: 'Qualificado / Seleção', color: '#a855f7' },
+        { id: 'col_compra_prioritario', pipelineId: 'pipe_compra', name: 'Visita / Proposta / Especialista', color: '#10b981' },
+
+        { id: 'col_venda_novo', pipelineId: 'pipe_venda', name: 'Novo Proprietário', color: '#38bdf8' },
+        { id: 'col_venda_qualificacao', pipelineId: 'pipe_venda', name: 'Levantamento do Imóvel', color: '#f59e0b' },
+        { id: 'col_venda_especialista', pipelineId: 'pipe_venda', name: 'Encaminhado p/ Captação', color: '#10b981' },
+
+        { id: 'col_avaliacao_novo', pipelineId: 'pipe_avaliacao', name: 'Nova Solicitação', color: '#38bdf8' },
+        { id: 'col_avaliacao_triagem', pipelineId: 'pipe_avaliacao', name: 'Triagem (Comercial/Técnica/Judicial)', color: '#f59e0b' },
+        { id: 'col_avaliacao_especialista', pipelineId: 'pipe_avaliacao', name: 'Encaminhado ao Avaliador', color: '#10b981' }
       ];
 
-      const savedPipes = localStorage.getItem('crmbase_pipelines');
-      if (!savedPipes || JSON.parse(savedPipes).length === 0) {
-        localStorage.setItem('crmbase_pipelines', JSON.stringify(defaultPipelines));
-      }
+      const savedPipesRaw = localStorage.getItem('crmbase_pipelines');
+      const savedPipes = savedPipesRaw ? JSON.parse(savedPipesRaw) : [];
+      const mergedPipes = [...savedPipes];
+      defaultPipelines.forEach(dp => {
+        if (!mergedPipes.some(p => p.id === dp.id)) {
+          mergedPipes.push(dp);
+        }
+      });
+      localStorage.setItem('crmbase_pipelines', JSON.stringify(mergedPipes));
 
-      const savedCols = localStorage.getItem('crmbase_columns');
-      if (!savedCols || JSON.parse(savedCols).length === 0) {
-        localStorage.setItem('crmbase_columns', JSON.stringify(defaultColumns));
-      }
+      const savedColsRaw = localStorage.getItem('crmbase_columns');
+      const savedCols = savedColsRaw ? JSON.parse(savedColsRaw) : [];
+      const mergedCols = [...savedCols];
+      defaultColumns.forEach(dc => {
+        if (!mergedCols.some(c => c.id === dc.id)) {
+          mergedCols.push(dc);
+        }
+      });
+      localStorage.setItem('crmbase_columns', JSON.stringify(mergedCols));
 
       // Clean up legacy welcome message with hardcoded options
       const oldWelcome1 = 'Olá, seja bem-vindo! Escolha seu atendimento:\n\n' +
@@ -5362,169 +5395,106 @@ ${fullSearchContext.substring(0, 4000)}
     });
   };
 
-  const simulateAgentResponse = (inputText, fileData = null) => {
-    const isSdrEnabled = localStorage.getItem('crmbase_sdr_enabled') !== 'false';
-    if (!isSdrEnabled) return;
+  const [maluHandoffState, setMaluHandoffState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('araujo_malu_handoff_state');
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [lastSimulationTelemetry, setLastSimulationTelemetry] = useState(null);
 
-    const routeMode = localStorage.getItem('crmbase_sdr_route_mode') || 'ai';
+  const pauseMaluForClient = async (client, operatorName = null) => {
+    if (!client) return;
+    const phone = String(client.phone || client.jid || '').replace(/\D/g, '');
+    const assumedBy = operatorName || profile?.name || 'Corretor';
+    const nextEntry = {
+      humanPaused: true,
+      assumedBy,
+      assumedAt: new Date().toISOString(),
+    };
+    setMaluHandoffState(prev => {
+      const updated = { ...prev, [client.id]: nextEntry, ...(phone ? { [phone]: nextEntry } : {}) };
+      try { localStorage.setItem('araujo_malu_handoff_state', JSON.stringify(updated)); } catch {}
+      return updated;
+    });
+    if (phone) {
+      localStorage.setItem(`crmbase_sdr_paused_${phone}`, '1');
+      fetch('/api/malu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'handoff_control',
+          mode: 'pause',
+          phone,
+          clientName: client.name || 'Cliente',
+          operatorName: assumedBy,
+        }),
+      }).catch(() => {});
+    }
+  };
 
-    const triageRoutedKey = `crmbase_triage_routed_client_teste_agente`;
-    const isRouted = localStorage.getItem(triageRoutedKey) === '1';
+  const resumeMaluForClient = async (client, operatorName = null) => {
+    if (!client) return;
+    const phone = String(client.phone || client.jid || '').replace(/\D/g, '');
+    const resumedBy = operatorName || profile?.name || 'Corretor';
+    const nextEntry = {
+      humanPaused: false,
+      assumedBy: null,
+      resumedBy,
+      resumedAt: new Date().toISOString(),
+    };
+    setMaluHandoffState(prev => {
+      const updated = { ...prev, [client.id]: nextEntry, ...(phone ? { [phone]: nextEntry } : {}) };
+      try { localStorage.setItem('araujo_malu_handoff_state', JSON.stringify(updated)); } catch {}
+      return updated;
+    });
+    if (phone) {
+      localStorage.removeItem(`crmbase_sdr_paused_${phone}`);
+      fetch('/api/malu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'handoff_control',
+          mode: 'resume',
+          phone,
+          operatorName: resumedBy,
+        }),
+      }).catch(() => {});
+    }
+  };
 
-    // Simulate standard WhatsApp network delay (1 second)
-    setTimeout(() => {
-      if (routeMode === 'ai' || routeMode === 'disabled') {
-        if (!isRouted) {
-          let aiMapping = [];
-          try {
-            const saved = localStorage.getItem('crmbase_sdr_ai_mapping');
-            aiMapping = saved ? JSON.parse(saved) : [];
-          } catch (e) {}
-
-          const lowWeightWords = ['ajuda', 'suporte', 'duvida', 'preciso', 'quero', 'favor', 'atendimento'];
-          let bestMatch = null;
-          let highestScore = -1;
-
-          const cleanChoiceText = inputText.trim().toLowerCase();
-          aiMapping.forEach(m => {
-            if (!m.keywords) return;
-            const keywordsList = m.keywords.split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
-            
-            let maxPositionalScoreForRule = 0;
-            let genericMatchesCount = 0;
-            let specificMatchesCount = 0;
-
-            keywordsList.forEach((kw, posIdx) => {
-              if (!kw) return;
-              if (cleanChoiceText.includes(kw)) {
-                const posWeight = Math.max(10, 100 - (posIdx * 10));
-                const isLowWeight = lowWeightWords.includes(kw);
-                const finalScore = isLowWeight ? 5 : (posWeight + kw.length * 2);
-
-                if (isLowWeight) {
-                  genericMatchesCount++;
-                } else {
-                  specificMatchesCount++;
-                }
-
-                if (finalScore > maxPositionalScoreForRule) {
-                  maxPositionalScoreForRule = finalScore;
-                }
-              }
-            });
-
-            const totalRuleScore = maxPositionalScoreForRule + (specificMatchesCount * 50) + genericMatchesCount;
-
-            if (totalRuleScore > highestScore && totalRuleScore > 0) {
-              highestScore = totalRuleScore;
-              bestMatch = m;
-            }
-          });
-
-          if (bestMatch && highestScore > 0) {
-            localStorage.setItem(triageRoutedKey, '1');
-            let newStatus = 'Pessoal';
-            try {
-              const savedCols = localStorage.getItem('crmbase_columns');
-              if (savedCols) {
-                const cols = JSON.parse(savedCols);
-                const matchedCol = cols.find(c => c.id === bestMatch.columnId);
-                if (matchedCol) {
-                  const savedPipes = localStorage.getItem('crmbase_pipelines');
-                  const pipes = savedPipes ? JSON.parse(savedPipes) : [];
-                  const matchedPipe = pipes.find(p => p.id === matchedCol.pipelineId);
-                  if (matchedPipe) newStatus = matchedPipe.name;
-                }
-              }
-            } catch (e) {}
-
-            setRawClients(prev => prev.map(c => c.id === 'client_teste_agente' ? { ...c, status: newStatus } : c));
-            setKanbanCards(prevCards => {
-              const exists = prevCards.some(card => card.clientId === 'client_teste_agente');
-              if (!exists) {
-                return [...prevCards, {
-                  id: 'k_wa_teste_simulador',
-                  clientId: 'client_teste_agente',
-                  title: '🤖 Chat de Teste (Simulador) - Novo Registro',
-                  desc: 'Cliente de teste do agente simulador.\n\n(Roteado via triagem de departamento)',
-                  column: bestMatch.columnId,
-                  priority: 'Média',
-                  date: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-                }];
-              } else {
-                return prevCards.map(card => card.clientId === 'client_teste_agente' ? { ...card, column: bestMatch.columnId } : card);
-              }
-            });
-          }
-        }
-        // ALWAYS generate AI agent response for every message in AI mode!
-        generateSimulatedAiReply(inputText, 'client_teste_agente', fileData);
-      } else if (!isRouted) {
-        let targetColumnId = '';
-        const cleanChoiceText = inputText.trim().toLowerCase();
-
-        if (routeMode === 'static') {
-          let staticMapping = [];
-          try {
-            const saved = localStorage.getItem('crmbase_sdr_static_mapping');
-            staticMapping = saved ? JSON.parse(saved) : [];
-          } catch (e) {}
-
-          const match = staticMapping.find(m => m.key && m.key.trim().toLowerCase() === cleanChoiceText);
-          if (match) {
-            targetColumnId = match.columnId;
-          }
-        }
-
-        if (targetColumnId) {
-          localStorage.setItem(triageRoutedKey, '1');
-          let newStatus = 'Pessoal';
-          try {
-            const savedCols = localStorage.getItem('crmbase_columns');
-            if (savedCols) {
-              const cols = JSON.parse(savedCols);
-              const matchedCol = cols.find(c => c.id === targetColumnId);
-              if (matchedCol) {
-                const savedPipes = localStorage.getItem('crmbase_pipelines');
-                const pipes = savedPipes ? JSON.parse(savedPipes) : [];
-                const matchedPipe = pipes.find(p => p.id === matchedCol.pipelineId);
-                if (matchedPipe) newStatus = matchedPipe.name;
-              }
-            }
-          } catch (e) {}
-
-          setRawClients(prev => prev.map(c => c.id === 'client_teste_agente' ? { ...c, status: newStatus } : c));
-          setKanbanCards(prevCards => {
-            const exists = prevCards.some(card => card.clientId === 'client_teste_agente');
-            if (!exists) {
-              return [...prevCards, {
-                id: 'k_wa_teste_simulador',
-                clientId: 'client_teste_agente',
-                title: '🤖 Chat de Teste (Simulador) - Novo Registro',
-                desc: 'Cliente de teste do agente simulador.',
-                column: targetColumnId,
-                priority: 'Média',
-                date: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
-              }];
-            } else {
-              return prevCards.map(card => card.clientId === 'client_teste_agente' ? { ...card, column: targetColumnId } : card);
-            }
-          });
-        } else if (routeMode === 'static') {
-          let welcomeMessage = localStorage.getItem('crmbase_sdr_welcome') || 'Olá! Seja bem-vindo.';
-          setChats(prev => ({
-            ...prev,
-            client_teste_agente: [...(prev.client_teste_agente || []), {
-              id: `m_sim_response_${Date.now()}`,
-              sender: 'user',
-              text: welcomeMessage,
-              time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              timestamp: Math.floor(Date.now() / 1000)
-            }]
-          }));
+  const simulateAgentResponse = async (inputText, fileData = null, siteContext = null) => {
+    try {
+      const res = await fetch('/api/malu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'simulate',
+          text: inputText,
+          simPhone: '5533900000000',
+          simName: 'Cliente Teste (Simulador)',
+          siteContext: siteContext || undefined,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.replyText) {
+          setLastSimulationTelemetry(data);
+          dispatchAiReply('client_teste_agente', data.replyText);
+          return;
         }
       }
-    }, 1000);
+    } catch (err) {
+      console.warn('[MALU Simulador] Fallback local:', err.message);
+    }
+
+    // Fallback seguro caso /api/malu não esteja disponível em dev local puro do Vite
+    dispatchAiReply(
+      'client_teste_agente',
+      'Olá! Seja bem-vindo à Araújo Imóveis! Meu nome é Malu. É um prazer atender você! Como posso ajudar hoje?'
+    );
   };
 
   const sendMessage = (clientId, text, file = null, senderName = null, quotedMessage = null) => {
@@ -5551,6 +5521,14 @@ ${fullSearchContext.substring(0, 4000)}
 
       simulateAgentResponse(text, file);
       return;
+    }
+
+    // Se um corretor/operador respondeu no CRM, suspende imediatamente a Malu para não disputar atendimento
+    if (senderName !== 'Sistema' && senderName !== 'Malu') {
+      const targetClient = clientsRef.current.find(c => c.id === clientId);
+      if (targetClient) {
+        pauseMaluForClient(targetClient, senderName || profile?.name || 'Corretor');
+      }
     }
 
     const userMsg = {
@@ -6217,7 +6195,12 @@ ${fullSearchContext.substring(0, 4000)}
       setImoveisVistorias,
       saveImovelVistoria,
       safeStorageSet,
-      sanitizeForStorage
+      sanitizeForStorage,
+      maluHandoffState,
+      lastSimulationTelemetry,
+      setLastSimulationTelemetry,
+      pauseMaluForClient,
+      resumeMaluForClient
     }}>
       {children}
     </AppContext.Provider>
