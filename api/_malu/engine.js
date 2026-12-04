@@ -70,30 +70,43 @@ function isRequestingHuman(text) {
 }
 
 // 4. Extração de código de referência do imóvel / site
-export function extractPropertyReference(text) {
+export function extractPropertyReference(text, awaitingPropertyCode = false) {
   const raw = String(text || '');
-  const codeMatch = raw.match(/(?:\[Ref:\s*#?|#|\b)((?:IM|AI)-\d{3,5})\b/i);
+  const codeMatch = raw.match(/(?:\[Ref:\s*#?|#|\b)((?:IM|AI)[\s-]?\d{3,5})\b/i);
   const linkMatch = raw.match(/https?:\/\/[^\s]*araujoimoveiscaratinga\.com\.br\/imoveis\/([^\s?#]+)/i);
   const refTagMatch = raw.match(/\[Ref:\s*([A-Z0-9_-]+)\]/i);
 
+  let code = codeMatch ? codeMatch[1].toUpperCase().replace(/\s+/, '-') : '';
+  if (!code && awaitingPropertyCode) {
+    const bareNum = raw.trim().match(/^#?0*(\d{1,5})$/);
+    if (bareNum) {
+      code = `IM-${bareNum[1].padStart(4, '0')}`;
+    }
+  }
+
   return {
-    code: codeMatch ? codeMatch[1].toUpperCase() : '',
+    code,
     propertyIdFromUrl: linkMatch ? linkMatch[1] : '',
     refTag: refTagMatch ? refTagMatch[1].toUpperCase() : '',
   };
 }
 
-// 5. Extração de atributos imobiliários da mensagem (sem sobrescrever o que já existe se não mencionado)
+function mentionedSawOnSite(text) {
+  const t = norm(text);
+  return /(vi no site|v[iu] no site|no site de voces|anuncio no site|anuncio do site|no site|vi um imovel|vi uma casa|vi um apartamento)/.test(t);
+}
+
+// 5. Extração de atributos imobiliários da mensagem (tolerante a erros de digitação, sem sobrescrever o que já existe)
 export function extractProfileFromText(text, currentProfile = {}) {
   const t = norm(text);
   const next = { ...currentProfile };
 
-  // Tipo de imóvel
+  // Tipo de imóvel (com tolerância a erros de digitação)
   const typePatterns = [
-    { rx: /\b(apartamento|apto|ap\b)/, val: 'Apartamento' },
-    { rx: /\b(casa|sobrado|residencia)/, val: 'Casa' },
-    { rx: /\b(cobertura)/, val: 'Cobertura' },
-    { rx: /\b(lote|terreno|loteamento)/, val: 'Terreno' },
+    { rx: /\b(apartamento|apartameto|apartamnto|apto|ap\b)/, val: 'Apartamento' },
+    { rx: /\b(casa|caza|kasa|sobrado|residencia)/, val: 'Casa' },
+    { rx: /\b(cobertura|cobertra)/, val: 'Cobertura' },
+    { rx: /\b(lote|terreno|tereno|loteamento)/, val: 'Terreno' },
     { rx: /\b(sala comercial|loja|galpao|ponto comercial|comercial)/, val: 'Comercial' },
     { rx: /\b(chacara|sitio|fazenda|rural)/, val: 'Rural / Chácara' },
   ];
@@ -104,40 +117,40 @@ export function extractProfileFromText(text, currentProfile = {}) {
     }
   }
 
-  // Cidade e bairros conhecidos de Caratinga e região
-  const cidades = ['caratinga', 'ipatinga', 'manhuacu', 'inhapim', 'ubaporanga', 'piedade de caratinga'];
+  // Cidade e bairros conhecidos de Caratinga e região (com tolerância a erros comuns)
+  const cidades = [
+    { rx: /caratinga|karatinga/, val: 'Caratinga' },
+    { rx: /ipatinga/, val: 'Ipatinga' },
+    { rx: /manhuacu/, val: 'Manhuaçu' },
+    { rx: /inhapim/, val: 'Inhapim' },
+    { rx: /ubaporanga/, val: 'Ubaporanga' },
+  ];
   for (const c of cidades) {
-    if (t.includes(c)) {
-      next.cidade = c
-        .split(' ')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
+    if (c.rx.test(t)) {
+      next.cidade = c.val;
       break;
     }
   }
 
   const bairros = [
-    'centro',
-    'esplanada',
-    'santa zita',
-    'limoeiro',
-    'das gracas',
-    'belvedere',
-    'saladino',
-    'nossa senhora aparecida',
-    'santa cruz',
-    'zacarias',
-    'anapolis',
-    'santo antonio',
-    'esperanca',
-    'portelinha',
+    { rx: /\b(centro|sentro)\b/, val: 'Centro' },
+    { rx: /esplanada|esplanda|esplnada/, val: 'Esplanada' },
+    { rx: /santa zita|sta zita/, val: 'Santa Zita' },
+    { rx: /limoeiro|limoero/, val: 'Limoeiro' },
+    { rx: /das gracas|gracas/, val: 'Das Graças' },
+    { rx: /belvedere|belveder/, val: 'Belvedere' },
+    { rx: /saladino/, val: 'Saladino' },
+    { rx: /nossa senhora aparecida|aparecida/, val: 'Nossa Senhora Aparecida' },
+    { rx: /santa cruz/, val: 'Santa Cruz' },
+    { rx: /zacarias/, val: 'Zacarias' },
+    { rx: /anapolis/, val: 'Anápolis' },
+    { rx: /santo antonio/, val: 'Santo Antônio' },
+    { rx: /esperanca/, val: 'Esperança' },
+    { rx: /portelinha/, val: 'Portelinha' },
   ];
   for (const b of bairros) {
-    if (t.includes(b)) {
-      next.bairro = b
-        .split(' ')
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
+    if (b.rx.test(t)) {
+      next.bairro = b.val;
       break;
     }
   }
@@ -319,8 +332,8 @@ export function classifyIntentAndRoute(text, conv, matchedProperty, config) {
     };
   }
 
-  // Aluguel (Inquilino procurando)
-  if (/(alugar|aluguel|locacao|inquilino|mensal)/.test(fullContext) || conv.siteContext?.finalidade === 'alugar') {
+  // Aluguel (Inquilino procurando — com tolerância a erros de digitação)
+  if (/(alugar|aluguel|alugue|aluga|locacao|locasao|inquilino|mensal)/.test(fullContext) || conv.siteContext?.finalidade === 'alugar') {
     return {
       intent: 'aluguel_inquilino',
       demandLabel: 'Aluguel — Busca de Imóvel',
@@ -332,9 +345,9 @@ export function classifyIntentAndRoute(text, conv, matchedProperty, config) {
     };
   }
 
-  // Compra / Lançamentos
+  // Compra / Lançamentos (com tolerância a erros de digitação)
   if (
-    /(comprar|compra|financiamento|financiar|a vista|loteamento|lancamento|investimento|imovel na planta)/.test(
+    /(comprar|compra|conpra|comrpa|financiamento|financiar|a vista|loteamento|lancamento|investimento|imovel na planta)/.test(
       fullContext
     ) ||
     conv.siteContext?.finalidade === 'comprar'
@@ -544,6 +557,30 @@ function buildFallbackReply({
     const bairro = exactProperty.neighborhood ? ` no bairro ${exactProperty.neighborhood}` : '';
     const valor = exactProperty.price ? ` (${formatBRL(exactProperty.price)})` : '';
     return `Olá! Tudo bem? Meu nome é Malu, da Araújo Imóveis. Vi que você se interessou pelo ${tipo}${bairro}${valor} (cód. ${exactProperty.code}). Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
+  }
+
+  // Caso cliente já estava conversando e acabou de identificar o imóvel (código, link ou bairro)
+  if (!isFirstReply && exactProperty && conv.justIdentifiedProperty) {
+    const tipo = (exactProperty.type || 'imóvel').toLowerCase();
+    const bairro = exactProperty.neighborhood ? ` no bairro ${exactProperty.neighborhood}` : '';
+    const valor = exactProperty.price ? ` — ${formatBRL(exactProperty.price)}` : '';
+    const specs = [
+      exactProperty.bedrooms ? `${exactProperty.bedrooms} quarto(s)` : '',
+      exactProperty.parkingSpots ? `${exactProperty.parkingSpots} vaga(s)` : '',
+      exactProperty.area ? `${exactProperty.area}m²` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    return `Localizei aqui! É o ${tipo} "${exactProperty.title}"${bairro}${valor} (cód. ${exactProperty.code})${specs ? `, com ${specs}` : ''}. Ele está ${exactProperty.status || 'Disponível'}. Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
+  }
+
+  // Cliente mencionou que viu um imóvel no site sem informar código nem link
+  if (conv.askingForPropertyCode) {
+    const tipoTexto = profile.tipoImovel ? profile.tipoImovel.toLowerCase() : 'imóvel';
+    const art = tipoTexto === 'casa' || tipoTexto === 'cobertura' ? 'da' : 'do';
+    const pron = tipoTexto === 'casa' || tipoTexto === 'cobertura' ? 'ela' : 'ele';
+    const introSite = isFirstReply ? 'Olá! Tudo bem? Meu nome é Malu, da Araújo Imóveis. ' : '';
+    return `${introSite}Claro! Você consegue me informar o código ${art} ${tipoTexto} que viu em nosso site? Se preferir, pode me enviar o link ou informar o bairro onde ${pron} fica, para que eu possa localizar o imóvel e ajudar você.`;
   }
 
   // Demanda administrativa / manutenção / financeiro
@@ -798,8 +835,14 @@ export async function processMaluTurn({
   }
 
   // 1. Extrair referência de imóvel e atributos do perfil
-  const ref = extractPropertyReference(text);
-  const effectiveCode = ref.code || conv.siteContext?.codigoImovel || conv.extractedProfile?.codigoImovel || '';
+  const ref = extractPropertyReference(text, Boolean(conv.awaitingPropertyCode));
+  const effectiveCode =
+    ref.code ||
+    ref.propertyIdFromUrl ||
+    conv.siteContext?.codigoImovel ||
+    conv.extractedProfile?.codigoImovel ||
+    '';
+  const prevCode = conv.extractedProfile?.codigoImovel || '';
   const mergedProfile = extractProfileFromText(text, {
     ...conv.extractedProfile,
     ...(conv.siteContext
@@ -817,7 +860,7 @@ export async function processMaluTurn({
   // 2. Consultar base de imóveis ao vivo no CRM
   const liveProperties = await fetchLivePropertiesFromCloud();
 
-  // Primeiro tenta localizar imóvel exato por código
+  // Primeiro tenta localizar imóvel exato por código ou ID do link
   let { exact: exactProperty, compatible: compatibleProperties } = findCompatibleProperties(
     liveProperties,
     conv.intent,
@@ -825,7 +868,26 @@ export async function processMaluTurn({
     effectiveCode
   );
 
+  // Se estava aguardando código e cliente informou bairro (sem código), tenta localizar único imóvel compatível
+  if (!exactProperty && conv.awaitingPropertyCode && mergedProfile.bairro) {
+    const byBairro = liveProperties.filter(
+      (p) =>
+        p &&
+        String(p.status || 'Disponível').toLowerCase() === 'disponível' &&
+        norm(p.neighborhood).includes(norm(mergedProfile.bairro)) &&
+        (!mergedProfile.tipoImovel || norm(p.type).includes(norm(mergedProfile.tipoImovel)))
+    );
+    if (byBairro.length === 1) {
+      exactProperty = byBairro[0];
+      compatibleProperties = [byBairro[0]];
+    }
+  }
+
+  conv.justIdentifiedProperty = Boolean(exactProperty && exactProperty.code !== prevCode);
+  conv.askingForPropertyCode = false;
+
   if (exactProperty) {
+    conv.awaitingPropertyCode = false;
     mergedProfile.codigoImovel = exactProperty.code;
     mergedProfile.tituloImovel = exactProperty.title;
     mergedProfile.tipoImovel = exactProperty.type || mergedProfile.tipoImovel;
@@ -834,6 +896,9 @@ export async function processMaluTurn({
     mergedProfile.faixaValor = formatBRL(exactProperty.price) || mergedProfile.faixaValor;
     mergedProfile.linkImovel =
       mergedProfile.linkImovel || `https://www.araujoimoveiscaratinga.com.br/imoveis/${exactProperty.id}`;
+  } else if (mentionedSawOnSite(text) && !effectiveCode) {
+    conv.awaitingPropertyCode = true;
+    conv.askingForPropertyCode = true;
   }
 
   // 3. Classificar intenção principal e pipeline/etapa do Kanban
@@ -855,18 +920,42 @@ export async function processMaluTurn({
     matchedProperty: exactProperty,
   });
 
-  // 5. Atualiza etapa no Kanban conforme evolução real (sem inventar visita/proposta e sem sobrescrever corretor)
+  // 5. Atualiza etapa no Kanban conforme evolução real (sem regredir para Novo Lead e sem inventar visita/proposta)
   let targetColumnId = intentInfo.columnId;
   let targetColumnName = intentInfo.columnName;
-  if (maturity.level === 4 && !intentInfo.isAdministrative) {
+  let nextStageKey = 'NOVO_LEAD';
+  let nextStageRank = 0;
+
+  if (intentInfo.intent === 'indefinido') {
+    nextStageKey = 'NOVO_LEAD';
+    nextStageRank = 0;
+  } else if (maturity.level >= 3 && !intentInfo.isAdministrative) {
+    nextStageKey = 'QUALIFICADO';
+    nextStageRank = 2;
     const pipe = MALU_PIPELINES.find((p) => p.id === intentInfo.pipelineId);
     if (pipe) {
-      const specialistCol = pipe.columns.find((c) => /especialista|prioritario|visita|avaliador/i.test(c.name));
-      if (specialistCol) {
-        targetColumnId = specialistCol.id;
-        targetColumnName = specialistCol.name;
+      const targetCol =
+        maturity.level === 4
+          ? pipe.columns.find((c) => /especialista|prioritario|visita|avaliador/i.test(c.name))
+          : pipe.columns.find((c) => /qualificado|selecao|especialista|triagem/i.test(c.name));
+      if (targetCol) {
+        targetColumnId = targetCol.id;
+        targetColumnName = targetCol.name;
       }
     }
+  } else {
+    nextStageKey = 'EM_ATENDIMENTO';
+    nextStageRank = 1;
+  }
+
+  // Preserva progressão: nunca retorna um card já avançado para Novo Lead na mesma demanda
+  const prevStageRank = Number(conv.stageRank || 0);
+  const samePipeline = conv.pipelineId === intentInfo.pipelineId;
+  if (samePipeline && prevStageRank > nextStageRank && conv.columnId) {
+    nextStageRank = prevStageRank;
+    nextStageKey = conv.stageKey || nextStageKey;
+    targetColumnId = conv.columnId;
+    targetColumnName = conv.columnName || targetColumnName;
   }
 
   // 6. Registrar demanda de locação automaticamente quando não há imóvel compatível e cliente deu perfil mínimo
@@ -1000,6 +1089,8 @@ export async function processMaluTurn({
   conv.pipelineName = intentInfo.pipelineName;
   conv.columnId = targetColumnId;
   conv.columnName = targetColumnName;
+  conv.stageKey = nextStageKey;
+  conv.stageRank = nextStageRank;
   conv.maturityLevel = maturity.level;
   conv.maturityCode = maturity.code;
   if (maturity.shouldOfferSpecialist) {

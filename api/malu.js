@@ -21,7 +21,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const store = await loadMaluStore();
+    const store = await loadMaluStore({ forceRefresh: true });
 
     if (req.method === 'GET') {
       const action = String(req.query?.action || 'config');

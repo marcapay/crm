@@ -29,7 +29,7 @@ export default async function handler(req, res) {
 
   // GET — Monitoramento da conexão, fila e status da Malu (sem expor chaves!)
   if (req.method === 'GET') {
-    const store = await loadMaluStore();
+    const store = await loadMaluStore({ forceRefresh: true });
     const evoHealth = await checkEvolutionConnection(store.config?.evolutionInstance);
     const queue = store.messageQueue || [];
 
@@ -65,7 +65,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, ignored: true, reason: parsed.reason });
     }
 
-    const store = await loadMaluStore();
+    const store = await loadMaluStore({ forceRefresh: true });
     const config = store.config;
 
     // 2. Ignorar grupos do WhatsApp por padrão
@@ -92,8 +92,32 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, ignored: true, reason: 'bot_echo_prevented' });
       }
 
-      // Resposta humana enviada fora da plataforma (WhatsApp Web / celular)
       const conv = getOrCreateConversation(store, parsed.phone, { remoteJid: parsed.remoteJid });
+      // Verifica se o fromMe é eco da própria resposta recém-enviada pela Malu (race condition da Evolution)
+      const normIncoming = String(parsed.text || '').trim().toLowerCase();
+      const nowMs = Date.now();
+      const recentBotEcho =
+        conv &&
+        normIncoming &&
+        ((conv.lastBotReplyText &&
+          conv.lastBotReplyText.trim().toLowerCase() === normIncoming &&
+          nowMs - Number(conv.lastBotReplyAt || 0) < 120_000) ||
+          (conv.messages || [])
+            .slice(-6)
+            .some(
+              (m) =>
+                m.sender === 'malu' &&
+                String(m.text || '').trim().toLowerCase() === normIncoming &&
+                nowMs - new Date(m.timestamp || 0).getTime() < 120_000
+            ));
+
+      if (recentBotEcho) {
+        if (parsed.messageId) markBotMessageSent(store, parsed.messageId);
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, ignored: true, reason: 'bot_echo_text_prevented' });
+      }
+
+      // Resposta humana real enviada fora da plataforma (WhatsApp Web / celular)
       if (conv) {
         if (parsed.text) {
           conv.messages.push({
@@ -182,6 +206,13 @@ export default async function handler(req, res) {
     }
 
     queueEntry.replyText = result.replyText;
+
+    // Persiste lastBotReplyText ANTES do envio para neutralizar race condition do webhook fromMe
+    if (result.conversation) {
+      result.conversation.lastBotReplyText = result.replyText;
+      result.conversation.lastBotReplyAt = Date.now();
+    }
+    await saveMaluStore(store);
 
     // 7. Enviar resposta ao cliente diretamente via Evolution API
     const sendRes = await sendWhatsAppText({

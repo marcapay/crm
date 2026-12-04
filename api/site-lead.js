@@ -19,7 +19,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
-    const store = await loadMaluStore();
+    const store = await loadMaluStore({ forceRefresh: true });
     return res.status(200).json({
       success: true,
       count: Object.keys(store.siteLeads || {}).length,
@@ -40,7 +40,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ success: false, error: 'Telefone válido é obrigatório.' });
     }
 
-    const store = await loadMaluStore();
+    const store = await loadMaluStore({ forceRefresh: true });
     const siteContext = {
       nome: nome || 'Cliente Site',
       telefone: phone,
