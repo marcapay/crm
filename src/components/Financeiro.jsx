@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { useApp } from '../context/AppContext';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Wallet,
   Plus,
@@ -9,13 +8,12 @@ import {
   FileText,
   Trash2,
   Edit,
-  ArrowUpRight,
-  ArrowDownRight,
   User,
-  Filter,
-  CheckCircle,
-  XCircle,
-  Clock
+  UploadCloud,
+  Image as ImageIcon,
+  X,
+  Download,
+  ExternalLink
 } from 'lucide-react';
 
 export default function Financeiro() {
@@ -24,71 +22,131 @@ export default function Financeiro() {
   const [quickInput, setQuickInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
 
-  // Persistência em localStorage com carga inicial
+  // Persistência limpa em localStorage (sem dados fictícios)
   const [transactions, setTransactions] = useState(() => {
     try {
-      const saved = localStorage.getItem('araujo_financeiro_transactions_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
+      const savedV2 = localStorage.getItem('araujo_financeiro_transactions_v2');
+      if (savedV2) {
+        const parsed = JSON.parse(savedV2);
         if (Array.isArray(parsed)) return parsed;
       }
-    } catch (_) {}
-    return [
-      {
-        id: 'tx_1',
-        description: '4 Adesivos Vende -se Juart',
-        person: 'Reginaldo',
-        type: 'saida', // 'entrada' | 'saida'
-        dueDate: '11/07/2026',
-        status: 'Pago',
-        value: 70.00,
-        hasDoc: true,
-        docName: 'comprovante_adesivos.pdf'
-      },
-      {
-        id: 'tx_2',
-        description: 'Dominio hostinge...',
-        person: 'MARCELO MARQUES',
-        type: 'saida',
-        dueDate: '07/06/2026',
-        status: 'Pago',
-        value: 39.00,
-        hasDoc: true,
-        docName: 'comprovante_hostinger.pdf'
+      // Migra eventuais lançamentos reais da v1, removendo os 2 registros fictícios (tx_1 e tx_2)
+      const savedV1 = localStorage.getItem('araujo_financeiro_transactions_v1');
+      if (savedV1) {
+        const parsedV1 = JSON.parse(savedV1);
+        if (Array.isArray(parsedV1)) {
+          const cleaned = parsedV1.filter(
+            (t) => t && t.id !== 'tx_1' && t.id !== 'tx_2'
+          );
+          localStorage.setItem('araujo_financeiro_transactions_v2', JSON.stringify(cleaned));
+          localStorage.removeItem('araujo_financeiro_transactions_v1');
+          return cleaned;
+        }
       }
-    ];
+    } catch (_) {}
+    return [];
   });
 
   useEffect(() => {
     try {
-      localStorage.setItem('araujo_financeiro_transactions_v1', JSON.stringify(transactions));
+      localStorage.setItem('araujo_financeiro_transactions_v2', JSON.stringify(transactions));
     } catch (_) {}
   }, [transactions]);
 
   const [showNewModal, setShowNewModal] = useState(false);
+  const [editingTxId, setEditingTxId] = useState(null);
   const [newDesc, setNewDesc] = useState('');
   const [newPerson, setNewPerson] = useState('');
   const [newType, setNewType] = useState('saida');
   const [newValue, setNewValue] = useState('');
   const [newDueDate, setNewDueDate] = useState('');
   const [newStatus, setNewStatus] = useState('Pago');
+  const [newAttachments, setNewAttachments] = useState([]);
+  const [viewingDocsTx, setViewingDocsTx] = useState(null);
+  const modalFileInputRef = useRef(null);
+
+  const openNewModal = () => {
+    setEditingTxId(null);
+    setNewDesc('');
+    setNewPerson('');
+    setNewType('saida');
+    setNewValue('');
+    setNewDueDate('');
+    setNewStatus('Pago');
+    setNewAttachments([]);
+    setShowNewModal(true);
+  };
+
+  const openEditModal = (tx) => {
+    setEditingTxId(tx.id);
+    setNewDesc(tx.description || '');
+    setNewPerson(tx.person || '');
+    setNewType(tx.type || 'saida');
+    setNewValue(tx.value !== undefined && tx.value !== null ? String(tx.value) : '');
+    setNewDueDate(tx.dueDate || '');
+    setNewStatus(tx.status || 'Pago');
+    setNewAttachments(Array.isArray(tx.attachments) ? tx.attachments : []);
+    setShowNewModal(true);
+  };
+
+  const handleUploadAttachments = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    const readFile = (file) =>
+      new Promise((resolve) => {
+        if (file.size > 10 * 1024 * 1024) {
+          alert(`O arquivo "${file.name}" excede 10MB e foi ignorado.`);
+          resolve(null);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const sizeStr =
+            file.size / 1024 > 1024
+              ? `${(file.size / (1024 * 1024)).toFixed(1)} MB`
+              : `${Math.max(1, Math.round(file.size / 1024))} KB`;
+          resolve({
+            id: `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            type: file.type || 'application/octet-stream',
+            isImage: file.type.startsWith('image/'),
+            size: sizeStr,
+            dataUrl: ev.target.result,
+            uploadedAt: new Date().toLocaleDateString('pt-BR')
+          });
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+
+    const loaded = (await Promise.all(files.map(readFile))).filter(Boolean);
+    if (loaded.length > 0) {
+      setNewAttachments((prev) => [...prev, ...loaded]);
+    }
+    if (modalFileInputRef.current) modalFileInputRef.current.value = '';
+  };
+
+  const handleRemoveAttachment = (attId) => {
+    setNewAttachments((prev) => prev.filter((a) => a.id !== attId));
+  };
 
   // Calculations
   const totalEntradas = transactions
     .filter((t) => t.type === 'entrada' && t.status === 'Pago')
-    .reduce((sum, t) => sum + t.value, 0);
+    .reduce((sum, t) => sum + (Number(t.value) || 0), 0);
 
   const totalEntradasPendentes = transactions
     .filter((t) => t.type === 'entrada' && t.status !== 'Pago')
-    .reduce((sum, t) => sum + t.value, 0);
+    .reduce((sum, t) => sum + (Number(t.value) || 0), 0);
 
   const totalSaidas = transactions
     .filter((t) => t.type === 'saida' && t.status === 'Pago')
-    .reduce((sum, t) => sum + t.value, 0);
+    .reduce((sum, t) => sum + (Number(t.value) || 0), 0);
 
   const totalSaidasPendentes = transactions
     .filter((t) => t.type === 'saida' && t.status !== 'Pago')
-    .reduce((sum, t) => sum + t.value, 0);
+    .reduce((sum, t) => sum + (Number(t.value) || 0), 0);
 
   const saldoCaixa = totalEntradas - totalSaidas;
   const previsaoAcumulada = (totalEntradas + totalEntradasPendentes) - (totalSaidas + totalSaidasPendentes);
@@ -98,58 +156,77 @@ export default function Financeiro() {
     e.preventDefault();
     if (!quickInput.trim()) return;
 
-    // Parse simple text or add standard transaction
+    const valueMatch = quickInput.match(/(?:r\$\s*)?(\d+(?:[.,]\d{1,2})?)/i);
+    const parsedVal = valueMatch ? parseFloat(valueMatch[1].replace(',', '.')) : 0;
+    const isEntrada = /\b(receb|entrada|aluguel recebido|comiss|venda|pix recebido)\b/i.test(quickInput);
+
     const newTx = {
       id: `tx_${Date.now()}`,
-      description: quickInput,
-      person: 'Usuário',
-      type: 'saida',
+      description: quickInput.trim(),
+      person: 'Não especificado',
+      type: isEntrada ? 'entrada' : 'saida',
       dueDate: new Date().toLocaleDateString('pt-BR'),
       status: 'Pago',
-      value: 50.00,
-      hasDoc: false
+      value: isNaN(parsedVal) ? 0 : parsedVal,
+      hasDoc: false,
+      attachments: []
     };
 
     setTransactions([newTx, ...transactions]);
     setQuickInput('');
   };
 
-  const handleCreateTransaction = (e) => {
+  const handleSaveTransaction = (e) => {
     e.preventDefault();
     if (!newDesc.trim() || !newValue) return;
 
-    const newTx = {
-      id: `tx_${Date.now()}`,
-      description: newDesc,
-      person: newPerson || 'Não especificado',
+    const parsedValue = parseFloat(String(newValue).replace(',', '.'));
+    if (isNaN(parsedValue)) return;
+
+    const payload = {
+      description: newDesc.trim(),
+      person: newPerson.trim() || 'Não especificado',
       type: newType,
-      dueDate: newDueDate || new Date().toLocaleDateString('pt-BR'),
+      dueDate: newDueDate.trim() || new Date().toLocaleDateString('pt-BR'),
       status: newStatus,
-      value: parseFloat(newValue),
-      hasDoc: false
+      value: parsedValue,
+      hasDoc: newAttachments.length > 0,
+      docName: newAttachments[0]?.name || '',
+      attachments: newAttachments
     };
 
-    setTransactions([newTx, ...transactions]);
+    if (editingTxId) {
+      setTransactions((prev) =>
+        prev.map((t) => (t.id === editingTxId ? { ...t, ...payload } : t))
+      );
+    } else {
+      setTransactions((prev) => [{ id: `tx_${Date.now()}`, ...payload }, ...prev]);
+    }
+
     setShowNewModal(false);
+    setEditingTxId(null);
     setNewDesc('');
     setNewPerson('');
     setNewValue('');
     setNewDueDate('');
+    setNewAttachments([]);
   };
 
   const handleDelete = (id) => {
-    setTransactions(transactions.filter((t) => t.id !== id));
+    if (!window.confirm('Deseja realmente excluir esta transação?')) return;
+    setTransactions((prev) => prev.filter((t) => t.id !== id));
   };
 
   // Filter transactions
   const filteredTransactions = transactions.filter((t) => {
     const matchesSearch =
-      t.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      t.person.toLowerCase().includes(searchTerm.toLowerCase());
+      (t.description || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (t.person || '').toLowerCase().includes(searchTerm.toLowerCase());
 
+    const hasAttachments = Boolean(t.hasDoc || (Array.isArray(t.attachments) && t.attachments.length > 0));
     if (filterType === 'entradas') return matchesSearch && t.type === 'entrada';
     if (filterType === 'saidas') return matchesSearch && t.type === 'saida';
-    if (filterType === 'docs') return matchesSearch && t.hasDoc;
+    if (filterType === 'docs') return matchesSearch && hasAttachments;
     return matchesSearch;
   });
 
@@ -168,11 +245,7 @@ export default function Financeiro() {
         </div>
 
         <div style={styles.topActions}>
-          <button type="button" className="btn btn-secondary" style={styles.btnSecondary} onClick={() => setShowNewModal(true)}>
-            <Paperclip size={15} />
-            <span>+ Documento</span>
-          </button>
-          <button type="button" className="btn btn-primary" style={styles.btnPrimary} onClick={() => setShowNewModal(true)}>
+          <button type="button" className="btn btn-primary" style={styles.btnPrimary} onClick={openNewModal}>
             <Plus size={16} />
             <span>Nova Transação</span>
           </button>
@@ -265,16 +338,6 @@ export default function Financeiro() {
 
           {/* Filter Pills */}
           <div style={styles.filterPills}>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              style={styles.btnSecondarySmall}
-              onClick={() => setShowNewModal(true)}
-            >
-              <Paperclip size={14} />
-              <span>+ Documento</span>
-            </button>
-
             <button
               type="button"
               style={{
@@ -401,17 +464,45 @@ export default function Financeiro() {
                       {tx.type === 'entrada' ? '+' : '-'} R$ {tx.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
                     </td>
                     <td style={styles.td}>
-                      <button style={styles.btnAttachDoc}>
-                        <Paperclip size={13} />
-                        <span>Anexar</span>
-                      </button>
+                      {Array.isArray(tx.attachments) && tx.attachments.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setViewingDocsTx(tx)}
+                          style={{
+                            ...styles.btnAttachDoc,
+                            color: '#60a5fa',
+                            borderColor: 'rgba(96, 165, 250, 0.35)',
+                            backgroundColor: 'rgba(96, 165, 250, 0.12)'
+                          }}
+                          title="Visualizar documentos e fotos anexados"
+                        >
+                          <Paperclip size={13} />
+                          <span>{tx.attachments.length} arquivo{tx.attachments.length > 1 ? 's' : ''}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(tx)}
+                          style={styles.btnAttachDoc}
+                          title="Anexar documentos ou fotos a esta transação"
+                        >
+                          <Paperclip size={13} />
+                          <span>Anexar</span>
+                        </button>
+                      )}
                     </td>
                     <td style={{ ...styles.td, textAlign: 'right' }}>
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-                        <button style={styles.btnIconAction} title="Editar">
+                        <button
+                          type="button"
+                          style={styles.btnIconAction}
+                          onClick={() => openEditModal(tx)}
+                          title="Editar"
+                        >
                           <Edit size={15} color="var(--text-secondary)" />
                         </button>
                         <button
+                          type="button"
                           style={styles.btnIconAction}
                           onClick={() => handleDelete(tx.id)}
                           title="Excluir"
@@ -428,27 +519,34 @@ export default function Financeiro() {
         </div>
       </div>
 
-      {/* Modal: Nova Transação */}
+      {/* Modal: Nova / Editar Transação (com upload de documentos e fotos) */}
       {showNewModal && (
         <div style={styles.modalOverlay} onClick={() => setShowNewModal(false)}>
-          <div className="glass-panel" style={styles.modalCard} onClick={(e) => e.stopPropagation()}>
+          <div
+            className="glass-panel"
+            style={{ ...styles.modalCard, maxHeight: '90vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3 style={{ color: 'var(--text-primary)', fontSize: '1.125rem', margin: 0 }}>Cadastrar Nova Transação</h3>
+              <h3 style={{ color: 'var(--text-primary)', fontSize: '1.125rem', margin: 0 }}>
+                {editingTxId ? 'Editar Transação' : 'Cadastrar Nova Transação'}
+              </h3>
               <button
-                style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}
+                type="button"
+                style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', display: 'flex', padding: '4px' }}
                 onClick={() => setShowNewModal(false)}
               >
-                ✕
+                <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleCreateTransaction} style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <form onSubmit={handleSaveTransaction} style={{ display: 'flex', flexDirection: 'column', gap: '0.95rem' }}>
               <div className="input-group">
                 <label style={styles.label}>Descrição</label>
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="Ex: Pagamento Dominio Hostinger"
+                  placeholder="Ex: Conta de energia, aluguel, manutenção..."
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
                   required
@@ -460,7 +558,7 @@ export default function Financeiro() {
                 <input
                   type="text"
                   className="input-field"
-                  placeholder="Ex: Marcelo Marques"
+                  placeholder="Nome do cliente, fornecedor ou empresa"
                   value={newPerson}
                   onChange={(e) => setNewPerson(e.target.value)}
                 />
@@ -518,7 +616,94 @@ export default function Financeiro() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1rem' }}>
+              {/* Upload de Documentos e Fotos */}
+              <div className="input-group">
+                <label style={styles.label}>Documentos e Fotos (Comprovantes, Notas, Recibos)</label>
+                <input
+                  ref={modalFileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt,.xml"
+                  onChange={handleUploadAttachments}
+                  style={{ display: 'none' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => modalFileInputRef.current?.click()}
+                  style={{
+                    width: '100%',
+                    padding: '0.9rem 1rem',
+                    borderRadius: '10px',
+                    border: '1.5px dashed var(--glass-border)',
+                    backgroundColor: 'var(--bg-primary)',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                    fontSize: '0.8rem'
+                  }}
+                >
+                  <UploadCloud size={20} style={{ color: '#60a5fa' }} />
+                  <span style={{ fontWeight: '600', color: 'var(--text-primary)' }}>
+                    Clique para subir documentos ou fotos
+                  </span>
+                  <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>
+                    PDF, JPG, PNG, Word, Excel (até 10MB por arquivo)
+                  </span>
+                </button>
+
+                {newAttachments.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.65rem' }}>
+                    {newAttachments.map((att) => (
+                      <div
+                        key={att.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.6rem',
+                          padding: '0.45rem 0.65rem',
+                          borderRadius: '8px',
+                          backgroundColor: 'var(--glass-highlight)',
+                          border: '1px solid var(--glass-border)'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', minWidth: 0 }}>
+                          {att.isImage && att.dataUrl ? (
+                            <img
+                              src={att.dataUrl}
+                              alt={att.name}
+                              style={{ width: '34px', height: '34px', borderRadius: '6px', objectFit: 'cover', flexShrink: 0 }}
+                            />
+                          ) : (
+                            <FileText size={18} style={{ color: '#60a5fa', flexShrink: 0 }} />
+                          )}
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '0.78rem', fontWeight: '600', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {att.name}
+                            </div>
+                            <div style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>
+                              {att.isImage ? 'Foto' : 'Documento'} • {att.size}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAttachment(att.id)}
+                          style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', padding: '4px', display: 'flex' }}
+                          title="Remover arquivo"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '0.5rem' }}>
                 <button
                   type="button"
                   className="btn btn-secondary"
@@ -527,10 +712,83 @@ export default function Financeiro() {
                   Cancelar
                 </button>
                 <button type="submit" className="btn btn-primary">
-                  Salvar Transação
+                  {editingTxId ? 'Salvar Alterações' : 'Salvar Transação'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Visualizar Documentos e Fotos da Transação */}
+      {viewingDocsTx && (
+        <div style={styles.modalOverlay} onClick={() => setViewingDocsTx(null)}>
+          <div
+            className="glass-panel"
+            style={{ ...styles.modalCard, maxWidth: '580px', maxHeight: '88vh', overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--glass-border)', paddingBottom: '0.75rem' }}>
+              <div>
+                <h3 style={{ color: 'var(--text-primary)', fontSize: '1.05rem', margin: 0 }}>
+                  Documentos e Fotos — {viewingDocsTx.description}
+                </h3>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                  {viewingDocsTx.person} • {viewingDocsTx.dueDate}
+                </span>
+              </div>
+              <button
+                type="button"
+                style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', display: 'flex', padding: '4px' }}
+                onClick={() => setViewingDocsTx(null)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+              {(viewingDocsTx.attachments || []).map((att) => (
+                <div
+                  key={att.id}
+                  style={{
+                    padding: '0.75rem',
+                    borderRadius: '10px',
+                    border: '1px solid var(--glass-border)',
+                    backgroundColor: 'var(--bg-primary)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.6rem'
+                  }}
+                >
+                  {att.isImage && att.dataUrl && (
+                    <img
+                      src={att.dataUrl}
+                      alt={att.name}
+                      style={{ width: '100%', maxHeight: '280px', objectFit: 'contain', borderRadius: '8px', backgroundColor: 'rgba(0,0,0,0.25)' }}
+                    />
+                  )}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', minWidth: 0 }}>
+                      {att.isImage ? <ImageIcon size={16} color="#60a5fa" /> : <FileText size={16} color="#60a5fa" />}
+                      <span style={{ fontSize: '0.82rem', fontWeight: '600', color: 'var(--text-primary)' }}>{att.name}</span>
+                      <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>({att.size})</span>
+                    </div>
+                    {att.dataUrl && (
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <a
+                          href={att.dataUrl}
+                          download={att.name}
+                          className="btn btn-primary"
+                          style={{ padding: '0.32rem 0.65rem', fontSize: '0.73rem', textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                        >
+                          <Download size={13} /> Baixar
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
