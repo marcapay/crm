@@ -446,13 +446,25 @@ export default function Conversas() {
     scrollToBottom();
   }, [activeMessages.length, activeChatClientId]);
 
+  const isGroupChat = (client) => Boolean(
+    client?.isGroup ||
+    (client?.jid && String(client.jid).includes('@g.us')) ||
+    (Array.isArray(client?.tags) && client.tags.includes('Grupo WhatsApp'))
+  );
+
+  const groupsCount = clients.filter(client => {
+    if (!client || client.isSimulator || client.id === 'client_teste_agente' || client.phone === '37900000000' || client.email === 'teste@agente.simulador') return false;
+    const matchesInstance = selectedInstanceFilter === 'all' || client.instanceName === selectedInstanceFilter || !client.instanceName;
+    return matchesInstance && isGroupChat(client);
+  }).length;
+
   // Filter and sort clients by most recent message timestamp & instance filter
   const filteredClients = clients
     .filter(client => {
       if (client.isSimulator || client.id === 'client_teste_agente' || client.phone === '37900000000' || client.email === 'teste@agente.simulador') return false;
-      const matchesSearch = client.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
-                            client.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            client.phone?.includes(searchQuery);
+      const matchesSearch = (client.name || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
+                            (client.email || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            (client.phone || '').includes(searchQuery);
       
       const matchesInstance = selectedInstanceFilter === 'all' || 
                               client.instanceName === selectedInstanceFilter ||
@@ -460,13 +472,19 @@ export default function Conversas() {
 
       if (!matchesInstance) return false;
 
+      const isGrp = isGroupChat(client);
+
+      if (filter === 'groups') {
+        return matchesSearch && isGrp;
+      }
       if (filter === 'starred') {
         return matchesSearch && starredClients.includes(client.id);
       }
       if (filter === 'unread') {
         return matchesSearch && unreadChats.includes(client.id);
       }
-      return matchesSearch;
+      // Na aba "Todas", exibe apenas conversas individuais (grupos ficam organizados na aba "Grupos")
+      return matchesSearch && !isGrp;
     })
     .sort((a, b) => {
       const getLatestTime = (client) => {
@@ -695,6 +713,31 @@ export default function Conversas() {
             >
               Favoritos
             </button>
+            <button 
+              onClick={() => setFilter('groups')} 
+              style={{
+                ...styles.filterTab,
+                color: filter === 'groups' ? 'var(--accent-cyan)' : 'var(--text-secondary)',
+                borderBottomColor: filter === 'groups' ? 'var(--accent-cyan)' : 'transparent',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem'
+              }}
+            >
+              <span>Grupos</span>
+              {groupsCount > 0 && (
+                <span style={{
+                  fontSize: '0.65rem',
+                  fontWeight: '700',
+                  padding: '0.05rem 0.35rem',
+                  borderRadius: '999px',
+                  backgroundColor: filter === 'groups' ? 'rgba(6, 182, 212, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+                  color: filter === 'groups' ? 'var(--accent-cyan)' : 'var(--text-tertiary)'
+                }}>
+                  {groupsCount}
+                </span>
+              )}
+            </button>
           </div>
         </div>
 
@@ -776,7 +819,7 @@ export default function Conversas() {
           {filteredClients.length === 0 && (
             <div style={styles.emptyContacts}>
               <MessageSquare size={20} />
-              <span>Nenhum contato encontrado.</span>
+              <span>{filter === 'groups' ? 'Nenhum grupo do WhatsApp encontrado.' : 'Nenhum contato encontrado.'}</span>
             </div>
           )}
         </div>

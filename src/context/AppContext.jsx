@@ -3235,8 +3235,15 @@ export const AppProvider = ({ children }) => {
 
         const jidSuffix = cleanJidPhone.slice(-8);
 
-        // Check if client exists by suffix comparison
+        // Check if this chat is a WhatsApp Group (@g.us)
+        const isGroupChatEntry = chat.remoteJid.includes('@g.us') || Boolean(chat.isGroup);
+
+        // Check if client exists (for groups, match by exact JID first; for individuals, match by suffix)
         let clientIndex = newClients.findIndex(c => {
+          if (isGroupChatEntry) {
+            return c.jid === chat.remoteJid || (c.phone && c.phone.replace(/\D/g, '') === cleanJidPhone);
+          }
+          if (c.isGroup || (c.jid && c.jid.includes('@g.us'))) return false;
           const cPhone = c.phone ? c.phone.replace(/\D/g, '') : '';
           return cPhone.length >= 8 && cPhone.endsWith(jidSuffix);
         });
@@ -3349,12 +3356,16 @@ export const AppProvider = ({ children }) => {
 
           // Create new client dynamically
           const lastMsgPushName = chat.lastMessage?.pushName;
-          const cleanName = (chat.pushName || (lastMsgPushName && lastMsgPushName !== 'Você' ? lastMsgPushName : null) || cleanJidPhone).trim();
+          const cleanName = (
+            (isGroupChatEntry ? (chat.subject || chat.name || chat.pushName) : chat.pushName) ||
+            (lastMsgPushName && lastMsgPushName !== 'Você' ? lastMsgPushName : null) ||
+            cleanJidPhone
+          ).trim();
           
-          clientId = `c_wa_${cleanJidPhone.slice(-8)}`;
+          clientId = isGroupChatEntry ? `c_wa_grp_${cleanJidPhone.slice(-10)}` : `c_wa_${cleanJidPhone.slice(-8)}`;
 
           let initialStatus = "Pessoal";
-          let initialTag = "WhatsApp";
+          let initialTag = isGroupChatEntry ? "Grupo WhatsApp" : "WhatsApp";
 
           let initialProfilePic = chat.profilePicUrl || chat.picture || chat.avatar || chat.profilePictureUrl || localStorage.getItem(`crmbase_pic_${cleanJidPhone}`) || localStorage.getItem(`crmbase_pic_${clientId}`) || "";
           
@@ -3366,6 +3377,7 @@ export const AppProvider = ({ children }) => {
             status: initialStatus,
             tags: [initialTag],
             origem: 'whatsapp',
+            isGroup: isGroupChatEntry,
             createdAt: new Date().toISOString().split('T')[0],
             jid: clientJid,
             profilePicUrl: initialProfilePic,
@@ -3397,6 +3409,11 @@ export const AppProvider = ({ children }) => {
           
           let clientModified = false;
           let updatedClient = { ...newClients[clientIndex] };
+
+          if (isGroupChatEntry && !updatedClient.isGroup) {
+            updatedClient.isGroup = true;
+            clientModified = true;
+          }
 
           const prevTimestamp = updatedClient.lastMessageTimestamp || 0;
 

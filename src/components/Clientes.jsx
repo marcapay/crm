@@ -53,7 +53,8 @@ export default function Clientes() {
       (typeof c.id === 'string' && c.id.startsWith('c_wa_')) ||
       c.origem === 'whatsapp'
     );
-    if (!isFromWhatsApp) return false;
+    const isGroup = Boolean(c.isGroup || (c.jid && String(c.jid).includes('@g.us')));
+    if (!isFromWhatsApp || isGroup) return false;
     const q = searchQuery.toLowerCase();
     const matchesSearch = (c.name || '').toLowerCase().includes(q) ||
                           (c.email || '').toLowerCase().includes(q) ||
