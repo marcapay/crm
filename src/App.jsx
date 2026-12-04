@@ -17,6 +17,7 @@ import FichaPublicaCliente from './components/FichaPublicaCliente';
 import DemandaLocacao from './components/DemandaLocacao';
 import PaginaPublicaDemandaLocacao from './components/PaginaPublicaDemandaLocacao';
 import ConfiguracoesSite from './components/ConfiguracoesSite';
+import Financeiro from './components/Financeiro';
 import { Sparkles } from 'lucide-react';
 
 export default function App() {
@@ -105,6 +106,8 @@ export default function App() {
             </div>
           </div>
         );
+      case 'financeiro':
+        return <Financeiro />;
       case 'links-rapidos':
         return <LinksRapidos />;
       case 'configuracoes':

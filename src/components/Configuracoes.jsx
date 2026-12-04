@@ -32,8 +32,10 @@ import {
   CopyCheck,
   Plus,
   LogOut,
-  ShieldCheck
+  ShieldCheck,
+  Link2
 } from 'lucide-react';
+import LinksRapidos from './LinksRapidos';
 
 const isProtectedMasterUser = (u) => {
   if (!u) return false;
@@ -3554,6 +3556,23 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+        </div>
+
+        {/* PANEL: Atalhos Rápidos */}
+        <div className="glass-panel" style={styles.panelRow}>
+          <div style={styles.panelHeader} onClick={() => togglePanel('atalhos')}>
+            <div style={styles.panelHeaderLeft}>
+              <Link2 size={18} style={{ color: 'var(--accent-primary)' }} />
+              <span style={styles.panelTitle}>Atalhos Rápidos</span>
+            </div>
+            {activePanel === 'atalhos' ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </div>
+
+          {activePanel === 'atalhos' && (
+            <div style={styles.panelContent}>
+              <LinksRapidos embedded />
             </div>
           )}
         </div>

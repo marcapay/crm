@@ -19,7 +19,8 @@ import {
   SearchCheck,
   Sparkles,
   Globe,
-  HardHat
+  HardHat,
+  Wallet
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -62,7 +63,7 @@ export default function Sidebar({ isOpen, onClose }) {
     { id: 'gestao-portais', name: 'Clientes', icon: Users },
     { id: 'prestadores', name: 'Prestadores de Serviços', icon: HardHat },
     { id: 'estudio-site', name: 'Estúdio Araújo', icon: Sparkles },
-    { id: 'links-rapidos', name: 'Atalhos Rápidos', icon: Link2 },
+    { id: 'financeiro', name: 'Financeiro', icon: Wallet },
     { id: 'configuracoes', name: 'Configurações', icon: Settings },
   ];
 

@@ -13,7 +13,7 @@ import {
   Check
 } from 'lucide-react';
 
-export default function LinksRapidos() {
+export default function LinksRapidos({ embedded = false }) {
   const { 
     quickLinks, 
     addQuickLink, 
@@ -98,11 +98,17 @@ export default function LinksRapidos() {
   };
 
   return (
-    <div style={styles.container}>
-      <header className="module-header links-rapidos-header" style={styles.header}>
+    <div style={embedded ? { ...styles.container, padding: 0, maxWidth: '100%' } : styles.container}>
+      <header className="module-header links-rapidos-header" style={embedded ? { ...styles.header, marginBottom: '1rem' } : styles.header}>
         <div>
-          <h1 className="title-gradient" style={styles.title}>Atalhos Rápidos</h1>
-          <p style={styles.subtitle}>Gerencie respostas pré-prontas com barras (/) e atalhos para ferramentas.</p>
+          {embedded ? (
+            <p style={{ ...styles.subtitle, margin: 0 }}>Gerencie respostas pré-prontas com barras (/) e atalhos para ferramentas.</p>
+          ) : (
+            <>
+              <h1 className="title-gradient" style={styles.title}>Atalhos Rápidos</h1>
+              <p style={styles.subtitle}>Gerencie respostas pré-prontas com barras (/) e atalhos para ferramentas.</p>
+            </>
+          )}
         </div>
         
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   Wallet,
@@ -24,31 +24,46 @@ export default function Financeiro() {
   const [quickInput, setQuickInput] = useState('');
   const [isRecording, setIsRecording] = useState(false);
 
-  // Initial transactions seed matching the user screenshot
-  const [transactions, setTransactions] = useState([
-    {
-      id: 'tx_1',
-      description: '4 Adesivos Vende -se Juart',
-      person: 'Reginaldo',
-      type: 'saida', // 'entrada' | 'saida'
-      dueDate: '11/07/2026',
-      status: 'Pago',
-      value: 70.00,
-      hasDoc: true,
-      docName: 'comprovante_adesivos.pdf'
-    },
-    {
-      id: 'tx_2',
-      description: 'Dominio hostinge...',
-      person: 'MARCELO MARQUES',
-      type: 'saida',
-      dueDate: '07/06/2026',
-      status: 'Pago',
-      value: 39.00,
-      hasDoc: true,
-      docName: 'comprovante_hostinger.pdf'
-    }
-  ]);
+  // Persistência em localStorage com carga inicial
+  const [transactions, setTransactions] = useState(() => {
+    try {
+      const saved = localStorage.getItem('araujo_financeiro_transactions_v1');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (_) {}
+    return [
+      {
+        id: 'tx_1',
+        description: '4 Adesivos Vende -se Juart',
+        person: 'Reginaldo',
+        type: 'saida', // 'entrada' | 'saida'
+        dueDate: '11/07/2026',
+        status: 'Pago',
+        value: 70.00,
+        hasDoc: true,
+        docName: 'comprovante_adesivos.pdf'
+      },
+      {
+        id: 'tx_2',
+        description: 'Dominio hostinge...',
+        person: 'MARCELO MARQUES',
+        type: 'saida',
+        dueDate: '07/06/2026',
+        status: 'Pago',
+        value: 39.00,
+        hasDoc: true,
+        docName: 'comprovante_hostinger.pdf'
+      }
+    ];
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('araujo_financeiro_transactions_v1', JSON.stringify(transactions));
+    } catch (_) {}
+  }, [transactions]);
 
   const [showNewModal, setShowNewModal] = useState(false);
   const [newDesc, setNewDesc] = useState('');
