@@ -160,21 +160,21 @@ export default function Financeiro() {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
             <div style={styles.headerIconBadge}>
-              <Wallet size={22} color="#f59e0b" />
+              <Wallet size={22} style={{ color: '#60a5fa' }} />
             </div>
-            <h1 style={styles.title}>Financeiro</h1>
+            <h1 className="title-gradient" style={styles.title}>Financeiro</h1>
           </div>
           <p style={styles.subtitle}>Controle de receitas e despesas da imobiliária</p>
         </div>
 
         <div style={styles.topActions}>
-          <button style={styles.btnSecondary} onClick={() => setShowNewModal(true)}>
-            <Paperclip size={16} />
+          <button type="button" className="btn btn-secondary" style={styles.btnSecondary} onClick={() => setShowNewModal(true)}>
+            <Paperclip size={15} />
             <span>+ Documento</span>
           </button>
-          <button style={styles.btnPrimary} onClick={() => setShowNewModal(true)}>
-            <Plus size={18} />
-            <span>+ Nova Transação</span>
+          <button type="button" className="btn btn-primary" style={styles.btnPrimary} onClick={() => setShowNewModal(true)}>
+            <Plus size={16} />
+            <span>Nova Transação</span>
           </button>
         </div>
       </header>
@@ -182,7 +182,7 @@ export default function Financeiro() {
       {/* 2. Top Summary Metric Cards Grid */}
       <div style={styles.cardsGrid}>
         {/* Entradas Realizadas */}
-        <div style={styles.card}>
+        <div className="glass-panel" style={styles.card}>
           <span style={styles.cardLabel}>ENTRADAS REALIZADAS</span>
           <div style={{ ...styles.cardValue, color: '#34d399' }}>
             R$ {totalEntradas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -193,9 +193,9 @@ export default function Financeiro() {
         </div>
 
         {/* Saídas Pagas */}
-        <div style={styles.card}>
+        <div className="glass-panel" style={styles.card}>
           <span style={styles.cardLabel}>SAÍDAS PAGAS</span>
-          <div style={{ ...styles.cardValue, color: '#ef4444' }}>
+          <div style={{ ...styles.cardValue, color: '#f87171' }}>
             R$ {totalSaidas.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
           </div>
           <span style={{ ...styles.cardSub, color: '#f87171' }}>
@@ -204,24 +204,24 @@ export default function Financeiro() {
         </div>
 
         {/* Saldo em Caixa */}
-        <div style={styles.card}>
+        <div className="glass-panel" style={styles.card}>
           <span style={styles.cardLabel}>SALDO EM CAIXA</span>
-          <div style={{ ...styles.cardValue, color: saldoCaixa >= 0 ? '#34d399' : '#ef4444' }}>
+          <div style={{ ...styles.cardValue, color: saldoCaixa >= 0 ? '#34d399' : '#f87171' }}>
             {saldoCaixa < 0 ? '-' : ''}R$ {Math.abs(saldoCaixa).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
           </div>
         </div>
 
         {/* Previsão Acumulada */}
-        <div style={styles.card}>
+        <div className="glass-panel" style={styles.card}>
           <span style={styles.cardLabel}>PREVISÃO ACUMULADA</span>
-          <div style={{ ...styles.cardValue, color: '#f59e0b' }}>
+          <div style={{ ...styles.cardValue, color: '#60a5fa' }}>
             {previsaoAcumulada < 0 ? '-' : ''}R$ {Math.abs(previsaoAcumulada).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
           </div>
         </div>
       </div>
 
       {/* 3. BARRA DE TRANSAÇÃO / AI PROMPT (POSICIONADA ACIMA DA TABELA DO MEIO) */}
-      <form onSubmit={handleQuickSubmit} style={styles.quickBarContainer}>
+      <form onSubmit={handleQuickSubmit} className="glass-panel" style={styles.quickBarContainer}>
         <button type="button" style={styles.quickBarIconBtn} title="Anexar comprovante ou documento">
           <Paperclip size={18} color="var(--text-secondary)" />
         </button>
@@ -239,16 +239,17 @@ export default function Financeiro() {
           onClick={() => setIsRecording(!isRecording)}
           style={{
             ...styles.quickBarMicBtn,
-            backgroundColor: isRecording ? '#ef4444' : '#f59e0b',
+            backgroundColor: isRecording ? '#ef4444' : 'var(--accent-primary)',
+            color: isRecording ? '#ffffff' : 'var(--bg-primary)'
           }}
           title={isRecording ? 'Parar gravação de áudio' : 'Gravar por voz'}
         >
-          <Mic size={18} color="#000000" />
+          <Mic size={17} />
         </button>
       </form>
 
       {/* 4. Table Toolbar & Filters */}
-      <div style={styles.tableSection}>
+      <div className="glass-panel" style={styles.tableSection}>
         <div style={styles.toolbar}>
           {/* Search Input */}
           <div style={styles.searchWrapper}>
@@ -265,12 +266,9 @@ export default function Financeiro() {
           {/* Filter Pills */}
           <div style={styles.filterPills}>
             <button
-              style={{
-                ...styles.btnSecondarySmall,
-                backgroundColor: '#f59e0b',
-                color: '#000000',
-                fontWeight: '700'
-              }}
+              type="button"
+              className="btn btn-secondary"
+              style={styles.btnSecondarySmall}
               onClick={() => setShowNewModal(true)}
             >
               <Paperclip size={14} />
@@ -278,10 +276,12 @@ export default function Financeiro() {
             </button>
 
             <button
+              type="button"
               style={{
                 ...styles.pillBtn,
-                backgroundColor: filterType === 'todos' ? 'var(--accent-primary)' : 'var(--bg-secondary)',
-                color: filterType === 'todos' ? 'var(--bg-primary)' : 'var(--text-secondary)'
+                backgroundColor: filterType === 'todos' ? 'var(--accent-primary)' : 'var(--glass-highlight)',
+                color: filterType === 'todos' ? 'var(--bg-primary)' : 'var(--text-secondary)',
+                borderColor: filterType === 'todos' ? 'var(--accent-primary)' : 'var(--glass-border)'
               }}
               onClick={() => setFilterType('todos')}
             >
@@ -289,10 +289,12 @@ export default function Financeiro() {
             </button>
 
             <button
+              type="button"
               style={{
                 ...styles.pillBtn,
-                backgroundColor: filterType === 'entradas' ? 'rgba(52, 211, 153, 0.2)' : 'var(--bg-secondary)',
-                color: '#34d399'
+                backgroundColor: filterType === 'entradas' ? 'rgba(52, 211, 153, 0.18)' : 'var(--glass-highlight)',
+                color: '#34d399',
+                borderColor: filterType === 'entradas' ? 'rgba(52, 211, 153, 0.45)' : 'var(--glass-border)'
               }}
               onClick={() => setFilterType('entradas')}
             >
@@ -300,10 +302,12 @@ export default function Financeiro() {
             </button>
 
             <button
+              type="button"
               style={{
                 ...styles.pillBtn,
-                backgroundColor: filterType === 'saidas' ? 'rgba(239, 68, 68, 0.2)' : 'var(--bg-secondary)',
-                color: '#ef4444'
+                backgroundColor: filterType === 'saidas' ? 'rgba(248, 113, 113, 0.18)' : 'var(--glass-highlight)',
+                color: '#f87171',
+                borderColor: filterType === 'saidas' ? 'rgba(248, 113, 113, 0.45)' : 'var(--glass-border)'
               }}
               onClick={() => setFilterType('saidas')}
             >
@@ -311,10 +315,12 @@ export default function Financeiro() {
             </button>
 
             <button
+              type="button"
               style={{
                 ...styles.pillBtn,
-                backgroundColor: filterType === 'docs' ? 'rgba(56, 189, 248, 0.2)' : 'var(--bg-secondary)',
-                color: '#38bdf8'
+                backgroundColor: filterType === 'docs' ? 'rgba(96, 165, 250, 0.18)' : 'var(--glass-highlight)',
+                color: '#60a5fa',
+                borderColor: filterType === 'docs' ? 'rgba(96, 165, 250, 0.45)' : 'var(--glass-border)'
               }}
               onClick={() => setFilterType('docs')}
             >
@@ -348,8 +354,8 @@ export default function Financeiro() {
                 </tr>
               ) : (
                 filteredTransactions.map((tx) => (
-                  <tr key={tx.id} style={styles.tableRow}>
-                    <td style={{ ...styles.td, fontWeight: '600', color: '#ffffff' }}>
+                  <tr key={tx.id} className="table-row-hover" style={styles.tableRow}>
+                    <td style={{ ...styles.td, fontWeight: '600', color: 'var(--text-primary)' }}>
                       {tx.description}
                     </td>
                     <td style={styles.td}>
@@ -362,8 +368,9 @@ export default function Financeiro() {
                       <span
                         style={{
                           ...styles.typeBadge,
-                          backgroundColor: tx.type === 'entrada' ? 'rgba(52, 211, 153, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                          color: tx.type === 'entrada' ? '#34d399' : '#ef4444'
+                          backgroundColor: tx.type === 'entrada' ? 'rgba(52, 211, 153, 0.14)' : 'rgba(248, 113, 113, 0.14)',
+                          color: tx.type === 'entrada' ? '#34d399' : '#f87171',
+                          border: `1px solid ${tx.type === 'entrada' ? 'rgba(52, 211, 153, 0.28)' : 'rgba(248, 113, 113, 0.28)'}`
                         }}
                       >
                         {tx.type === 'entrada' ? '+' : '-'} {tx.type === 'entrada' ? 'Entrada' : 'Saída'}
@@ -376,8 +383,9 @@ export default function Financeiro() {
                       <span
                         style={{
                           ...styles.statusBadge,
-                          backgroundColor: tx.status === 'Pago' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                          color: tx.status === 'Pago' ? '#34d399' : '#f59e0b'
+                          backgroundColor: tx.status === 'Pago' ? 'rgba(16, 185, 129, 0.16)' : 'rgba(96, 165, 250, 0.16)',
+                          color: tx.status === 'Pago' ? '#34d399' : '#60a5fa',
+                          border: `1px solid ${tx.status === 'Pago' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(96, 165, 250, 0.3)'}`
                         }}
                       >
                         {tx.status}
@@ -387,7 +395,7 @@ export default function Financeiro() {
                       style={{
                         ...styles.td,
                         fontWeight: '700',
-                        color: tx.type === 'entrada' ? '#34d399' : '#ef4444'
+                        color: tx.type === 'entrada' ? '#34d399' : '#f87171'
                       }}
                     >
                       {tx.type === 'entrada' ? '+' : '-'} R$ {tx.value.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}
@@ -401,14 +409,14 @@ export default function Financeiro() {
                     <td style={{ ...styles.td, textAlign: 'right' }}>
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
                         <button style={styles.btnIconAction} title="Editar">
-                          <Edit size={15} color="var(--accent-cyan)" />
+                          <Edit size={15} color="var(--text-secondary)" />
                         </button>
                         <button
                           style={styles.btnIconAction}
                           onClick={() => handleDelete(tx.id)}
                           title="Excluir"
                         >
-                          <Trash2 size={15} color="#ef4444" />
+                          <Trash2 size={15} color="#f87171" />
                         </button>
                       </div>
                     </td>
@@ -422,10 +430,10 @@ export default function Financeiro() {
 
       {/* Modal: Nova Transação */}
       {showNewModal && (
-        <div style={styles.modalOverlay}>
-          <div style={styles.modalCard}>
+        <div style={styles.modalOverlay} onClick={() => setShowNewModal(false)}>
+          <div className="glass-panel" style={styles.modalCard} onClick={(e) => e.stopPropagation()}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3 style={{ color: '#ffffff', fontSize: '1.125rem' }}>Cadastrar Nova Transação</h3>
+              <h3 style={{ color: 'var(--text-primary)', fontSize: '1.125rem', margin: 0 }}>Cadastrar Nova Transação</h3>
               <button
                 style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}
                 onClick={() => setShowNewModal(false)}
@@ -548,8 +556,9 @@ const styles = {
   headerIconBadge: {
     width: '40px',
     height: '40px',
-    borderRadius: '12px',
-    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderRadius: '10px',
+    backgroundColor: 'rgba(59, 130, 246, 0.14)',
+    border: '1px solid rgba(59, 130, 246, 0.28)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -557,7 +566,7 @@ const styles = {
   title: {
     fontSize: '1.75rem',
     fontWeight: '700',
-    color: '#ffffff',
+    color: 'var(--text-primary)',
     margin: 0,
   },
   subtitle: {
@@ -567,44 +576,32 @@ const styles = {
   },
   topActions: {
     display: 'flex',
-    gap: '0.75rem',
+    gap: '0.625rem',
+    flexWrap: 'wrap',
   },
   btnPrimary: {
-    display: 'flex',
+    display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.5rem',
-    backgroundColor: '#f59e0b',
-    color: '#000000',
-    border: 'none',
-    borderRadius: '10px',
-    padding: '0.625rem 1.25rem',
-    fontSize: '0.875rem',
-    fontWeight: '700',
-    cursor: 'pointer',
-    transition: 'transform 0.2s',
+    gap: '0.45rem',
+    padding: '0.575rem 1.15rem',
+    fontSize: '0.85rem',
+    fontWeight: '600',
   },
   btnSecondary: {
-    display: 'flex',
+    display: 'inline-flex',
     alignItems: 'center',
-    gap: '0.5rem',
-    backgroundColor: '#f59e0b',
-    color: '#000000',
-    border: 'none',
-    borderRadius: '10px',
-    padding: '0.625rem 1.25rem',
-    fontSize: '0.875rem',
-    fontWeight: '700',
-    cursor: 'pointer',
+    gap: '0.45rem',
+    padding: '0.575rem 1.05rem',
+    fontSize: '0.85rem',
+    fontWeight: '600',
   },
   btnSecondarySmall: {
-    display: 'flex',
+    display: 'inline-flex',
     alignItems: 'center',
     gap: '0.375rem',
-    border: 'none',
-    borderRadius: '8px',
-    padding: '0.4rem 0.875rem',
-    fontSize: '0.8125rem',
-    cursor: 'pointer',
+    padding: '0.4rem 0.85rem',
+    fontSize: '0.8rem',
+    fontWeight: '600',
   },
   cardsGrid: {
     display: 'grid',
@@ -613,23 +610,22 @@ const styles = {
     width: '100%',
   },
   card: {
-    backgroundColor: 'rgba(20, 26, 38, 0.8)',
+    backgroundColor: 'var(--glass-bg)',
     border: '1px solid var(--glass-border)',
-    borderRadius: '16px',
+    borderRadius: '14px',
     padding: '1.25rem',
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.5rem',
-    boxShadow: '0 4px 20px rgba(0,0,0,0.2)',
+    gap: '0.45rem',
   },
   cardLabel: {
-    fontSize: '0.75rem',
+    fontSize: '0.72rem',
     fontWeight: '700',
     letterSpacing: '0.05em',
     color: 'var(--text-tertiary)',
   },
   cardValue: {
-    fontSize: '1.75rem',
+    fontSize: '1.65rem',
     fontWeight: '800',
     lineHeight: '1.2',
   },
@@ -643,12 +639,11 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: '0.75rem',
-    backgroundColor: 'rgba(23, 30, 46, 0.95)',
+    backgroundColor: 'var(--glass-bg)',
     border: '1px solid var(--glass-border)',
-    borderRadius: '16px',
+    borderRadius: '14px',
     padding: '0.5rem 0.875rem',
-    boxShadow: '0 8px 32px rgba(0, 0, 0, 0.4)',
-    margin: '0.5rem 0',
+    margin: '0.25rem 0',
   },
   quickBarIconBtn: {
     background: 'none',
@@ -665,8 +660,8 @@ const styles = {
     background: 'transparent',
     border: 'none',
     outline: 'none',
-    color: '#ffffff',
-    fontSize: '0.9375rem',
+    color: 'var(--text-primary)',
+    fontSize: '0.9rem',
   },
   quickBarMicBtn: {
     display: 'flex',
@@ -674,16 +669,16 @@ const styles = {
     justifyContent: 'center',
     width: '36px',
     height: '36px',
-    borderRadius: '10px',
+    borderRadius: '9px',
     border: 'none',
     cursor: 'pointer',
     transition: 'all 0.2s ease',
   },
 
   tableSection: {
-    backgroundColor: 'rgba(20, 26, 38, 0.8)',
+    backgroundColor: 'var(--glass-bg)',
     border: '1px solid var(--glass-border)',
-    borderRadius: '16px',
+    borderRadius: '14px',
     padding: '1.25rem',
     display: 'flex',
     flexDirection: 'column',
@@ -709,12 +704,12 @@ const styles = {
   },
   searchInput: {
     width: '100%',
-    padding: '0.625rem 0.875rem 0.625rem 2.25rem',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    padding: '0.6rem 0.875rem 0.6rem 2.25rem',
+    backgroundColor: 'var(--bg-secondary)',
     border: '1px solid var(--glass-border)',
     borderRadius: '10px',
-    color: '#ffffff',
-    fontSize: '0.875rem',
+    color: 'var(--text-primary)',
+    fontSize: '0.85rem',
     outline: 'none',
   },
   filterPills: {
@@ -730,7 +725,7 @@ const styles = {
     padding: '0.4rem 0.875rem',
     borderRadius: '8px',
     border: '1px solid var(--glass-border)',
-    fontSize: '0.8125rem',
+    fontSize: '0.8rem',
     fontWeight: '600',
     cursor: 'pointer',
     transition: 'all 0.2s',
@@ -749,18 +744,18 @@ const styles = {
   },
   th: {
     padding: '0.875rem 1rem',
-    fontSize: '0.75rem',
+    fontSize: '0.72rem',
     fontWeight: '700',
-    color: 'var(--text-tertiary)',
+    color: 'var(--text-secondary)',
     letterSpacing: '0.05em',
   },
   tableRow: {
-    borderBottom: '1px solid rgba(255, 255, 255, 0.04)',
+    borderBottom: '1px solid var(--glass-border)',
     transition: 'background-color 0.2s',
   },
   td: {
     padding: '0.875rem 1rem',
-    fontSize: '0.875rem',
+    fontSize: '0.85rem',
   },
   typeBadge: {
     display: 'inline-flex',
@@ -768,21 +763,21 @@ const styles = {
     gap: '0.25rem',
     padding: '0.2rem 0.625rem',
     borderRadius: '12px',
-    fontSize: '0.75rem',
-    fontWeight: '700',
+    fontSize: '0.73rem',
+    fontWeight: '600',
   },
   statusBadge: {
     display: 'inline-block',
     padding: '0.2rem 0.625rem',
     borderRadius: '12px',
-    fontSize: '0.75rem',
-    fontWeight: '700',
+    fontSize: '0.73rem',
+    fontWeight: '600',
   },
   btnAttachDoc: {
-    display: 'flex',
+    display: 'inline-flex',
     alignItems: 'center',
     gap: '0.375rem',
-    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    backgroundColor: 'var(--glass-highlight)',
     border: '1px solid var(--glass-border)',
     borderRadius: '6px',
     padding: '0.3rem 0.625rem',
