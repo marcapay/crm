@@ -187,6 +187,24 @@ export async function saveMaluStore(store) {
   return store;
 }
 
+// Lock em memória para bloquear execuções simultâneas do mesmo messageId
+const inFlightMessageIds = new Map();
+
+export function acquireMessageLock(messageId) {
+  if (!messageId) return true;
+  const now = Date.now();
+  for (const [k, ts] of inFlightMessageIds.entries()) {
+    if (now - ts > 60_000) inFlightMessageIds.delete(k);
+  }
+  if (inFlightMessageIds.has(messageId)) return false;
+  inFlightMessageIds.set(messageId, now);
+  return true;
+}
+
+export function releaseMessageLock(messageId) {
+  if (messageId) inFlightMessageIds.delete(messageId);
+}
+
 export function isDuplicateMessage(store, messageId) {
   if (!messageId) return false;
   return Boolean(store.processedMessageIds && store.processedMessageIds[messageId]);

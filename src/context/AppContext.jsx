@@ -3620,127 +3620,8 @@ export const AppProvider = ({ children }) => {
           }
         }
 
-        // Check if lastMessage is a button reply or text choice from the contact
-        if (chat.lastMessage && !chat.lastMessage.key?.fromMe) {
-          const currentChatMsgs = chatsRef.current[clientId] || [];
-          const localLastMsg = currentChatMsgs[currentChatMsgs.length - 1];
-          const hasNewMessage = lastMsgId && (!localLastMsg || localLastMsg.id !== lastMsgId);
-          
-          // Only trigger triage if initial synchronization is complete and message is after syncFinishedAt
-          const isAfterSync = waTriageSyncedRef.current && lastMsgTimestamp > waTriageSyncFinishedAtRef.current;
-
-          // Only trigger triage or routing if it is a new message and sent recently (within last 5 minutes)
-          const isRecent = lastMsgTimestamp >= (Math.floor(Date.now() / 1000) - 300);
-
-          if (hasNewMessage && isAfterSync && isRecent) {
-            const buttonId = getButtonReplyId(chat.lastMessage);
-            const clientObj = newClients.find(c => c.id === clientId);
-            const suffix = cleanJidPhone.slice(-8);
-            const identifier = clientObj ? clientObj.id : `c_wa_${suffix}`;
-            
-            // Check if contact has card in Kanban
-            const hasCard = kanbanCardsRef.current ? kanbanCardsRef.current.some(card => card.clientId === identifier || card.id === `k_wa_${suffix}`) : false;
-            
-            // If they don't have an active card in the Kanban, clear their routing flags to allow re-triage!
-            if (!hasCard) {
-              localStorage.removeItem(`crmbase_triage_routed_${identifier}`);
-              localStorage.removeItem(`crmbase_triage_routed_${suffix}`);
-              localStorage.removeItem(`crmbase_triage_routed_time_${identifier}`);
-              localStorage.removeItem(`crmbase_triage_routed_time_${suffix}`);
-            }
-
-            const isNotRouted = !localStorage.getItem(`crmbase_triage_routed_${identifier}`) &&
-                                !localStorage.getItem(`crmbase_triage_routed_${suffix}`);
-            
-            if (isNotRouted) {
-              const routedStatus = routeClientBasedOnChoice(cleanJidPhone, lastMsgText, buttonId, identifier, newClients);
-              if (routedStatus) {
-                clientsUpdated = true;
-              } else {
-                triggerTriageGreetingLocal(cleanJidPhone, clientJid);
-              }
-            }
-
-            // TRIGGER REAL-TIME AGENT RESPONSE ON WHATSAPP CONTACT MESSAGES
-            const isSdrEnabled = localStorage.getItem('crmbase_sdr_enabled') !== 'false';
-            const sdrIgnoreGroups = localStorage.getItem('crmbase_sdr_ignore_groups') !== 'false';
-            const isGroupChat = clientJid.includes('@g.us') || Boolean(chat?.isGroup);
-
-            if (isSdrEnabled && lastMsgText && (!isGroupChat || !sdrIgnoreGroups)) {
-              const lastMsg = chat.lastMessage;
-              let fileObj = null;
-              if (lastMsg?.message?.imageMessage) {
-                fileObj = { name: "Imagem", type: lastMsg.message.imageMessage.mimetype || "image/jpeg", keyId: lastMsgId };
-              } else if (lastMsg?.message?.documentMessage) {
-                fileObj = { name: lastMsg.message.documentMessage.fileName || "Documento.pdf", type: lastMsg.message.documentMessage.mimetype || "application/pdf", keyId: lastMsgId };
-              } else if (lastMsg?.message?.audioMessage) {
-                fileObj = { name: "Áudio", type: lastMsg.message.audioMessage.mimetype || "audio/ogg", keyId: lastMsgId };
-              }
-
-              const isAudioType = lastMsg?.messageType === 'audioMessage' || lastMsgText.includes('🔊 Áudio') || lastMsgText.includes('Áudio');
-              
-              if (isAudioType && lastMsgId) {
-                logToDisk(`syncWhatsAppChats: Incoming audio detected for ${cleanJidPhone}. Attempting Whisper transcription...`);
-                fetchMediaBase64(lastMsgId).then(audioBase64 => {
-                  if (audioBase64) {
-                    // Send to Whisper transcription
-                    const openAiKey = (localStorage.getItem('crmbase_sdr_apikey') || localStorage.getItem('crmbase_openai_api_key') || import.meta.env.VITE_OPENAI_API_KEY || '').trim();
-                    if (openAiKey) {
-                      try {
-                        const pureBase64 = audioBase64.includes(',') ? audioBase64.split(',')[1] : audioBase64;
-                        const byteCharacters = atob(pureBase64);
-                        const byteNumbers = new Array(byteCharacters.length);
-                        for (let i = 0; i < byteCharacters.length; i++) {
-                          byteNumbers[i] = byteCharacters.charCodeAt(i);
-                        }
-                        const byteArray = new Uint8Array(byteNumbers);
-                        const audioBlob = new Blob([byteArray], { type: 'audio/ogg' });
-                        
-                        const formData = new FormData();
-                        formData.append('file', audioBlob, 'audio.ogg');
-                        formData.append('model', 'whisper-1');
-                        formData.append('language', 'pt');
-
-                        fetch('https://api.openai.com/v1/audio/transcriptions', {
-                          method: 'POST',
-                          headers: { 'Authorization': `Bearer ${openAiKey}` },
-                          body: formData
-                        })
-                        .then(r => r.json())
-                        .then(data => {
-                          if (data.text) {
-                            logToDisk(`syncWhatsAppChats: Whisper audio transcription success: "${data.text}"`);
-                            generateSimulatedAiReply(data.text, clientId, fileObj);
-                          } else {
-                            generateSimulatedAiReply(lastMsgText, clientId, fileObj);
-                          }
-                        })
-                        .catch(err => {
-                          logToDisk(`syncWhatsAppChats: Whisper API error: ${err.message}`, "WARN");
-                          generateSimulatedAiReply(lastMsgText, clientId, fileObj);
-                        });
-                      } catch (e) {
-                        logToDisk(`syncWhatsAppChats: Audio blob error: ${e.message}`, "WARN");
-                        generateSimulatedAiReply(lastMsgText, clientId, fileObj);
-                      }
-                    } else {
-                      generateSimulatedAiReply(lastMsgText, clientId, fileObj);
-                    }
-                  } else {
-                    generateSimulatedAiReply(lastMsgText, clientId, fileObj);
-                  }
-                }).catch(() => {
-                  generateSimulatedAiReply(lastMsgText, clientId, fileObj);
-                });
-              } else {
-                logToDisk(`syncWhatsAppChats: Triggering AI Agent reply for WhatsApp contact ${cleanJidPhone} (${clientId}): "${lastMsgText}" (File: ${fileObj?.name || 'N/A'})`);
-                setTimeout(() => {
-                  generateSimulatedAiReply(lastMsgText, clientId, fileObj);
-                }, 1200);
-              }
-            }
-          }
-        }
+        // Disparo automático de IA/triagem pelo navegador DESATIVADO por segurança (evita loops com múltiplas abas/polling).
+        // Todo atendimento automático da Malu ocorre exclusivamente no backend (/api/evolution-webhook) com idempotência persistente.
 
         // Check message history sync
         const currentChatMsgs = chatsRef.current[clientId] || [];
@@ -5378,19 +5259,8 @@ ${fullSearchContext.substring(0, 4000)}
         // Save AI reply to Supabase chat history table
         saveChatMessageToSupabase(targetClientId, 'agente_ia', blockText);
 
-        // If this is a real WhatsApp contact (not the simulator), send the message via Evolution API
-        if (targetClientId && targetClientId !== 'client_teste_agente') {
-          const client = clientsRef.current.find(c => c.id === targetClientId);
-          if (client && client.jid) {
-            fetchEvolution(`/message/sendText/${EVO_CONFIG.encodedInstanceName}`, {
-              method: 'POST',
-              body: JSON.stringify({
-                number: client.jid,
-                text: blockText
-              })
-            }).catch(err => console.error("Error sending WhatsApp AI reply:", err));
-          }
-        }
+        // Segurança anti-loop: dispatchAiReply atua EXCLUSIVAMENTE no simulador local (client_teste_agente).
+        // Nenhum envio automático de WhatsApp é permitido a partir do navegador.
       }, blockIdx * 800);
     });
   };

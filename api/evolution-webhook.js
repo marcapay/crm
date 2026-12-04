@@ -8,6 +8,7 @@ import {
 } from './_malu/evolution.js';
 import { processMaluTurn } from './_malu/engine.js';
 import {
+  acquireMessageLock,
   enqueueMessage,
   getOrCreateConversation,
   isBotSentMessage,
@@ -15,6 +16,7 @@ import {
   loadMaluStore,
   markBotMessageSent,
   markMessageProcessed,
+  releaseMessageLock,
   saveMaluStore,
 } from './_malu/store.js';
 
@@ -59,11 +61,18 @@ export default async function handler(req, res) {
     return res.status(401).json({ success: false, error: auth.error });
   }
 
+  let lockedMessageId = '';
   try {
     const parsed = parseEvolutionWebhook(req.body);
     if (!parsed.valid) {
       return res.status(200).json({ success: true, ignored: true, reason: parsed.reason });
     }
+
+    // Lock imediato contra execuções simultâneas do mesmo messageId
+    if (parsed.messageId && !acquireMessageLock(parsed.messageId)) {
+      return res.status(200).json({ success: true, ignored: true, reason: 'concurrent_duplicate_locked' });
+    }
+    lockedMessageId = parsed.messageId || '';
 
     const store = await loadMaluStore({ forceRefresh: true });
     const config = store.config;
@@ -77,12 +86,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, ignored: true, reason: 'invalid_phone' });
     }
 
-    // 3. Controle de duplicidade persistente (mesmo messageId)
+    // 3. Controle persistente de idempotência pelo messageId (gravado ANTES do processamento)
     if (parsed.messageId && isDuplicateMessage(store, parsed.messageId)) {
       return res.status(200).json({ success: true, ignored: true, reason: 'duplicate_message' });
     }
     if (parsed.messageId) {
       markMessageProcessed(store, parsed.messageId);
+      await saveMaluStore(store);
     }
 
     // 4. Prevenção de loops + detecção de resposta humana fora da plataforma (fromMe === true)
@@ -149,6 +159,18 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, ignored: true, reason: 'empty_text' });
     }
 
+    // Trava física anti-loop (circuit breaker): impede responder duas vezes ao mesmo texto do mesmo número em < 15s
+    const existingConv = store.conversations?.[parsed.phone];
+    const nowTs = Date.now();
+    if (
+      existingConv &&
+      existingConv.lastInboundText &&
+      existingConv.lastInboundText.trim().toLowerCase() === parsed.text.trim().toLowerCase() &&
+      nowTs - Number(existingConv.lastInboundAt || 0) < 15_000
+    ) {
+      return res.status(200).json({ success: true, ignored: true, reason: 'duplicate_text_cooldown' });
+    }
+
     const queueEntry = enqueueMessage(store, {
       phone: parsed.phone,
       remoteJid: parsed.remoteJid,
@@ -165,6 +187,8 @@ export default async function handler(req, res) {
         remoteJid: parsed.remoteJid,
       });
       if (conv) {
+        conv.lastInboundText = parsed.text;
+        conv.lastInboundAt = nowTs;
         conv.messages.push({
           id: parsed.messageId || `m_in_${Date.now()}`,
           sender: 'contact',
@@ -196,6 +220,11 @@ export default async function handler(req, res) {
       origin: 'whatsapp',
       dryRun: false,
     });
+
+    if (result.conversation) {
+      result.conversation.lastInboundText = parsed.text;
+      result.conversation.lastInboundAt = nowTs;
+    }
 
     if (result.skipped) {
       queueEntry.status = 'skipped';
@@ -270,5 +299,7 @@ export default async function handler(req, res) {
       success: false,
       error: err.message || 'Erro interno ao processar webhook da Evolution',
     });
+  } finally {
+    releaseMessageLock(lockedMessageId);
   }
 }
