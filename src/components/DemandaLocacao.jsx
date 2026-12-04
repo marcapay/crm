@@ -918,6 +918,7 @@ export default function DemandaLocacao() {
               style={{ flex: '0 1 150px', fontSize: '0.82rem' }}
             >
               <option value="todos">Todos os Tipos</option>
+              <option value="Sem preferência">Sem preferência</option>
               <option value="Apartamento">Apartamento</option>
               <option value="Casa">Casa</option>
               <option value="Kitnet">Kitnet</option>
@@ -1824,6 +1825,7 @@ export default function DemandaLocacao() {
                       value={newDemandForm.tipos[0] || 'Apartamento'}
                       onChange={e => setNewDemandForm({ ...newDemandForm, tipos: [e.target.value] })}
                     >
+                      <option value="Sem preferência">Sem preferência</option>
                       <option value="Apartamento">Apartamento</option>
                       <option value="Casa">Casa</option>
                       <option value="Kitnet">Kitnet</option>

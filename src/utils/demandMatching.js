@@ -112,7 +112,8 @@ export function calculateMatch(demanda, imovel) {
   const semRestricaoTipo = tiposDesejados.length === 0 || 
     tiposDesejados.includes('todos') || 
     tiposDesejados.includes('ainda nao decidi') || 
-    tiposDesejados.includes('qualquer');
+    tiposDesejados.includes('qualquer') ||
+    tiposDesejados.includes('sem preferencia');
 
   if (semRestricaoTipo) {
     totalScore += 25;
