@@ -13,6 +13,19 @@ import {
   registerRentalDemandInCRM,
 } from './store.js';
 
+const SITE_URL_ALUGAR = 'https://www.araujoimoveiscaratinga.com.br/alugar';
+const SITE_URL_COMPRAR = 'https://www.araujoimoveiscaratinga.com.br/comprar';
+
+function isSpecificQuestion(text) {
+  const t = norm(text);
+  return (
+    t.includes('?') ||
+    /(valor|preco|quanto custa|condominio|iptu|aceita pet|animal|garagem|vaga|quartos|suite|area|metragem|endereco|rua|visita|horario|financiamento|fgts|fiador|caucao|seguro)/.test(
+      t
+    )
+  );
+}
+
 function norm(text) {
   return String(text || '')
     .toLowerCase()
@@ -332,8 +345,8 @@ export function classifyIntentAndRoute(text, conv, matchedProperty, config) {
     };
   }
 
-  // Aluguel (Inquilino procurando — com tolerância a erros de digitação)
-  if (/(alugar|aluguel|alugue|aluga|locacao|locasao|inquilino|mensal)/.test(fullContext) || conv.siteContext?.finalidade === 'alugar') {
+  // Aluguel (Inquilino procurando — com tolerância a erros de digitação e espaço como "a lugar")
+  if (/(a\s*lug[au]|aluguel|a\s*luguel|locac|locasao|inquilino|mensal)/.test(fullContext) || conv.siteContext?.finalidade === 'alugar') {
     return {
       intent: 'aluguel_inquilino',
       demandLabel: 'Aluguel — Busca de Imóvel',
@@ -347,7 +360,7 @@ export function classifyIntentAndRoute(text, conv, matchedProperty, config) {
 
   // Compra / Lançamentos (com tolerância a erros de digitação)
   if (
-    /(comprar|compra|conpra|comrpa|financiamento|financiar|a vista|loteamento|lancamento|investimento|imovel na planta)/.test(
+    /(com\s*pr[ae]|conpra|comrpa|financiamento|financiar|a vista|loteamento|lancamento|investimento|imovel na planta|adquirir)/.test(
       fullContext
     ) ||
     conv.siteContext?.finalidade === 'comprar'
@@ -607,6 +620,12 @@ function buildFallbackReply({
 
   // ALUGUEL — INQUILINO
   if (intentInfo.intent === 'aluguel_inquilino') {
+    // Direcionamento inteligente para a página real de locação quando o interesse é genérico (sem imóvel específico, sem pergunta específica e link ainda não enviado)
+    if (!exactProperty && !conv.sentSiteLinkAlugar && !isSpecificQuestion(text) && !profile.bairro && !profile.faixaValor) {
+      conv.sentSiteLinkAlugar = true;
+      return `${intro}Claro! Você pode dar uma olhadinha nas nossas opções de aluguel pelo site. Lá você encontra as fotos, os valores e os detalhes dos imóveis disponíveis. Se algum imóvel chamar sua atenção, me avise que eu ajudo você com os próximos passos!\n\n${SITE_URL_ALUGAR}`;
+    }
+
     if (compatibleProperties.length > 0 && (profile.tipoImovel || profile.bairro)) {
       const listStr = compatibleProperties
         .map(
@@ -648,6 +667,12 @@ function buildFallbackReply({
 
   // COMPRA
   if (intentInfo.intent === 'compra') {
+    // Direcionamento inteligente para a página real de vendas quando o interesse é genérico
+    if (!exactProperty && !conv.sentSiteLinkComprar && !isSpecificQuestion(text) && !profile.bairro && !profile.faixaValor) {
+      conv.sentSiteLinkComprar = true;
+      return `${intro}Claro! Você pode dar uma olhadinha nas nossas opções de venda pelo site. Lá você encontra as fotos, os valores e os detalhes dos imóveis disponíveis. Se algum imóvel chamar sua atenção, me avise que eu ajudo você com os próximos passos!\n\n${SITE_URL_COMPRAR}`;
+    }
+
     if (compatibleProperties.length > 0 && (profile.tipoImovel || profile.bairro)) {
       const listStr = compatibleProperties
         .map(
@@ -689,6 +714,14 @@ function buildFallbackReply({
     return `${intro}Trabalhamos com avaliação de imóveis com total rigor técnico. Para direcionar corretamente (sem passar valores definitivos antes da análise), poderia me informar ${ask}?`;
   }
 
+  // Evita repetir resposta genérica de fallback quando o cliente já citou tipo de imóvel ou já foi saudado
+  if (profile.tipoImovel) {
+    return `${intro}Entendi que você procura ${profile.tipoImovel.toLowerCase()}. Você gostaria de alugar ou comprar?`;
+  }
+  const lastBotMsg = [...(conv.messages || [])].reverse().find((m) => m.sender === 'malu');
+  if (lastBotMsg && /como posso ajudar/i.test(lastBotMsg.text)) {
+    return 'Não consegui entender direitinho essa última mensagem. Você está procurando um imóvel para alugar, comprar, vender ou fazer uma avaliação?';
+  }
   return `${intro}Como posso ajudar você hoje? Trabalhamos com aluguel, compra, venda, lançamentos e avaliação de imóveis em Caratinga e região.`;
 }
 
