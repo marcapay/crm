@@ -3516,13 +3516,13 @@ export default function FichaVisitaTecnica() {
         >
           <div
             style={{
-              backgroundColor: '#0f172a',
-              border: '1px solid rgba(56, 189, 248, 0.35)',
-              borderRadius: '20px',
+              backgroundColor: 'var(--bg-secondary)',
+              border: '1px solid var(--glass-border)',
+              borderRadius: '12px',
               maxWidth: '440px',
               width: '100%',
               padding: '1.75rem',
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+              boxShadow: 'var(--card-shadow)',
               position: 'relative',
               textAlign: 'center',
               color: '#f8fafc'

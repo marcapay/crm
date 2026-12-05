@@ -258,7 +258,7 @@ export default function ModalCicloVidaImovel({
         <div style={{
           display: 'flex',
           borderBottom: '1px solid var(--glass-border)',
-          backgroundColor: 'rgba(255, 255, 255, 0.02)',
+          backgroundColor: 'var(--bg-tertiary)',
           padding: '0 1.25rem',
           overflowX: 'auto'
         }}>
