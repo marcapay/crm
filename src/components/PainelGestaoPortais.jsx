@@ -1974,8 +1974,8 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
               <span style={{
                 fontSize: '0.6875rem',
                 padding: '0.2rem 0.55rem',
-                borderRadius: '999px',
-                background: 'rgba(255, 255, 255, 0.08)',
+                borderRadius: '6px',
+                background: 'var(--bg-tertiary)',
                 color: 'var(--text-secondary)',
                 border: '1px solid var(--glass-border)',
                 fontWeight: 700,
@@ -3091,7 +3091,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                   <div style={{
                     marginTop: '0.5rem',
                     padding: '1rem',
-                    backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                    backgroundColor: 'var(--bg-tertiary)',
                     border: '1px solid var(--glass-border)',
                     borderRadius: '10px',
                     display: 'flex',
@@ -3121,7 +3121,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                             borderRadius: '8px',
                             padding: '1.25rem 1rem',
                             textAlign: 'center',
-                            backgroundColor: 'rgba(0, 0, 0, 0.2)',
+                            backgroundColor: 'var(--bg-tertiary)',
                             cursor: 'pointer',
                             transition: 'all 0.2s ease'
                           }}
@@ -3132,7 +3132,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                           }}
                           onMouseLeave={(e) => {
                             e.currentTarget.style.borderColor = 'var(--glass-border)';
-                            e.currentTarget.style.backgroundColor = 'rgba(0, 0, 0, 0.2)';
+                            e.currentTarget.style.backgroundColor = 'var(--bg-tertiary)';
                           }}
                         >
                           <UploadCloud size={26} style={{ color: 'var(--accent-cyan)', margin: '0 auto 0.35rem auto' }} />
@@ -4234,7 +4234,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                                 width: '32px',
                                 height: '32px',
                                 borderRadius: '50%',
-                                background: 'rgba(255, 255, 255, 0.08)',
+                                background: 'var(--bg-tertiary)',
                                 border: '1px solid var(--glass-border)',
                                 color: 'var(--text-primary)',
                                 display: 'flex',
@@ -4278,7 +4278,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                               borderRadius: '12px',
                               fontSize: '0.75rem',
                               fontWeight: '600',
-                              backgroundColor: 'rgba(255, 255, 255, 0.07)',
+                              backgroundColor: 'var(--bg-tertiary)',
                               color: 'var(--text-primary)',
                               border: '1px solid var(--glass-border)'
                             }}>

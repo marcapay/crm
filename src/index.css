@@ -1717,3 +1717,164 @@ img {
 .sidebar-nav-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(56, 189, 248, 0.75);
 }
+
+/* ============================================================================
+   PALETA AZUL ARAÚJO (Tema Claro Oficial — Acabamento Corporativo Limpo)
+   ============================================================================ */
+:root[data-theme="light"] {
+  --bg-primary: #F4F7FC;
+  --bg-secondary: #FFFFFF;
+  --bg-tertiary: #EBF1FA;
+  --glass-bg: #FFFFFF;
+  --glass-border: #DCE4F0;
+  --glass-highlight: #F4F7FC;
+
+  --text-primary: #102442;
+  --text-secondary: #475A78;
+  --text-tertiary: #6C7E9C;
+
+  --accent-primary: #125DD2;
+  --accent-secondary: #122A50;
+  --accent-cyan: #125DD2;
+  --accent-success: #0D9488;
+  --accent-warning: #D97706;
+  --accent-danger: #DC2626;
+
+  --accent-glow: rgba(18, 93, 210, 0.12);
+  --accent-glow-cyan: rgba(18, 93, 210, 0.14);
+  --card-shadow: 0 1px 3px rgba(18, 42, 80, 0.06), 0 1px 2px rgba(18, 42, 80, 0.04);
+
+  --border-radius-sm: 8px;
+  --border-radius-md: 12px;
+  --border-radius-lg: 12px;
+}
+
+:root[data-theme="light"] body,
+:root[data-theme="light"] .app-container {
+  background-color: #F4F7FC;
+  color: #102442;
+}
+
+:root[data-theme="light"] .app-sidebar {
+  background: #122A50 !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+:root[data-theme="light"] .glass-panel {
+  background: #FFFFFF;
+  border: 1px solid #DCE4F0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(18, 42, 80, 0.06), 0 1px 2px rgba(18, 42, 80, 0.04);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+:root[data-theme="light"] .glass-panel-hover:hover {
+  border-color: #B8C8E0;
+  box-shadow: 0 4px 12px rgba(18, 42, 80, 0.08);
+  transform: translateY(-1px);
+}
+
+:root[data-theme="light"] .glass-card {
+  background: #FFFFFF;
+  border: 1px solid #DCE4F0;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(18, 42, 80, 0.04);
+}
+
+:root[data-theme="light"] .glass-card-hover:hover {
+  border-color: #B8C8E0;
+  background: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(18, 42, 80, 0.07);
+}
+
+:root[data-theme="light"] .btn,
+:root[data-theme="light"] .btn-primary,
+:root[data-theme="light"] .btn-glass-primary,
+:root[data-theme="light"] .btn-secondary,
+:root[data-theme="light"] .btn-glass-secondary,
+:root[data-theme="light"] .input-field {
+  border-radius: 8px;
+}
+
+:root[data-theme="light"] .btn-primary,
+:root[data-theme="light"] .btn-glass-primary {
+  background: #125DD2;
+  color: #FFFFFF;
+  border: 1px solid #125DD2;
+  box-shadow: 0 1px 2px rgba(18, 93, 210, 0.16);
+}
+
+:root[data-theme="light"] .btn-primary:hover,
+:root[data-theme="light"] .btn-glass-primary:hover {
+  background: #0F4FB5;
+  border-color: #0F4FB5;
+  color: #FFFFFF;
+}
+
+:root[data-theme="light"] .btn-secondary,
+:root[data-theme="light"] .btn-glass-secondary {
+  background: #FFFFFF;
+  border: 1px solid #D5DFEE;
+  color: #102442;
+}
+
+:root[data-theme="light"] .btn-secondary:hover,
+:root[data-theme="light"] .btn-glass-secondary:hover {
+  background: #EBF1FA;
+  border-color: #B8C8E0;
+}
+
+:root[data-theme="light"] .input-field {
+  background: #FFFFFF;
+  border: 1px solid #D5DFEE;
+  color: #102442;
+}
+
+:root[data-theme="light"] .badge {
+  border-radius: 6px;
+}
+
+:root[data-theme="light"] .mobile-header {
+  background: #122A50;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Tabelas, Formulários, Modais e Menus no Tema Claro (Paleta Azul Araújo) */
+:root[data-theme="light"] table {
+  border-collapse: collapse;
+}
+
+:root[data-theme="light"] thead tr,
+:root[data-theme="light"] th {
+  background-color: #F4F7FC;
+  color: #475A78;
+  border-color: #DCE4F0;
+}
+
+:root[data-theme="light"] td {
+  border-color: #E6EDF7;
+  color: #102442;
+}
+
+:root[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea {
+  border-radius: 8px;
+  border-color: #D5DFEE;
+}
+
+:root[data-theme="light"] .modal-overlay {
+  background: rgba(18, 42, 80, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+:root[data-theme="light"] .modal-content {
+  background: #FFFFFF;
+  color: #102442;
+  border: 1px solid #DCE4F0;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(18, 42, 80, 0.16);
+}

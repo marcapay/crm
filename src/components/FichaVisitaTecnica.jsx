@@ -1442,7 +1442,7 @@ export default function FichaVisitaTecnica() {
                     borderRadius: '8px',
                     fontSize: '0.85rem',
                     fontWeight: isActive ? '700' : '500',
-                    backgroundColor: isActive ? 'rgba(56, 189, 248, 0.15)' : 'rgba(255, 255, 255, 0.04)',
+                    backgroundColor: isActive ? 'rgba(18, 93, 210, 0.14)' : 'var(--bg-tertiary)',
                     color: isActive ? 'var(--accent-cyan)' : 'var(--text-secondary)',
                     border: `1px solid ${isActive ? 'rgba(56, 189, 248, 0.4)' : 'var(--glass-border)'}`,
                     cursor: 'pointer',
@@ -1806,7 +1806,7 @@ export default function FichaVisitaTecnica() {
               {/* Quick Metrics Bar Original */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
                 <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                  <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'rgba(255,255,255,0.06)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-cyan)' }}>
+                  <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'var(--bg-tertiary)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent-cyan)' }}>
                     <ClipboardList size={22} />
                   </div>
                   <div>
@@ -2171,7 +2171,7 @@ export default function FichaVisitaTecnica() {
                       </div>
 
                       {/* Price Highlight */}
-                      <div style={{ marginBottom: '0.75rem', padding: '0.5rem 0.75rem', borderRadius: '8px', backgroundColor: 'rgba(255, 255, 255, 0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div style={{ marginBottom: '0.75rem', padding: '0.5rem 0.75rem', borderRadius: '8px', backgroundColor: 'var(--bg-tertiary)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>Valor Pretendido:</span>
                         <strong style={{ fontSize: '1rem', color: '#10b981' }}>{formattedPrice}</strong>
                       </div>
@@ -2194,7 +2194,7 @@ export default function FichaVisitaTecnica() {
 
                       {/* Client Description / Notes */}
                       {f.observacoesImovel && (
-                        <div style={{ marginBottom: '0.75rem', padding: '0.6rem 0.75rem', borderRadius: '6px', backgroundColor: 'rgba(0,0,0,0.25)', fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
+                        <div style={{ marginBottom: '0.75rem', padding: '0.6rem 0.75rem', borderRadius: '8px', backgroundColor: 'var(--bg-tertiary)', fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>
                           <strong style={{ color: 'var(--text-primary)', display: 'block', marginBottom: '0.2rem' }}>Descrição do Imóvel:</strong>
                           {f.observacoesImovel.replace(/^\[Enviado pelo Site para Análise\]\s*/i, '')}
                         </div>
@@ -2232,7 +2232,7 @@ export default function FichaVisitaTecnica() {
                     </div>
 
                     {/* Action Buttons */}
-                    <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                         {waUrl && (
                           <a 

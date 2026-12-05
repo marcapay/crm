@@ -87,10 +87,17 @@ export default function Sidebar({ isOpen, onClose }) {
     return true;
   });
 
+  const isLightNavy = theme === 'light';
+
   return (
     <aside className={`glass-panel app-sidebar ${isOpen ? 'open' : ''}`} style={styles.sidebar}>
-      <div style={styles.header}>
-        <ClientLogo height={52} theme={theme} />
+      <div
+        style={{
+          ...styles.header,
+          ...(isLightNavy ? { borderBottom: '1px solid rgba(255, 255, 255, 0.1)', backgroundColor: '#122A50' } : {}),
+        }}
+      >
+        <ClientLogo height={52} theme="dark" />
       </div>
 
       <nav className="sidebar-nav-scroll" aria-label="Navegação principal" style={styles.nav}>
@@ -106,37 +113,76 @@ export default function Sidebar({ isOpen, onClose }) {
               }}
               style={{
                 ...styles.navItem,
-                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                backgroundColor: isActive ? 'var(--glass-highlight)' : 'transparent',
-                borderColor: isActive ? 'var(--accent-primary)' : 'transparent',
+                borderRadius: '8px',
+                color: isLightNavy
+                  ? (isActive ? '#FFFFFF' : 'rgba(226, 236, 255, 0.82)')
+                  : (isActive ? 'var(--text-primary)' : 'var(--text-secondary)'),
+                backgroundColor: isLightNavy
+                  ? (isActive ? '#125DD2' : 'transparent')
+                  : (isActive ? 'var(--glass-highlight)' : 'transparent'),
+                borderColor: isLightNavy
+                  ? (isActive ? '#125DD2' : 'transparent')
+                  : (isActive ? 'var(--accent-primary)' : 'transparent'),
               }}
             >
-              <Icon size={18} style={{ color: isActive ? 'var(--accent-cyan)' : 'inherit' }} />
+              <Icon
+                size={18}
+                style={{
+                  color: isLightNavy
+                    ? (isActive ? '#FFFFFF' : 'rgba(203, 219, 245, 0.85)')
+                    : (isActive ? 'var(--accent-cyan)' : 'inherit'),
+                }}
+              />
               <span style={styles.navText}>{item.name}</span>
-              {isActive && <div style={styles.activeIndicator} />}
+              {isActive && !isLightNavy && <div style={styles.activeIndicator} />}
             </button>
           );
         })}
       </nav>
 
-      <div style={styles.footer} ref={menuRef}>
+      <div
+        style={{
+          ...styles.footer,
+          ...(isLightNavy ? { borderTop: '1px solid rgba(255, 255, 255, 0.1)' } : {}),
+        }}
+        ref={menuRef}
+      >
         <div style={styles.themeToggleArea}>
           <button 
             onClick={() => {
               setTheme(theme === 'dark' ? 'light' : 'dark');
               if (onClose) onClose();
             }}
-            style={styles.themeBtn}
+            style={{
+              ...styles.themeBtn,
+              borderRadius: '8px',
+              ...(isLightNavy
+                ? {
+                    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    color: '#E2ECFF',
+                  }
+                : {}),
+            }}
             title={theme === 'dark' ? 'Mudar para Modo Claro' : 'Mudar para Modo Escuro'}
           >
-            {theme === 'dark' ? <Sun size={18} style={{color: '#f59e0b'}} /> : <Moon size={18} style={{color: '#4f46e5'}} />}
+            {theme === 'dark' ? <Sun size={18} style={{color: '#f59e0b'}} /> : <Moon size={18} style={{color: '#93c5fd'}} />}
             <span style={styles.themeText}>{theme === 'dark' ? 'Modo Claro' : 'Modo Escuro'}</span>
           </button>
         </div>
 
         {/* Profile Card Click Toggle */}
         <div 
-          style={styles.profileCard} 
+          style={{
+            ...styles.profileCard,
+            borderRadius: '8px',
+            ...(isLightNavy
+              ? {
+                  backgroundColor: 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                }
+              : {}),
+          }} 
           onClick={() => setIsProfileOpen(!isProfileOpen)}
         >
           <img 
@@ -145,8 +191,8 @@ export default function Sidebar({ isOpen, onClose }) {
             style={styles.avatar} 
           />
           <div style={styles.profileInfo}>
-            <span style={styles.profileName}>{currentProfile.name}</span>
-            <span style={styles.profileRole}>{currentProfile.role === 'Normal' ? 'Colaborador' : currentProfile.role}</span>
+            <span style={{ ...styles.profileName, ...(isLightNavy ? { color: '#FFFFFF' } : {}) }}>{currentProfile.name}</span>
+            <span style={{ ...styles.profileRole, ...(isLightNavy ? { color: 'rgba(203, 219, 245, 0.78)' } : {}) }}>{currentProfile.role === 'Normal' ? 'Colaborador' : currentProfile.role}</span>
           </div>
 
           {/* Notification Bell Icon on Far Right */}

@@ -762,16 +762,16 @@ export default function Kanban() {
                 alignItems: 'center',
                 gap: '0.45rem',
                 padding: '0.35rem 0.7rem',
-                borderRadius: '999px',
+                borderRadius: '8px',
                 border: isSelected
-                  ? '1px solid var(--accent-cyan)'
+                  ? '1px solid #125DD2'
                   : hasLeads
-                    ? '1px solid rgba(56, 189, 248, 0.45)'
+                    ? '1px solid #B8CEF4'
                     : '1px solid var(--glass-border)',
                 backgroundColor: isSelected
-                  ? 'rgba(56, 189, 248, 0.16)'
+                  ? '#125DD2'
                   : 'var(--bg-secondary)',
-                color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                color: isSelected ? '#FFFFFF' : 'var(--text-secondary)',
                 fontSize: '0.78rem',
                 fontWeight: isSelected || hasLeads ? '600' : '500',
                 cursor: 'pointer',
@@ -787,11 +787,19 @@ export default function Kanban() {
                   minWidth: '1.35rem',
                   height: '1.2rem',
                   padding: '0 0.35rem',
-                  borderRadius: '999px',
+                  borderRadius: '6px',
                   fontSize: '0.7rem',
                   fontWeight: '700',
-                  backgroundColor: hasLeads ? '#0ea5e9' : 'rgba(255,255,255,0.08)',
-                  color: hasLeads ? '#ffffff' : 'var(--text-tertiary)',
+                  backgroundColor: isSelected
+                    ? 'rgba(255, 255, 255, 0.22)'
+                    : hasLeads
+                      ? '#DBEAFE'
+                      : 'var(--bg-tertiary)',
+                  color: isSelected
+                    ? '#FFFFFF'
+                    : hasLeads
+                      ? '#125DD2'
+                      : 'var(--text-tertiary)',
                 }}
               >
                 {badgeLabel}
@@ -808,6 +816,14 @@ export default function Kanban() {
           .map(col => {
           const colCards = filteredCards.filter(c => c.column === col.id);
           const isOver = draggedOverColumn === col.id;
+          const stagePalette =
+            col.id === 'col_novo_lead'
+              ? { topBar: '#60A5FA', headerBg: '#EFF6FF', badgeBg: '#DBEAFE', badgeText: '#1D4ED8' }
+              : col.id === 'col_em_qualificacao'
+                ? { topBar: '#2DD4BF', headerBg: '#F0FDFA', badgeBg: '#CCFBF1', badgeText: '#0F766E' }
+                : col.id === 'col_qualificado'
+                  ? { topBar: '#FBBF24', headerBg: '#FFFBEB', badgeBg: '#FEF3C7', badgeText: '#B45309' }
+                  : { topBar: col.color || '#60A5FA', headerBg: 'var(--bg-tertiary)', badgeBg: col.color || '#125DD2', badgeText: '#FFFFFF' };
           
           return (
             <div 
@@ -818,13 +834,21 @@ export default function Kanban() {
               className="glass-panel"
               style={{
                 ...styles.column,
-                borderTop: `4px solid ${col.color}`,
-                borderColor: isOver ? col.color : 'var(--glass-border)',
-                backgroundColor: isOver ? 'rgba(255, 255, 255, 0.015)' : 'var(--bg-secondary)',
+                borderTop: `3px solid ${stagePalette.topBar}`,
+                borderColor: isOver ? stagePalette.topBar : 'var(--glass-border)',
+                backgroundColor: isOver ? 'var(--bg-tertiary)' : 'var(--bg-secondary)',
               }}
             >
-              {/* Column Header */}
-              <div style={styles.columnHeader}>
+              {/* Column Header (cores suaves concentradas no cabeçalho e etiqueta) */}
+              <div
+                style={{
+                  ...styles.columnHeader,
+                  backgroundColor: stagePalette.headerBg,
+                  padding: '0.45rem 0.55rem',
+                  borderRadius: '8px',
+                  marginBottom: '0.35rem',
+                }}
+              >
                 <div style={styles.columnTitleBlock}>
                   <h4 style={styles.columnName} onClick={(e) => openEditColumnModal(col, e)}>
                     {col.name}
@@ -833,7 +857,13 @@ export default function Kanban() {
                     <Pencil size={11} />
                   </button>
                   {/* Count Badge */}
-                  <span style={{ ...styles.columnBadge, backgroundColor: col.color }}>
+                  <span
+                    style={{
+                      ...styles.columnBadge,
+                      backgroundColor: stagePalette.badgeBg,
+                      color: stagePalette.badgeText,
+                    }}
+                  >
                     {colCards.length}
                   </span>
                 </div>
@@ -905,11 +935,11 @@ export default function Kanban() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '0.3rem',
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                backgroundColor: 'rgba(16, 185, 129, 0.18)',
-                                border: '1px solid rgba(16, 185, 129, 0.55)',
-                                color: '#34d399',
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#CCFBF1',
+                                border: '1px solid #99F6E4',
+                                color: '#0F766E',
                                 fontSize: '0.66rem',
                                 fontWeight: '700',
                                 cursor: 'pointer',
@@ -926,11 +956,11 @@ export default function Kanban() {
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: '0.25rem',
-                                padding: '2px 8px',
-                                borderRadius: '999px',
-                                backgroundColor: 'rgba(245, 158, 11, 0.15)',
-                                border: '1px solid rgba(245, 158, 11, 0.45)',
-                                color: '#fbbf24',
+                                padding: '2px 7px',
+                                borderRadius: '6px',
+                                backgroundColor: '#FEF3C7',
+                                border: '1px solid #FDE68A',
+                                color: '#B45309',
                                 fontSize: '0.66rem',
                                 fontWeight: '600',
                               }}
@@ -1921,7 +1951,7 @@ const styles = {
     padding: '0.5rem 1rem 0.5rem 2.25rem',
     background: 'var(--bg-secondary)',
     border: '1px solid var(--glass-border)',
-    borderRadius: '20px',
+    borderRadius: '8px',
     color: 'var(--text-secondary)',
     fontFamily: 'var(--font-sans)',
     fontSize: '0.8125rem',
@@ -1931,7 +1961,7 @@ const styles = {
     appearance: 'none',
     minWidth: '160px',
     transition: 'var(--transition-smooth)',
-    backgroundImage: 'url("data:image/svg+xml;utf8,<svg fill=\'%23a0aec0\' height=\'18\' viewBox=\'0 0 24 24\' width=\'18\' xmlns=\'http://www.w3.org/2000/svg\'><path d=\'M7 10l5 5 5-5z\'/><path d=\'M0 0h24v24H0z\' fill=\'none\'/></svg>")',
+    backgroundImage: 'url("data:image/svg+xml;utf8,<svg fill=\'%236C7E9C\' height=\'18\' viewBox=\'0 0 24 24\' width=\'18\' xmlns=\'http://www.w3.org/2000/svg\'><path d=\'M7 10l5 5 5-5z\'/><path d=\'M0 0h24v24H0z\' fill=\'none\'/></svg>")',
     backgroundRepeat: 'no-repeat',
     backgroundPosition: 'right 8px center',
     paddingRight: '28px',
@@ -1942,7 +1972,7 @@ const styles = {
     justifyContent: 'center',
     width: '32px',
     height: '32px',
-    borderRadius: '50%',
+    borderRadius: '8px',
     background: 'var(--bg-secondary)',
     border: '1px solid var(--glass-border)',
     color: 'var(--text-secondary)',
@@ -1958,9 +1988,9 @@ const styles = {
     alignItems: 'center',
     gap: '0.5rem',
     padding: '0.5rem 1rem',
-    borderRadius: '20px',
-    border: '1px dashed var(--glass-border)',
-    background: 'transparent',
+    borderRadius: '8px',
+    border: '1px solid var(--glass-border)',
+    background: 'var(--bg-secondary)',
     color: 'var(--text-primary)',
     cursor: 'pointer',
     fontSize: '0.8125rem',
@@ -1968,12 +1998,12 @@ const styles = {
     transition: 'var(--transition-smooth)',
   },
   addLeadBtn: {
-    borderRadius: '20px',
+    borderRadius: '8px',
     padding: '0.5rem 1.25rem',
   },
   board: {
     display: 'flex',
-    gap: '1.25rem',
+    gap: '1rem',
     alignItems: 'flex-start',
     width: '100%',
     flex: 1,
@@ -1983,8 +2013,8 @@ const styles = {
   column: {
     width: '252px',
     minWidth: '252px',
-    borderRadius: '10px',
-    padding: '0.8rem 0.75rem',
+    borderRadius: '12px',
+    padding: '0.75rem',
     display: 'flex',
     flexDirection: 'column',
     maxHeight: 'calc(100vh - 175px)',
@@ -2028,10 +2058,10 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: '18px',
-    height: '18px',
-    padding: '0 5px',
-    borderRadius: '50%',
+    minWidth: '20px',
+    height: '20px',
+    padding: '0 6px',
+    borderRadius: '6px',
     fontSize: '0.6875rem',
     fontWeight: '700',
     color: '#ffffff',
@@ -2064,7 +2094,7 @@ const styles = {
   },
   card: {
     cursor: 'grab',
-    borderRadius: '10px',
+    borderRadius: '12px',
     padding: '0.65rem 0.7rem',
     backgroundColor: 'var(--bg-secondary)', // Dark/Light background for card
     border: '1px solid var(--glass-border)',
@@ -2125,17 +2155,17 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '0.26rem 0.4rem',
+    padding: '0.3rem 0.45rem',
     fontSize: '0.66rem',
     fontWeight: '600',
-    borderRadius: '6px',
+    borderRadius: '8px',
     backgroundColor: 'transparent',
-    border: '1.2px solid #10b981',
-    color: '#10b981',
+    border: '1px solid #0D9488',
+    color: '#0D9488',
     cursor: 'pointer',
     transition: 'var(--transition-smooth)',
     ':hover': {
-      backgroundColor: 'rgba(16, 181, 129, 0.08)'
+      backgroundColor: 'rgba(13, 148, 136, 0.08)'
     }
   },
   moveBtn: {
@@ -2143,12 +2173,12 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '0.26rem 0.4rem',
+    padding: '0.3rem 0.45rem',
     fontSize: '0.66rem',
     fontWeight: '600',
-    borderRadius: '6px',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
-    border: '1px solid rgba(255, 255, 255, 0.06)',
+    borderRadius: '8px',
+    backgroundColor: 'var(--bg-tertiary)',
+    border: '1px solid var(--glass-border)',
     color: 'var(--text-primary)',
     cursor: 'pointer',
     transition: 'var(--transition-smooth)',
@@ -2160,8 +2190,8 @@ const styles = {
     justifyContent: 'center',
     gap: '0.35rem',
     padding: '0.85rem 0.65rem',
-    border: '1px dashed rgba(255, 255, 255, 0.08)',
-    borderRadius: '8px',
+    border: '1px dashed var(--glass-border)',
+    borderRadius: '10px',
     color: 'var(--text-tertiary)',
     cursor: 'pointer',
     transition: 'var(--transition-smooth)',

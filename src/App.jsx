@@ -97,7 +97,7 @@ export default function App() {
           <div className="module-container" style={{ padding: '1.5rem', width: '100%', maxWidth: '1400px', margin: '0 auto' }}>
             <div style={{ marginBottom: '1.25rem' }}>
               <h2 style={{ fontSize: '1.375rem', fontWeight: '700', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.625rem' }}>
-                <Sparkles size={22} style={{ color: '#3b82f6' }} />
+                <Sparkles size={22} style={{ color: '#125DD2' }} />
                 <span>Estúdio Araújo &amp; Central de Conteúdo</span>
               </h2>
             </div>

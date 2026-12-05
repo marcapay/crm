@@ -2206,8 +2206,8 @@ const styles = {
   chatInput: {
     flex: 1,
     height: '2.5rem',
-    borderRadius: '20px',
-    padding: '0 1.25rem',
+    borderRadius: '8px',
+    padding: '0 1rem',
   },
   inputActionBtn: {
     background: 'none',
@@ -2215,7 +2215,7 @@ const styles = {
     color: 'var(--text-secondary)',
     cursor: 'pointer',
     padding: '6px',
-    borderRadius: '50%',
+    borderRadius: '8px',
     display: 'flex',
     alignItems: 'center',
     transition: 'color 0.2s',
@@ -2225,7 +2225,7 @@ const styles = {
   },
   sendBtn: {
     height: '2.5rem',
-    borderRadius: '20px',
+    borderRadius: '8px',
     padding: '0 1.25rem',
   },
   emptyChatState: {
@@ -2269,14 +2269,14 @@ const styles = {
     left: '50%',
     transform: 'translateX(-50%)',
     whiteSpace: 'nowrap',
-    backgroundColor: '#131b26',
+    backgroundColor: '#122A50',
     color: '#ffffff',
     padding: '4px 8px',
-    borderRadius: '4px',
+    borderRadius: '6px',
     fontSize: '10px',
     zIndex: 100,
     border: '1px solid var(--glass-border)',
-    boxShadow: '0 4px 12px rgba(0, 0, 0, 0.3)',
+    boxShadow: '0 2px 8px rgba(18, 42, 80, 0.18)',
     pointerEvents: 'none',
   },
   messageSenderName: {

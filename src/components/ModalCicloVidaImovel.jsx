@@ -190,7 +190,7 @@ export default function ModalCicloVidaImovel({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          backgroundColor: 'rgba(0, 0, 0, 0.25)',
+          backgroundColor: 'var(--bg-tertiary)',
           flexWrap: 'wrap',
           gap: '1rem'
         }}>
@@ -465,7 +465,7 @@ export default function ModalCicloVidaImovel({
                         padding: '0.6rem 0.8rem',
                         borderRadius: '6px',
                         border: '1px solid var(--glass-border)',
-                        backgroundColor: statusOperacional === op.label ? 'rgba(255, 255, 255, 0.08)' : 'var(--bg-secondary)',
+                        backgroundColor: statusOperacional === op.label ? 'var(--bg-tertiary)' : 'var(--bg-secondary)',
                         color: statusOperacional === op.label ? 'var(--text-primary)' : 'var(--text-secondary)',
                         display: 'flex',
                         alignItems: 'center',

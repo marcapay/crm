@@ -1923,7 +1923,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
                   onClick={() => toggleArrayItem('diferenciais', item)}
                   style={{
                     padding: '0.45rem 0.9rem',
-                    borderRadius: '20px',
+                    borderRadius: '8px',
                     fontSize: '0.8rem',
                     fontWeight: '600',
                     cursor: 'pointer',
@@ -1931,7 +1931,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
                     alignItems: 'center',
                     gap: '5px',
                     transition: 'all 0.15s ease',
-                    backgroundColor: selected ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                    backgroundColor: selected ? 'rgba(18, 93, 210, 0.14)' : 'var(--bg-tertiary)',
                     color: selected ? 'var(--accent-cyan)' : 'var(--text-secondary)',
                     border: selected ? '1px solid var(--accent-cyan)' : '1px solid var(--glass-border)',
                   }}
@@ -1998,7 +1998,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
                     padding: '0.6rem 0.8rem',
                     borderRadius: '8px',
                     cursor: 'pointer',
-                    backgroundColor: checked ? 'rgba(56, 189, 248, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+                    backgroundColor: checked ? 'rgba(18, 93, 210, 0.08)' : 'var(--bg-tertiary)',
                     border: checked ? '1px solid rgba(56, 189, 248, 0.35)' : '1px solid var(--glass-border)'
                   }}
                 >
@@ -2519,7 +2519,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
               </label>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.5rem', backgroundColor: 'rgba(0, 0, 0, 0.25)', padding: '0.75rem 1rem', borderRadius: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.5rem', backgroundColor: 'var(--bg-tertiary)', padding: '0.75rem 1rem', borderRadius: '8px' }}>
               <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span>Link direto que será gerado:</span>
                 <a 

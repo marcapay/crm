@@ -524,7 +524,7 @@ export default function Financeiro() {
                           alignItems: 'center',
                           gap: '0.25rem',
                           padding: '0.1rem 0.45rem',
-                          borderRadius: '999px',
+                          borderRadius: '6px',
                           fontSize: '0.68rem',
                           fontWeight: '600',
                           backgroundColor: isRec ? 'rgba(96, 165, 250, 0.14)' : 'var(--glass-highlight)',
@@ -890,7 +890,7 @@ export default function Financeiro() {
                     <img
                       src={att.dataUrl}
                       alt={att.name}
-                      style={{ width: '100%', maxHeight: '280px', objectFit: 'contain', borderRadius: '8px', backgroundColor: 'rgba(0,0,0,0.25)' }}
+                      style={{ width: '100%', maxHeight: '280px', objectFit: 'contain', borderRadius: '8px', backgroundColor: 'var(--bg-tertiary)' }}
                     />
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>

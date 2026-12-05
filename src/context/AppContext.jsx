@@ -333,7 +333,7 @@ export const AppProvider = ({ children }) => {
   // Theme State
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('eloos_theme');
-    return saved || 'dark';
+    return saved || 'light';
   });
 
 

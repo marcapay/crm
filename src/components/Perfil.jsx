@@ -363,7 +363,7 @@ const styles = {
     fontFamily: 'var(--font-heading)',
   },
   saveProfileBtn: {
-    borderRadius: '20px',
+    borderRadius: '8px',
     padding: '0.5rem 1.5rem',
     fontWeight: '600',
     boxShadow: '0 4px 14px rgba(31, 181, 228, 0.3)',
@@ -414,7 +414,7 @@ const styles = {
     borderRadius: '50%',
     objectFit: 'cover',
     border: '3px solid var(--accent-cyan)',
-    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)',
+    boxShadow: 'var(--card-shadow)',
   },
   alterAvatarBtn: {
     padding: '0.35rem 0.75rem',
@@ -469,6 +469,6 @@ const styles = {
     color: 'var(--text-primary)',
     backgroundColor: 'var(--bg-secondary)',
     border: '1px solid rgba(16, 185, 129, 0.3)',
-    boxShadow: '0 4px 20px rgba(0, 0, 0, 0.3)',
+    boxShadow: 'var(--card-shadow)',
   }
 };

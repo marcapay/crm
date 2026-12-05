@@ -1413,7 +1413,7 @@ export default function ConfiguracoesSite() {
             alignItems: 'center',
             gap: '0.375rem',
             padding: '0.375rem 0.75rem',
-            backgroundColor: 'rgba(255, 255, 255, 0.05)',
+            backgroundColor: 'var(--bg-tertiary)',
             border: '1px solid var(--glass-border)',
             borderRadius: '6px',
             color: 'var(--text-tertiary)',
@@ -1698,7 +1698,7 @@ export default function ConfiguracoesSite() {
               onClick={handleStartNewBanner}
               title={`Adicionar um novo banner na Posição ${nextPosLabel}`}
               style={{
-                backgroundColor: isCreatingNewBanner ? 'rgba(16, 185, 129, 0.16)' : 'rgba(255, 255, 255, 0.02)',
+                backgroundColor: isCreatingNewBanner ? 'rgba(13, 148, 136, 0.14)' : 'var(--bg-tertiary)',
                 border: isCreatingNewBanner
                   ? '1.5px solid #10b981'
                   : '1px dashed var(--glass-border)',
@@ -2343,7 +2343,7 @@ export default function ConfiguracoesSite() {
                                   gap: '0.35rem',
                                   padding: '0.25rem 0.5rem',
                                   borderRadius: '6px',
-                                  backgroundColor: 'rgba(255,255,255,0.08)',
+                                  backgroundColor: 'var(--bg-tertiary)',
                                   fontSize: '0.7rem'
                                 }}>
                                   <FileText size={13} />

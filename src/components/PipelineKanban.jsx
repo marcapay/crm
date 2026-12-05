@@ -143,8 +143,8 @@ export default function PipelineKanban({
                 flexShrink: 0,
                 display: 'flex',
                 flexDirection: 'column',
-                borderRadius: '10px',
-                backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                borderRadius: '12px',
+                backgroundColor: 'var(--bg-secondary)',
                 border: '1px solid var(--glass-border)',
                 overflow: 'hidden'
               }}
@@ -153,7 +153,7 @@ export default function PipelineKanban({
               <div style={{
                 padding: '0.75rem 1rem',
                 borderBottom: '1px solid var(--glass-border)',
-                backgroundColor: 'rgba(0, 0, 0, 0.2)',
+                backgroundColor: 'var(--bg-tertiary)',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center'

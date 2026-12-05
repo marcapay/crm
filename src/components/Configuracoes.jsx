@@ -1916,7 +1916,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                       onClick={() => setSdrSubTab(tab.id)}
                       style={{
                         padding: '0.5rem 1rem',
-                        borderRadius: '20px',
+                        borderRadius: '8px',
                         border: 'none',
                         background: sdrSubTab === tab.id ? 'var(--text-primary)' : 'transparent',
                         color: sdrSubTab === tab.id ? 'var(--bg-primary)' : 'var(--text-secondary)',
@@ -1939,7 +1939,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                     type="button"
                     onClick={handleSaveAll}
                     className="btn btn-primary"
-                    style={{ padding: '0.375rem 1.25rem', borderRadius: '20px', fontSize: '0.8125rem' }}
+                    style={{ padding: '0.375rem 1.25rem', borderRadius: '8px', fontSize: '0.8125rem' }}
                   >
                     Salvar alterações
                   </button>
@@ -2479,7 +2479,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                                   position: 'absolute',
                                   right: '10px',
                                   bottom: '12px',
-                                  background: 'rgba(255, 255, 255, 0.08)',
+                                  background: 'var(--bg-tertiary)',
                                   border: '1px solid var(--glass-border)',
                                   borderRadius: '6px',
                                   color: 'var(--accent-cyan)',
@@ -2565,7 +2565,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                                       flexDirection: 'column', 
                                       gap: '0.5rem', 
                                       padding: '0.75rem', 
-                                      background: 'rgba(255,255,255,0.02)', 
+                                      background: 'var(--bg-tertiary)', 
                                       borderRadius: '6px',
                                       border: '1px dashed var(--glass-border)'
                                     }}>
@@ -2652,7 +2652,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                                       flexDirection: 'column', 
                                       gap: '0.5rem', 
                                       padding: '0.75rem', 
-                                      background: 'rgba(255,255,255,0.02)', 
+                                      background: 'var(--bg-tertiary)', 
                                       borderRadius: '6px',
                                       border: '1px dashed var(--glass-border)'
                                     }}>
@@ -3829,7 +3829,7 @@ const styles = {
   },
   diagBadge: {
     padding: '0.5rem 1rem',
-    borderRadius: '20px',
+    borderRadius: '8px',
     backgroundColor: 'rgba(16, 185, 129, 0.08)',
     border: '1px solid rgba(16, 185, 129, 0.15)',
     display: 'flex',
@@ -3837,14 +3837,14 @@ const styles = {
   },
   diagBadgeOffline: {
     padding: '0.5rem 1rem',
-    borderRadius: '20px',
+    borderRadius: '8px',
     backgroundColor: 'rgba(239, 68, 68, 0.08)',
     border: '1px solid rgba(239, 68, 68, 0.15)',
     display: 'flex',
     alignItems: 'center',
   },
   saveBtn: {
-    borderRadius: '20px',
+    borderRadius: '8px',
     padding: '0.5rem 1.25rem',
     fontWeight: '600',
     boxShadow: '0 4px 14px rgba(242, 155, 17, 0.3)',
@@ -3929,7 +3929,7 @@ const styles = {
     fontWeight: '600',
   },
   tr: {
-    borderBottom: '1px solid rgba(255, 255, 255, 0.03)',
+    borderBottom: '1px solid var(--glass-border)',
   },
   td: {
     padding: '0.75rem',
@@ -4083,7 +4083,7 @@ const styles = {
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingBottom: '0.75rem',
-    borderBottom: '1px solid rgba(255, 255, 255, 0.05)',
+    borderBottom: '1px solid var(--glass-border)',
   },
   waDetailLabel: {
     fontSize: '0.75rem',
