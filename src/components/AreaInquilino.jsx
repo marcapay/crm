@@ -31,6 +31,8 @@ export default function AreaInquilino() {
   const {
     profile,
     logout,
+    impersonatorProfile,
+    exitPortalPreview,
     properties,
     contracts,
     financialRecords,
@@ -215,6 +217,28 @@ export default function AreaInquilino() {
           <div style={styles.badgeTenant}>Área do Inquilino</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          {impersonatorProfile && (
+            <button
+              type="button"
+              onClick={exitPortalPreview}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.45rem 0.85rem',
+                borderRadius: '8px',
+                border: '1px solid #125DD2',
+                backgroundColor: '#125DD2',
+                color: '#FFFFFF',
+                fontSize: '0.8rem',
+                fontWeight: '600',
+                cursor: 'pointer',
+              }}
+              title="Voltar para o painel do CRM"
+            >
+              <span>← Voltar ao CRM</span>
+            </button>
+          )}
           <a
             href="https://www.araujoimoveiscaratinga.com.br/"
             style={{ ...styles.logoutBtn, textDecoration: 'none' }}

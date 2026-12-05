@@ -1701,8 +1701,57 @@ export const AppProvider = ({ children }) => {
     return { success: false, message: 'Credenciais inválidas. Verifique seu e-mail e senha.' };
   };
 
+  const [impersonatorProfile, setImpersonatorProfile] = useState(() => {
+    try {
+      const saved = localStorage.getItem('eloos_admin_impersonator');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const saveImpersonatorIfInternal = (targetRole) => {
+    const currentRole = String(profile?.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const nextRole = String(targetRole || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const isCurrentlyInternal = currentRole && currentRole !== 'proprietario' && currentRole !== 'inquilino';
+    const isTargetPortal = nextRole === 'proprietario' || nextRole === 'inquilino';
+    if (isCurrentlyInternal && isTargetPortal && !impersonatorProfile) {
+      const backup = { profile, activeModule: activeModule || 'gestao-portais' };
+      setImpersonatorProfile(backup);
+      try {
+        localStorage.setItem('eloos_admin_impersonator', JSON.stringify(backup));
+      } catch {}
+    }
+  };
+
+  const exitPortalPreview = () => {
+    let backup = impersonatorProfile;
+    if (!backup) {
+      try {
+        const saved = localStorage.getItem('eloos_admin_impersonator');
+        if (saved) backup = JSON.parse(saved);
+      } catch {}
+    }
+    const adminFallback =
+      backup?.profile ||
+      systemUsers.find(u => {
+        const r = String(u?.role || '').toLowerCase();
+        return r === 'administrador' || r === 'admin';
+      }) ||
+      initialProfile;
+    setProfile(adminFallback);
+    setActiveModule(backup?.activeModule || 'gestao-portais');
+    setIsAuthenticated(true);
+    localStorage.setItem('eloos_auth', 'true');
+    setImpersonatorProfile(null);
+    try {
+      localStorage.removeItem('eloos_admin_impersonator');
+    } catch {}
+  };
+
   const quickLoginPortal = (roleOrUser) => {
     if (roleOrUser && typeof roleOrUser === 'object') {
+      saveImpersonatorIfInternal(roleOrUser.role);
       setProfile(roleOrUser);
       setIsAuthenticated(true);
       localStorage.setItem('eloos_auth', 'true');
@@ -1714,6 +1763,7 @@ export const AppProvider = ({ children }) => {
     if (typeof roleOrUser === 'string') {
       const foundUser = portalUsers.find(u => u.id === roleOrUser || (u.email || '').toLowerCase() === roleOrUser.toLowerCase());
       if (foundUser) {
+        saveImpersonatorIfInternal(foundUser.role);
         setProfile(foundUser);
         setIsAuthenticated(true);
         localStorage.setItem('eloos_auth', 'true');
@@ -1723,12 +1773,14 @@ export const AppProvider = ({ children }) => {
       }
 
       if (roleOrUser === 'proprietario') {
+        saveImpersonatorIfInternal('proprietario');
         const user = portalUsers.find(u => u.role === 'proprietario') || { id: 'user_proprietario', name: 'Proprietário', email: 'proprietario@portal.com', role: 'proprietario' };
         setProfile(user);
         setIsAuthenticated(true);
         localStorage.setItem('eloos_auth', 'true');
         registerActivityLog(`${user.name} (Proprietário)`, 'Fez login no Portal do Proprietário');
       } else if (roleOrUser === 'inquilino') {
+        saveImpersonatorIfInternal('inquilino');
         const user = portalUsers.find(u => u.role === 'inquilino') || { id: 'user_inquilino', name: 'Inquilino', email: 'inquilino@portal.com', role: 'inquilino' };
         setProfile(user);
         setIsAuthenticated(true);
@@ -6386,6 +6438,8 @@ ${fullSearchContext.substring(0, 4000)}
       registerActivityLog,
       clearActivityLogs,
       quickLoginPortal,
+      impersonatorProfile,
+      exitPortalPreview,
       createPortalUser,
       deletePortalUser,
       deleteUser,
