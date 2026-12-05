@@ -194,32 +194,80 @@ function formatDirectContactMessage(introText, contact) {
 }
 
 // Gera no máximo UMA pergunta útil por vez durante os 3 primeiros pedidos de humano
-function buildNextSingleQualificationQuestion(intent, profile = {}) {
+function isUncertainAnswer(text) {
+  const t = norm(text);
+  if (!t) return false;
+  return /^(ainda )?nao sei( ainda)?$|(ainda nao sei|nao sei ainda|nao defini|ainda nao defini|sem previsao|tanto faz|indiferente|nao tenho certeza|por enquanto nao sei|nao pensei nisso|depende|nao decidi|ainda nao decidi|nao sei dizer|nao sei informar)/.test(
+    t
+  );
+}
+
+function recordAskedSlot(conv, slot) {
+  if (!conv || !slot) return;
+  conv.askedSlots = Array.isArray(conv.askedSlots) ? conv.askedSlots : [];
+  conv.lastAskedSlot = slot;
+  if (!conv.askedSlots.includes(slot)) {
+    conv.askedSlots.push(slot);
+  }
+}
+
+function selectNextQualificationStep(intent, profile = {}, { askedSlots = [], deferredSlots = [] } = {}) {
+  const skip = new Set([...(Array.isArray(deferredSlots) ? deferredSlots : []), ...(Array.isArray(askedSlots) ? askedSlots : [])]);
+  const pick = (candidates) => {
+    for (const c of candidates) {
+      if (!c.filled && !skip.has(c.slot)) {
+        return { slot: c.slot, question: c.question };
+      }
+    }
+    return null;
+  };
+
   if (intent === 'venda_proprietario') {
-    if (!profile.tipoImovel) return 'Qual é o tipo de imóvel que você deseja vender (casa, apartamento, terreno)?';
-    if (!profile.bairro && !profile.cidade) return 'Em qual bairro ou cidade o imóvel está localizado?';
-    if (!profile.relacaoImovel) return 'Você é o proprietário do imóvel ou familiar/procurador?';
-    return 'Você já tem uma ideia de valor pretendido ou prazo para a venda?';
+    return pick([
+      { slot: 'tipoImovel', filled: Boolean(profile.tipoImovel), question: 'Qual é o tipo de imóvel que você deseja vender (casa, apartamento, terreno)?' },
+      { slot: 'bairro', filled: Boolean(profile.bairro || profile.cidade), question: 'Em qual bairro ou cidade o imóvel está localizado?' },
+      { slot: 'relacaoImovel', filled: Boolean(profile.relacaoImovel), question: 'Você é o proprietário do imóvel ou familiar/procurador?' },
+      { slot: 'faixaValor', filled: Boolean(profile.faixaValor), question: 'Você já tem uma ideia de valor pretendido para a venda?' },
+      { slot: 'prazo', filled: Boolean(profile.prazo), question: 'Qual é o prazo aproximado em que pretende vender?' },
+    ]);
   }
   if (intent === 'compra') {
-    if (!profile.tipoImovel) return 'Qual tipo de imóvel você está procurando para comprar (casa, apartamento, lote)?';
-    if (!profile.bairro && !profile.cidade) return 'Em qual bairro ou cidade você tem interesse?';
-    if (!profile.faixaValor) return 'Qual faixa de investimento você está considerando?';
-    if (!profile.formaPagamento) return 'Você pretende comprar à vista ou por financiamento?';
-    return 'Para qual prazo aproximado você planeja a compra?';
+    return pick([
+      { slot: 'tipoImovel', filled: Boolean(profile.tipoImovel), question: 'Qual tipo de imóvel você está procurando para comprar (casa, apartamento, lote)?' },
+      { slot: 'bairro', filled: Boolean(profile.bairro || profile.cidade), question: 'Em qual bairro ou cidade você tem interesse?' },
+      { slot: 'faixaValor', filled: Boolean(profile.faixaValor), question: 'Qual faixa de investimento você está considerando?' },
+      { slot: 'formaPagamento', filled: Boolean(profile.formaPagamento), question: 'Você pretende comprar à vista ou por financiamento?' },
+      { slot: 'prazo', filled: Boolean(profile.prazo), question: 'Para qual prazo aproximado você planeja a compra?' },
+    ]);
   }
   if (intent === 'aluguel_proprietario') {
-    if (!profile.tipoImovel) return 'Qual é o tipo de imóvel que você gostaria de colocar para alugar?';
-    if (!profile.bairro && !profile.cidade) return 'Em qual bairro ou cidade o imóvel fica localizado?';
-    return 'Você já tem uma faixa de valor mensal pretendida?';
+    return pick([
+      { slot: 'tipoImovel', filled: Boolean(profile.tipoImovel), question: 'Qual é o tipo de imóvel que você gostaria de colocar para alugar?' },
+      { slot: 'bairro', filled: Boolean(profile.bairro || profile.cidade), question: 'Em qual bairro ou cidade o imóvel fica localizado?' },
+      { slot: 'faixaValor', filled: Boolean(profile.faixaValor), question: 'Você já tem uma faixa de valor mensal pretendida?' },
+      { slot: 'quartos', filled: Boolean(profile.quartos), question: 'Quantos quartos o imóvel possui?' },
+    ]);
   }
   if (intent === 'aluguel_inquilino') {
-    if (!profile.tipoImovel) return 'Você está procurando casa ou apartamento para alugar?';
-    if (!profile.bairro && !profile.cidade) return 'Qual bairro ou região de Caratinga você prefere?';
-    if (!profile.faixaValor) return 'Qual faixa de valor mensal cabe melhor no seu planejamento?';
-    return 'Para quando você planeja a mudança?';
+    return pick([
+      { slot: 'tipoImovel', filled: Boolean(profile.tipoImovel), question: 'Você está procurando casa ou apartamento para alugar?' },
+      { slot: 'bairro', filled: Boolean(profile.bairro || profile.cidade), question: 'Qual bairro ou região de Caratinga você prefere?' },
+      { slot: 'faixaValor', filled: Boolean(profile.faixaValor), question: 'Qual faixa de valor mensal cabe melhor no seu planejamento?' },
+      { slot: 'quartos', filled: Boolean(profile.quartos), question: 'Quantos quartos você precisa?' },
+      { slot: 'garagem', filled: Boolean(profile.garagem), question: 'Você precisa de vaga de garagem?' },
+      { slot: 'prazo', filled: Boolean(profile.prazo), question: 'Para quando você planeja a mudança?' },
+    ]);
   }
-  return 'Você está buscando um imóvel para alugar, comprar ou vender?';
+  return pick([
+    { slot: 'intencao', filled: false, question: 'Você está buscando um imóvel para alugar, comprar ou vender?' },
+    { slot: 'tipoImovel', filled: Boolean(profile.tipoImovel), question: 'Você procura casa, apartamento ou outro tipo de imóvel?' },
+    { slot: 'bairro', filled: Boolean(profile.bairro || profile.cidade), question: 'Em qual bairro ou cidade você tem interesse?' },
+  ]);
+}
+
+function buildNextSingleQualificationQuestion(intent, profile = {}, opts = {}) {
+  const step = selectNextQualificationStep(intent, profile, opts);
+  return step ? step.question : null;
 }
 
 function norm(text) {
@@ -280,7 +328,7 @@ function extractRequestedPersonOrSector(text) {
 
 function isAskingToTalkToSomeone(text) {
   const t = norm(text);
-  return /(falar com (o |a |um |uma )?(setor|equipe|alguem|pessoa|atendente|humano|corretor|corretora|especialista|marcelo|luciano|miguel|pessoal)|prefiro falar com (um |uma |o |a )?(corretor|humano|atendente|pessoa)|atendimento humano|me passa (um |uma |o |a )?(atendente|corretor|humano|pessoa)|me transfere|passar para (o |a |um |uma )?(setor|equipe|alguem|pessoa|corretor|atendente|marcelo|luciano))/.test(
+  return /(falar com (o |a |um |uma )?(setor|equipe|alguem|pessoa|atendente|humano|corretor|corretora|especialista|marcelo|luciano|miguel|pessoal)|prefiro falar com (um |uma |o |a )?(corretor|corretora|humano|atendente|pessoa|especialista)|quero (um |uma )?(corretor|corretora|atendente|humano|especialista)|preciso de (um |uma )?(corretor|corretora|atendente|humano|especialista)|atendimento humano|atendimento com (um |uma )?(corretor|corretora|humano|especialista)|cham(a|ar|e) (um |uma |o |a )?(corretor|corretora|atendente|humano|especialista)|me passa (um |uma |o |a )?(atendente|corretor|corretora|humano|pessoa|especialista)|me transfere|passar para (o |a |um |uma )?(setor|equipe|alguem|pessoa|corretor|corretora|atendente|marcelo|luciano)|passa pr[oa] (um |o |a )?(corretor|corretora|atendente|humano))/.test(
     t
   );
 }
@@ -950,13 +998,19 @@ function buildFallbackReply({
       }`;
     }
 
-    const missing = [];
-    if (!profile.tipoImovel) missing.push('o tipo de imóvel (casa, apartamento...)');
-    if (!profile.bairro) missing.push('o bairro ou região de preferência');
-    if (!profile.quartos) missing.push('quantos quartos precisa');
-    if (!profile.faixaValor) missing.push('uma faixa aproximada de valor mensal');
-    const ask = missing.slice(0, 2).join(' e ');
-    return `${intro}Será um prazer ajudar você a encontrar o imóvel ideal para alugar! Para eu buscar as melhores opções disponíveis, poderia me contar ${ask || 'o prazo previsto para mudança e se precisa de garagem'}?`;
+    const nextStep = selectNextQualificationStep('aluguel_inquilino', profile, {
+      askedSlots: conv.askedSlots || [],
+      deferredSlots: conv.deferredSlots || [],
+    });
+    if (nextStep) {
+      recordAskedSlot(conv, nextStep.slot);
+      return `${intro}Será um prazer ajudar você a encontrar o imóvel ideal para alugar! ${nextStep.question}`;
+    }
+    const marcelo = config.destinations?.comercial || DEFAULT_MARCELO_CONTACT;
+    return formatDirectContactMessage(
+      `${intro}Perfeito! Já reuni os detalhes iniciais da sua busca. Você pode falar diretamente com nosso especialista comercial:`,
+      marcelo
+    );
   }
 
   // ALUGUEL — PROPRIETÁRIO
@@ -1286,6 +1340,7 @@ export async function processMaluTurn({
   const userGreeting = extractGreetingReply(text);
   const pureGreeting = isPureGreeting(text);
   const hasPreviousService =
+    Boolean(conv.greeted) &&
     (conv.messages || []).length > 0 &&
     Boolean(conv.intent && conv.intent !== 'indefinido');
   const currentRef = extractPropertyReference(text, Boolean(conv.awaitingPropertyCode));
@@ -1434,14 +1489,15 @@ export async function processMaluTurn({
     });
   }
 
-  // CASO 1: Mensagem é APENAS uma saudação (ex: "olá, boa noite")
+  // CASO 1: Mensagem é APENAS uma saudação (ex: "olá, boa noite") — funciona após minutos, horas, dias ou meses
+  // Nunca dispara no meio de um diálogo ativo quando o cliente responde a uma pergunta; nunca dispara no primeiro contato.
   if (pureGreeting && !hasCurrentSiteSignal) {
     const greet = userGreeting || 'Olá!';
     if (hasPreviousService) {
-      // Há atendimento anterior: NÃO lista imóveis, NÃO manda link, NÃO move o card anterior, NÃO apaga histórico!
+      // Há atendimento anterior: pergunta UMA única vez, sem puxar o assunto antigo nem enviar imóveis
       conv.awaitingResumeChoice = true;
       return buildControlledReply({
-        replyText: `${greet} Você quer retomar o atendimento anterior ou falar de outro assunto?`,
+        replyText: `${greet} Você deseja continuar o mesmo atendimento ou falar de outro assunto?`,
         createCommercialCard: false,
       });
     }
@@ -1459,7 +1515,7 @@ export async function processMaluTurn({
     });
   }
 
-  // CASO 2: Cliente respondendo à pergunta "retomar atendimento anterior ou falar de outro assunto?"
+  // CASO 2: Cliente respondendo à pergunta "Você deseja continuar o mesmo atendimento ou falar de outro assunto?"
   if (conv.awaitingResumeChoice) {
     const tChoice = norm(text);
     const wantsResume = /(retomar|anterior|continuar|mesmo|aquele|sim\b|pode continuar|quero continuar)/.test(tChoice);
@@ -1469,7 +1525,27 @@ export async function processMaluTurn({
     conv.awaitingResumeChoice = false;
 
     if (wantsOther && !explicitNewIntent) {
+      // Limpa intenção e perfil antigos para nova triagem sem carregar o assunto anterior (preserva histórico de mensagens!)
       conv.inFreshTriage = true;
+      conv.intent = 'indefinido';
+      conv.extractedProfile = {
+        tipoImovel: '',
+        cidade: '',
+        bairro: '',
+        faixaValor: '',
+        quartos: '',
+        garagem: '',
+        formaPagamento: '',
+        prazo: '',
+        finalidadeAvaliacao: '',
+        relacaoImovel: '',
+        codigoImovel: '',
+        tituloImovel: '',
+        linkImovel: '',
+      };
+      conv.askedSlots = [];
+      conv.deferredSlots = [];
+      conv.lastAskedSlot = null;
       conv.humanRequestCount = 0;
       conv.countedHumanMessageIds = [];
       return buildControlledReply({
@@ -1486,6 +1562,17 @@ export async function processMaluTurn({
       ]
         .filter(Boolean)
         .join(' ');
+      const nextStep = selectNextQualificationStep(conv.intent || 'indefinido', p, {
+        askedSlots: conv.askedSlots || [],
+        deferredSlots: conv.deferredSlots || [],
+      });
+      if (nextStep) {
+        recordAskedSlot(conv, nextStep.slot);
+        return buildControlledReply({
+          replyText: `Combinado! Vamos continuar ${resumoAnterior}. ${nextStep.question}`,
+          createCommercialCard: false,
+        });
+      }
       return buildControlledReply({
         replyText: `Combinado! Vamos continuar ${resumoAnterior}. Como você prefere avançar agora?`,
         createCommercialCard: false,
@@ -1494,10 +1581,9 @@ export async function processMaluTurn({
     // Se já veio uma nova intenção explícita (ex: "quero vender"), cai direto no fluxo normal abaixo!
   }
 
-  // CASO 3: Cliente comercial ainda não qualificado insistindo em falar com humano/atendente/corretor
-  // Regra: contar apenas pedidos distintos da demanda atual (ignorando messageId duplicado).
-  // Pedidos 1 a 3: continua ajudando com no máximo 1 pergunta útil por vez (SEM link).
-  // 4º pedido distinto: envia contato do Marcelo Marques (nome + link exato em linha separada, linkPreview: true, SEM dizer "já encaminhei").
+  // CASO 3: Cliente comercial pedindo corretor / atendimento humano (avaliado ANTES da qualificação!)
+  // Regra: contar cada mensagem real uma vez (mesmo se webhook reenviar o evento).
+  // Se já estiver qualificado ou não houver mais perguntas úteis, ou no 4º pedido distinto: envia contato comercial do Marcelo sem mais perguntas.
   const askedPerson = isAskingToTalkToSomeone(text);
   const currentQualState = evaluatePipelineQualification(conv.intent || 'indefinido', conv.extractedProfile || {}, null);
   if (askedPerson && !officeQuery.hasKeyIssue) {
@@ -1527,7 +1613,7 @@ export async function processMaluTurn({
       }
     }
 
-    // 4º pedido distinto (ou mais): envia o link do Marcelo Marques sem afirmar "já encaminhei"
+    // 4º pedido distinto (ou mais): envia o link do Marcelo Marques sem mais perguntas e sem afirmar "já encaminhei"
     if (Number(conv.humanRequestCount || 0) >= 4) {
       return buildControlledReply({
         replyText: formatDirectContactMessage(
@@ -1540,12 +1626,68 @@ export async function processMaluTurn({
       });
     }
 
-    // Pedidos 1, 2 e 3: continua ajudando e faz no máximo UMA pergunta útil por vez (SEM link)
-    const singleQuestion = buildNextSingleQualificationQuestion(conv.intent || 'indefinido', conv.extractedProfile || {});
+    // Pedidos 1, 2 e 3: faz no máximo UMA pergunta útil e DIFERENTE das já feitas/adiadas
+    const nextStep = selectNextQualificationStep(conv.intent || 'indefinido', conv.extractedProfile || {}, {
+      askedSlots: conv.askedSlots || [],
+      deferredSlots: conv.deferredSlots || [],
+    });
+    if (!nextStep) {
+      return buildControlledReply({
+        replyText: formatDirectContactMessage(
+          `${greetPrefix}Perfeito! Como já temos as informações disponíveis por agora, segue o contato comercial da Araújo Imóveis:`,
+          marcelo
+        ),
+        createCommercialCard: false,
+        linkPreview: true,
+        contactDestination: { type: 'whatsapp_link', role: 'comercial', ...marcelo },
+      });
+    }
+    recordAskedSlot(conv, nextStep.slot);
     return buildControlledReply({
-      replyText: `${greetPrefix}Posso te ajudar a adiantar tudo por aqui para agilizar seu atendimento! ${singleQuestion}`,
+      replyText: `${greetPrefix}Posso te ajudar a adiantar tudo por aqui para agilizar seu atendimento! ${nextStep.question}`,
       createCommercialCard: false,
       contactDestination: null,
+    });
+  }
+
+  // CASO 3B: Cliente respondeu "ainda não sei" / resposta indefinida à última pergunta -> NUNCA repetir a mesma pergunta!
+  if (conv.greeted && isUncertainAnswer(text) && !hasCurrentSiteSignal) {
+    conv.deferredSlots = Array.isArray(conv.deferredSlots) ? conv.deferredSlots : [];
+    if (conv.lastAskedSlot && !conv.deferredSlots.includes(conv.lastAskedSlot)) {
+      conv.deferredSlots.push(conv.lastAskedSlot);
+    }
+    const marcelo = config.destinations?.comercial || DEFAULT_MARCELO_CONTACT;
+    if (currentQualState.qualified) {
+      return buildControlledReply({
+        replyText: formatDirectContactMessage(
+          'Sem problema! Com o que já anotamos, você pode falar diretamente com nosso especialista comercial:',
+          marcelo
+        ),
+        createCommercialCard: false,
+        linkPreview: true,
+        contactDestination: { type: 'whatsapp_link', role: 'comercial', ...marcelo },
+      });
+    }
+    const nextStep = selectNextQualificationStep(conv.intent || 'indefinido', conv.extractedProfile || {}, {
+      askedSlots: conv.askedSlots || [],
+      deferredSlots: conv.deferredSlots || [],
+    });
+    if (nextStep) {
+      recordAskedSlot(conv, nextStep.slot);
+      return buildControlledReply({
+        replyText: `Sem problema! ${nextStep.question}`,
+        createCommercialCard: false,
+        contactDestination: null,
+      });
+    }
+    return buildControlledReply({
+      replyText: formatDirectContactMessage(
+        'Sem problema! Para seguirmos com o seu atendimento, você pode falar diretamente com nosso especialista comercial:',
+        marcelo
+      ),
+      createCommercialCard: false,
+      linkPreview: true,
+      contactDestination: { type: 'whatsapp_link', role: 'comercial', ...marcelo },
     });
   }
 

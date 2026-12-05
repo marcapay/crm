@@ -68,7 +68,7 @@ async function run() {
   // (a) Só "olá, boa noite" com histórico de aluguel
   const resA = await sim(phoneHist, 'olá, boa noite');
   assert.match(resA.replyText, /^Boa noite!/);
-  assert.match(resA.replyText, /retomar o atendimento anterior ou falar de outro assunto/i);
+  assert.match(resA.replyText, /Você deseja continuar o mesmo atendimento ou falar de outro assunto\?/i);
   assert.doesNotMatch(resA.replyText, /IM-0005|opções disponíveis|\/alugar/i, 'Não deve listar imóveis nem mandar link');
   console.log(`\n(a) Só "olá, boa noite" c/ histórico de aluguel:\n  Resposta: ${resA.replyText}\n  Destino: ${resA.kanbanUpdate.pipelineName} -> ${resA.kanbanUpdate.columnName}`);
 

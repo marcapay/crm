@@ -13,6 +13,8 @@ import {
   markReturnAlertRead,
   normalizePhone,
   processWaitingLeadTimeouts,
+  resetMaluContactState,
+  restoreMaluContactState,
   saveMaluStore,
 } from './_malu/store.js';
 
@@ -324,6 +326,36 @@ export default async function handler(req, res) {
         });
         await saveMaluStore(store);
         return res.status(200).json({ success: true, card: updatedCard });
+      }
+
+      // 4E. Reset reversível e restrito a UM ÚNICO contato (preserva mensagens, cards, clientes e histórico)
+      if (action === 'reset_contact_state') {
+        if (body.confirmContactReset !== true) {
+          return res.status(400).json({
+            success: false,
+            error: 'Confirmação explícita (confirmContactReset: true) obrigatória.',
+          });
+        }
+        const resetRes = resetMaluContactState(store, {
+          phone: body.phone,
+          instance: body.instance || null,
+          reason: body.reason || 'manual_test_reset',
+        });
+        if (!resetRes.ok) {
+          return res.status(400).json({ success: false, error: resetRes.error });
+        }
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, ...resetRes });
+      }
+
+      // 4F. Restaurar estado arquivado de um contato (reversão do reset)
+      if (action === 'restore_contact_state') {
+        const restoreRes = restoreMaluContactState(store, { phone: body.phone });
+        if (!restoreRes.ok) {
+          return res.status(400).json({ success: false, error: restoreRes.error });
+        }
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, ...restoreRes });
       }
 
       // 5. Reprocessar mensagens com falha na fila persistente

@@ -319,6 +319,10 @@ export function getOrCreateConversation(store, phone, initialData = {}) {
       siteContext: null,
       offeredSpecialist: false,
       notifiedOpportunityKeys: [],
+      askedSlots: [],
+      deferredSlots: [],
+      lastAskedSlot: null,
+      archivedMaluStates: [],
       messages: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -1027,6 +1031,135 @@ export function assignKanbanCardResponsible(
   }
 
   return updated;
+}
+
+export function resetMaluContactState(store, { phone, instance = null, reason = 'manual_test_reset' } = {}) {
+  if (!store) return { ok: false, error: 'Store inválido.' };
+  const cleanPhone = normalizePhone(phone || '');
+  if (!cleanPhone || cleanPhone.length < 10) {
+    return { ok: false, error: 'Número com DDD obrigatório para reset restrito a um único contato.' };
+  }
+  const activeInstance = store.config?.evolutionInstance || 'araujo-imoveis';
+  if (instance && String(instance).trim() !== activeInstance) {
+    return {
+      ok: false,
+      error: `Instância divergente: informada "${instance}", ativa "${activeInstance}".`,
+    };
+  }
+
+  store.conversations = store.conversations || {};
+  const conv = store.conversations[cleanPhone];
+  if (!conv) {
+    return {
+      ok: true,
+      existed: false,
+      phone: cleanPhone,
+      instance: activeInstance,
+      message: 'Contato ainda não possui estado salvo na Malu (já será tratado como primeiro contato).',
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const snapshot = {
+    archivedAt: nowIso,
+    reason,
+    greeted: Boolean(conv.greeted),
+    intent: conv.intent || 'indefinido',
+    extractedProfile: conv.extractedProfile ? JSON.parse(JSON.stringify(conv.extractedProfile)) : null,
+    demands: Array.isArray(conv.demands) ? JSON.parse(JSON.stringify(conv.demands)) : [],
+    askedSlots: Array.isArray(conv.askedSlots) ? [...conv.askedSlots] : [],
+    deferredSlots: Array.isArray(conv.deferredSlots) ? [...conv.deferredSlots] : [],
+    lastAskedSlot: conv.lastAskedSlot || null,
+    humanRequestCount: Number(conv.humanRequestCount || 0),
+    countedHumanMessageIds: Array.isArray(conv.countedHumanMessageIds) ? [...conv.countedHumanMessageIds] : [],
+    awaitingResumeChoice: Boolean(conv.awaitingResumeChoice),
+    inFreshTriage: Boolean(conv.inFreshTriage),
+    offeredSpecialist: Boolean(conv.offeredSpecialist),
+    siteContext: conv.siteContext ? JSON.parse(JSON.stringify(conv.siteContext)) : null,
+    sentSiteLinkAlugar: Boolean(conv.sentSiteLinkAlugar),
+    sentSiteLinkComprar: Boolean(conv.sentSiteLinkComprar),
+  };
+
+  conv.archivedMaluStates = Array.isArray(conv.archivedMaluStates) ? conv.archivedMaluStates : [];
+  conv.archivedMaluStates.push(snapshot);
+  if (conv.archivedMaluStates.length > 10) {
+    conv.archivedMaluStates = conv.archivedMaluStates.slice(-10);
+  }
+
+  // Zera APENAS o estado que a Malu consulta para este contato (preserva messages, kanbanCards, clientes e histórico arquivado)
+  conv.greeted = false;
+  conv.intent = 'indefinido';
+  conv.extractedProfile = {
+    tipoImovel: '',
+    cidade: '',
+    bairro: '',
+    faixaValor: '',
+    quartos: '',
+    garagem: '',
+    formaPagamento: '',
+    prazo: '',
+    finalidadeAvaliacao: '',
+    relacaoImovel: '',
+    codigoImovel: '',
+    tituloImovel: '',
+    linkImovel: '',
+  };
+  conv.demands = [];
+  conv.askedSlots = [];
+  conv.deferredSlots = [];
+  conv.lastAskedSlot = null;
+  conv.humanRequestCount = 0;
+  conv.countedHumanMessageIds = [];
+  conv.awaitingResumeChoice = false;
+  conv.inFreshTriage = false;
+  conv.offeredSpecialist = false;
+  conv.siteContext = null;
+  conv.sentSiteLinkAlugar = false;
+  conv.sentSiteLinkComprar = false;
+  conv.awaitingPropertyCode = false;
+  conv.humanPaused = false;
+  conv.status = 'active';
+  conv.lastResetAt = nowIso;
+  conv.updatedAt = nowIso;
+
+  return {
+    ok: true,
+    existed: true,
+    reversible: true,
+    phone: cleanPhone,
+    instance: activeInstance,
+    preservedMessagesCount: (conv.messages || []).length,
+    preservedKanbanCardsCount: (store.kanbanCards || []).length,
+    archivedStatesCount: conv.archivedMaluStates.length,
+    resetAt: nowIso,
+  };
+}
+
+export function restoreMaluContactState(store, { phone } = {}) {
+  if (!store) return { ok: false, error: 'Store inválido.' };
+  const cleanPhone = normalizePhone(phone || '');
+  const conv = store.conversations?.[cleanPhone];
+  if (!conv || !Array.isArray(conv.archivedMaluStates) || conv.archivedMaluStates.length === 0) {
+    return { ok: false, error: 'Nenhum estado arquivado encontrado para restaurar neste contato.' };
+  }
+  const snap = conv.archivedMaluStates.pop();
+  conv.greeted = snap.greeted;
+  conv.intent = snap.intent;
+  conv.extractedProfile = snap.extractedProfile || conv.extractedProfile;
+  conv.demands = snap.demands || [];
+  conv.askedSlots = snap.askedSlots || [];
+  conv.deferredSlots = snap.deferredSlots || [];
+  conv.lastAskedSlot = snap.lastAskedSlot || null;
+  conv.humanRequestCount = snap.humanRequestCount || 0;
+  conv.countedHumanMessageIds = snap.countedHumanMessageIds || [];
+  conv.awaitingResumeChoice = snap.awaitingResumeChoice || false;
+  conv.inFreshTriage = snap.inFreshTriage || false;
+  conv.offeredSpecialist = snap.offeredSpecialist || false;
+  conv.siteContext = snap.siteContext || null;
+  conv.sentSiteLinkAlugar = snap.sentSiteLinkAlugar || false;
+  conv.sentSiteLinkComprar = snap.sentSiteLinkComprar || false;
+  conv.updatedAt = new Date().toISOString();
+  return { ok: true, phone: cleanPhone, restoredFrom: snap.archivedAt };
 }
 
 export function applyManualKanbanMove(store, { cardId, phone, targetColumn, pipelineId, pipelineName }) {
