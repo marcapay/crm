@@ -21,6 +21,12 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/malu?action=check_waiting_leads",
+      "schedule": "0 12 * * *"
+    }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]

@@ -77,16 +77,17 @@ async function run() {
   assert.equal(store.kanbanCards[0].stageKey, 'EM_QUALIFICACAO');
   console.log('✅ PASS: 1. "Olá" entra em Novos Leads e intenção esclarecida move o MESMO card sem duplicar');
 
-  // Cenário 2: Compra — entra em Novo Lead (Compra), evolui para Em Qualificação e só vira Qualificado com todos os critérios
+  // Cenário 2: Compra — 1ª msg entra em Novos Leads, 2ª msg encaminha o mesmo card para Compra e só vira Qualificado com todos os critérios
   await setup();
   const p2 = '5533900000402';
   await webhookHandler(evoMsg(p2, 'quero comprar', 'kb3', 'Maria Compra'), mockRes());
   store = await loadMaluStore();
-  assert.equal(store.kanbanCards[0].pipelineId, 'pipe_compra');
-  assert.equal(store.kanbanCards[0].column, 'col_compra_novo');
+  assert.equal(store.kanbanCards[0].pipelineId, 'pipe_novo_lead');
+  assert.equal(store.kanbanCards[0].column, 'col_novo_lead');
 
   await webhookHandler(evoMsg(p2, 'apartamento no Centro até 400 mil', 'kb4', 'Maria Compra'), mockRes());
   store = await loadMaluStore();
+  assert.equal(store.kanbanCards[0].pipelineId, 'pipe_compra');
   assert.equal(store.kanbanCards[0].column, 'col_compra_qualificacao', 'Sem pagamento e prazo não deve marcar como qualificado');
   assert.equal(store.kanbanCards[0].stageKey, 'EM_QUALIFICACAO');
 
@@ -94,28 +95,34 @@ async function run() {
   store = await loadMaluStore();
   assert.equal(store.kanbanCards[0].column, 'col_compra_oportunidade');
   assert.equal(store.kanbanCards[0].stageKey, 'QUALIFICADO');
-  console.log('✅ PASS: 2. Compra entra no pipeline Compra, qualifica progressivamente e não marca visita sem confirmação');
+  console.log('✅ PASS: 2. Compra entra em Novos Leads, encaminha ao pipeline Compra e qualifica progressivamente sem marcar visita');
 
-  // Cenário 3: Venda -> Venda (Captação)
+  // Cenário 3: Venda -> 1ª msg em Novos Leads, 2ª msg vai para Venda (Captação)
   await setup();
   const p3 = '5533900000403';
   await webhookHandler(evoMsg(p3, 'quero vender meu imóvel', 'kb6', 'Pedro Venda'), mockRes());
   store = await loadMaluStore();
+  assert.equal(store.kanbanCards[0].pipelineId, 'pipe_novo_lead');
+  assert.equal(store.kanbanCards[0].column, 'col_novo_lead');
+  await webhookHandler(evoMsg(p3, 'é uma casa no Centro', 'kb6b', 'Pedro Venda'), mockRes());
+  store = await loadMaluStore();
   assert.equal(store.kanbanCards[0].pipelineId, 'pipe_venda');
   assert.equal(store.kanbanCards[0].column, 'col_venda_qualificacao');
-  console.log('✅ PASS: 3. "quero vender meu imóvel" vai para Venda (Captação)');
+  console.log('✅ PASS: 3. "quero vender meu imóvel" entra em Novos Leads e avança para Venda (Captação)');
 
   // Cenário 4: Aluguel para morar (inquilino) vs Colocar imóvel para alugar (proprietário)
   await setup();
   const p4 = '5533900000404';
   const p5 = '5533900000405';
   await webhookHandler(evoMsg(p4, 'quero alugar para morar', 'kb7', 'Ana Inquilina'), mockRes());
+  await webhookHandler(evoMsg(p4, 'casa de 2 quartos', 'kb7b', 'Ana Inquilina'), mockRes());
   await webhookHandler(evoMsg(p5, 'quero colocar meu imóvel para alugar', 'kb8', 'Carlos Proprietário'), mockRes());
+  await webhookHandler(evoMsg(p5, 'apartamento no Centro', 'kb8b', 'Carlos Proprietário'), mockRes());
   store = await loadMaluStore();
   const cardInq = store.kanbanCards.find((c) => c.maluPhone === p4);
   const cardProp = store.kanbanCards.find((c) => c.maluPhone === p5);
   assert.equal(cardInq.pipelineId, 'pipe_aluguel');
-  assert.equal(cardInq.column, 'col_aluguel_novo');
+  assert.equal(cardInq.column, 'col_aluguel_qualificacao');
   assert.equal(cardProp.pipelineId, 'pipe_aluguel');
   assert.equal(cardProp.column, 'col_aluguel_proprietario', 'Proprietário deve ir para Captação (Proprietário), não inquilino nem venda');
   console.log('✅ PASS: 4. Aluguel inquilino vs proprietário separados corretamente');

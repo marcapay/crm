@@ -4,11 +4,15 @@ import { processMaluTurn } from './_malu/engine.js';
 import { MALU_PIPELINES } from './_malu/prompt.js';
 import {
   applyManualKanbanMove,
+  assignKanbanCardResponsible,
   getDefaultMaluConfig,
   getOrCreateConversation,
   loadMaluStore,
   markBotMessageSent,
+  markHumanInitiatedOnCard,
+  markReturnAlertRead,
   normalizePhone,
+  processWaitingLeadTimeouts,
   saveMaluStore,
 } from './_malu/store.js';
 
@@ -48,6 +52,10 @@ export default async function handler(req, res) {
       }
 
       if (action === 'conversations') {
+        const movedWaiting = processWaitingLeadTimeouts(store);
+        if (movedWaiting.length > 0) {
+          await saveMaluStore(store);
+        }
         const list = Object.values(store.conversations || {}).sort(
           (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
         );
@@ -55,14 +63,43 @@ export default async function handler(req, res) {
           success: true,
           conversations: list,
           kanbanCards: Array.isArray(store.kanbanCards) ? store.kanbanCards : [],
+          returnAlerts: Array.isArray(store.returnAlerts) ? store.returnAlerts : [],
+          movedToWaitingCount: movedWaiting.length,
           siteLeadsCount: Object.keys(store.siteLeads || {}).length,
         });
       }
 
       if (action === 'kanban') {
+        const movedWaiting = processWaitingLeadTimeouts(store);
+        if (movedWaiting.length > 0) {
+          await saveMaluStore(store);
+        }
         return res.status(200).json({
           success: true,
           kanbanCards: Array.isArray(store.kanbanCards) ? store.kanbanCards : [],
+          returnAlerts: Array.isArray(store.returnAlerts) ? store.returnAlerts : [],
+          movedToWaitingCount: movedWaiting.length,
+        });
+      }
+
+      if (action === 'check_waiting_leads') {
+        const nowMs = req.query?.nowMs ? Number(req.query.nowMs) : Date.now();
+        const movedWaiting = processWaitingLeadTimeouts(store, { nowMs });
+        if (movedWaiting.length > 0) {
+          await saveMaluStore(store);
+        }
+        return res.status(200).json({
+          success: true,
+          movedCount: movedWaiting.length,
+          movedCardIds: movedWaiting.map((c) => c.id),
+          timeoutHours: Number(store.config?.waitingLeadTimeoutHours ?? 24),
+        });
+      }
+
+      if (action === 'alerts') {
+        return res.status(200).json({
+          success: true,
+          returnAlerts: Array.isArray(store.returnAlerts) ? store.returnAlerts : [],
         });
       }
 
@@ -139,6 +176,7 @@ export default async function handler(req, res) {
           name: body.simName || 'Cliente Teste (Simulador)',
           text,
           origin: body.siteContext ? 'site_simulador' : 'simulador',
+          messageId: body.messageId || '',
           dryRun: true,
           siteContextOverride: body.siteContext || null,
         });
@@ -152,6 +190,9 @@ export default async function handler(req, res) {
           success: true,
           dryRun: true,
           replyText: result.replyText,
+          replyActions: result.replyActions || [{ type: 'text', text: result.replyText, linkPreview: false }],
+          contactDestination: result.contactDestination || null,
+          humanRequestCount: Number(result.humanRequestCount || 0),
           intent: result.intent,
           maturity: result.maturity,
           profile: result.profile,
@@ -204,7 +245,32 @@ export default async function handler(req, res) {
           conv.resumedAt = new Date().toISOString();
         } else if (mode === 'assign') {
           conv.assignedBroker = body.assignedBroker || operatorName;
+          if (body.assignedUserId) conv.assignedUserId = body.assignedUserId;
+          if (body.assignedUserEmail) conv.assignedUserEmail = String(body.assignedUserEmail).trim().toLowerCase();
           if (body.assignedBrokerPhone) conv.assignedBrokerPhone = normalizePhone(body.assignedBrokerPhone);
+          assignKanbanCardResponsible(store, {
+            phone,
+            assignedBroker: conv.assignedBroker,
+            assignedUserId: conv.assignedUserId || null,
+            assignedUserEmail: conv.assignedUserEmail || null,
+          });
+        }
+
+        if (mode === 'pause') {
+          markHumanInitiatedOnCard(store, {
+            phone,
+            operatorName: body.assignedBroker || operatorName,
+            userId: body.assignedUserId || null,
+            userEmail: body.assignedUserEmail || null,
+          });
+          if (body.assignedBroker || body.assignedUserId || body.assignedUserEmail) {
+            assignKanbanCardResponsible(store, {
+              phone,
+              assignedBroker: body.assignedBroker || operatorName,
+              assignedUserId: body.assignedUserId || null,
+              assignedUserEmail: body.assignedUserEmail || null,
+            });
+          }
         }
 
         conv.updatedAt = new Date().toISOString();
@@ -228,6 +294,33 @@ export default async function handler(req, res) {
           targetColumn: body.targetColumn,
           pipelineId: body.pipelineId,
           pipelineName: body.pipelineName,
+        });
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, card: updatedCard });
+      }
+
+      // 4C. Marcar alerta interno de retorno de lead qualificado como lido
+      if (action === 'mark_alert_read') {
+        const updatedAlert = markReturnAlertRead(store, {
+          alertId: body.alertId,
+          cardId: body.cardId,
+          phone: body.phone,
+          userId: body.userId,
+          userEmail: body.userEmail,
+          userName: body.userName,
+        });
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, alert: updatedAlert });
+      }
+
+      // 4D. Atribuir responsável a um card no Kanban
+      if (action === 'assign_card_responsible') {
+        const updatedCard = assignKanbanCardResponsible(store, {
+          cardId: body.cardId,
+          phone: body.phone,
+          assignedBroker: body.assignedBroker,
+          assignedUserId: body.assignedUserId,
+          assignedUserEmail: body.assignedUserEmail,
         });
         await saveMaluStore(store);
         return res.status(200).json({ success: true, card: updatedCard });

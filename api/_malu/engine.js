@@ -8,10 +8,13 @@ import {
 } from './prompt.js';
 import {
   fetchLivePropertiesFromCloud,
+  findKanbanCardByPhone,
   getOrCreateConversation,
+  isCardQualified,
   normalizePhone,
   registerRentalDemandInCRM,
   upsertBackendKanbanCard,
+  upsertQualifiedLeadReturnAlert,
 } from './store.js';
 
 const SITE_URL_ALUGAR = 'https://www.araujoimoveiscaratinga.com.br/alugar';
@@ -34,53 +37,58 @@ export function detectKeyPickupOrOfficeQuery(text) {
     /((pegar|retirar|buscar|pego|retiro|busco)\s+(a\s+|as\s+)?chaves?|onde\s+(pego|pegar|retiro|retirar|busco|buscar)\s+(a\s+|as\s+)?chaves?|retirada\s+de\s+chaves?|chaves?\s+do\s+imovel)/.test(
       t
     );
-  const address =
-    /(qual (e )?o endereco|onde fica (o escritorio|a imobiliaria|a araujo|voces)|endereco (do escritorio|da imobiliaria|de voces)|qual endereco)/.test(
-      t
-    );
+  const whereIs = /\b(onde fica|onde voces ficam|onde e o escritorio|onde e a imobiliaria)\b/.test(t);
+  const addressOnly =
+    /(qual (e )?o endereco|endereco (do escritorio|da imobiliaria|de voces)|qual endereco|me passa o endereco)/.test(t);
   const location =
-    /(localizacao|como faco (pra |para )?chegar|como chegar|manda a localizacao|mandar a localizacao|enviar a localizacao|google maps|maps|pin)/.test(
+    /(localizacao|como faco (pra |para )?chegar|como chegar|como chego|manda a localizacao|mandar a localizacao|enviar a localizacao|google maps|maps|pin)/.test(
       t
     );
   const reference =
-    /(ponto de referencia|alguma referencia|como identificar o predio|como identifico|foto do predio|qual predio|ao lado de que)/.test(
+    /(ponto de referencia|alguma referencia|qual (e )?a referencia|como identificar o predio|como identifico|foto do predio|foto da fachada|qual predio|ao lado de que)/.test(
+      t
+    );
+  const hasKeyIssue =
+    /(nao esta disponivel|chave nao|problema (com |na |para )?chave|nao consegui pegar|precisa de autorizacao|autorizar)/.test(
       t
     );
   const hasIssueOrAuthNeeded =
-    /(nao esta disponivel|chave nao|problema (com |na |para )?chave|nao consegui pegar|precisa de autorizacao|autorizar|falar com (um |o )?(corretor|humano|atendente|especialista|pessoa|marcelo|luciano))/.test(
-      t
-    );
+    hasKeyIssue ||
+    /(falar com (um |uma |o |a )?(corretor|humano|atendente|especialista|pessoa|marcelo|luciano))/.test(t);
 
+  const address = addressOnly || whereIs;
   const matched = keyPickup || address || location || reference;
-  return { matched, keyPickup, address, location, reference, hasIssueOrAuthNeeded };
+  return { matched, keyPickup, address, whereIs, location, reference, hasKeyIssue, hasIssueOrAuthNeeded };
 }
 
 function buildOfficeReplyActions(query, config, conv) {
   const hours = config.officeHours || '8h às 18h';
-  const address = config.officeAddress || 'Rua Raul Soares, nº 171, Centro de Caratinga';
-  const reference = config.officeReference || 'prédio amarelo ao lado da Prefeitura Municipal de Caratinga';
+  const address = config.officeAddress || 'Rua Raul Soares, nº 171, Centro, Caratinga';
+  const reference = config.officeReference || 'ao lado da Prefeitura de Caratinga';
   const locName = config.officeLocationName || 'Araújo Imóveis';
   const locAddress = config.officeLocationAddress || 'Rua Raul Soares, 171 - Centro, Caratinga - MG';
+  const mapsUrl =
+    config.officeMapsUrl ||
+    'https://www.google.com/maps/search/?api=1&query=Rua+Raul+Soares%2C+171%2C+Centro%2C+Caratinga%2C+MG';
   const lat = Number(config.officeLatitude ?? -19.7892);
   const lng = Number(config.officeLongitude ?? -42.1434);
   const photoUrl = String(config.officePhotoUrl || '').trim();
-  const actions = [];
+  const photoCaption =
+    config.officePhotoCaption ||
+    'Esta é a fachada do prédio onde fica nosso escritório, ao lado da Prefeitura de Caratinga.';
 
-  // Fluxo completo de retirada de chaves (3 mensagens separadas + localização + foto)
+  const actions = [];
+  const shouldAttachPhoto = Boolean(photoUrl && !conv.officePhotoSent);
+
+  // 1. Retirada de chaves — NÃO confirma retirada sem verificar disponibilidade e autorização!
   if (query.keyPickup) {
     actions.push({
       type: 'text',
-      text: `Claro, você pode pegar a chave sim.\n\nNosso atendimento é de ${hours}.`,
+      text: `Para a retirada de chaves, precisamos primeiro confirmar a disponibilidade da chave e a autorização com a nossa equipe.\n\nNosso atendimento no escritório é de ${hours}.`,
     });
     actions.push({
       type: 'text',
-      text: `Nosso escritório fica na ${address}.\n\nComo referência, ficamos no ${reference}.`,
-    });
-    actions.push({
-      type: 'text',
-      text: photoUrl
-        ? 'Vou te mandar agora a localização e também uma foto do prédio para você identificar com mais facilidade.'
-        : 'Vou te mandar agora a localização do escritório para você identificar com mais facilidade.',
+      text: `Nosso escritório fica na ${address}, ${reference}.\n\nLocalização no Maps: ${mapsUrl}`,
     });
     actions.push({
       type: 'location',
@@ -89,37 +97,32 @@ function buildOfficeReplyActions(query, config, conv) {
       name: locName,
       address: locAddress,
     });
-    if (photoUrl) {
+    if (shouldAttachPhoto) {
       actions.push({
         type: 'image',
         mediaUrl: photoUrl,
-        caption: `Fachada da Araújo Imóveis — ${reference} (${address}).`,
+        caption: photoCaption,
       });
+      conv.officePhotoSent = true;
     }
     conv.officeInfoSent = true;
     return actions;
   }
 
-  // Apenas endereço (e referência/localização se também pediu)
-  if (query.address && !query.location && !query.reference) {
+  // 2. Pedido SÓ de endereço ("Qual o endereço?") -> responde em texto, SEM anexar foto automaticamente!
+  if (query.address && !query.whereIs && !query.location && !query.reference) {
     actions.push({
       type: 'text',
-      text: `Nosso escritório fica na ${address}.\n\nComo referência, ficamos no ${reference}. Nosso atendimento é de ${hours}.`,
+      text: `Nosso escritório fica na ${address}, ${reference}. Nosso atendimento é de ${hours}.`,
     });
     return actions;
   }
 
-  // Pediu localização / como chegar
+  // 3. Pedido de localização / "como chego?" -> endereço + link do Maps + pin + foto (uma vez, se disponível)
   if (query.location) {
     actions.push({
       type: 'text',
-      text: `Nosso escritório fica na ${address}, no ${reference}.`,
-    });
-    actions.push({
-      type: 'text',
-      text: photoUrl
-        ? 'Vou te mandar agora a localização e também uma foto do prédio para você identificar com mais facilidade.'
-        : 'Vou te mandar agora a localização para você chegar com mais facilidade.',
+      text: `Nosso escritório fica na ${address}, ${reference}.\n\nVocê pode acessar pelo Google Maps: ${mapsUrl}`,
     });
     actions.push({
       type: 'location',
@@ -128,33 +131,95 @@ function buildOfficeReplyActions(query, config, conv) {
       name: locName,
       address: locAddress,
     });
-    if (photoUrl) {
+    if (shouldAttachPhoto) {
       actions.push({
         type: 'image',
         mediaUrl: photoUrl,
-        caption: `Fachada da Araújo Imóveis — ${reference} (${address}).`,
+        caption: photoCaption,
       });
+      conv.officePhotoSent = true;
     }
     return actions;
   }
 
-  // Perguntou como identificar o prédio / referência
-  if (query.reference) {
+  // 4. "onde fica?" ou "qual é a referência?" -> endereço + foto (uma vez, se disponível; se indisponível, só texto sem prometer foto)
+  if (query.whereIs || query.reference) {
     actions.push({
       type: 'text',
-      text: `Nosso escritório fica na ${address}.\n\nComo referência, ficamos no ${reference}.`,
+      text: `Nosso escritório fica na ${address}, ${reference}.`,
     });
-    if (photoUrl) {
+    if (shouldAttachPhoto) {
       actions.push({
         type: 'image',
         mediaUrl: photoUrl,
-        caption: `Prédio amarelo ao lado da Prefeitura Municipal de Caratinga — ${address}.`,
+        caption: photoCaption,
       });
+      conv.officePhotoSent = true;
     }
     return actions;
   }
 
   return actions;
+}
+
+const DEFAULT_MARCELO_CONTACT = {
+  name: 'Marcelo Marques',
+  whatsappLink: 'https://wa.me/message/I5HDZX465FLSG1',
+};
+const DEFAULT_REGINALDO_CONTACT = {
+  name: 'Reginaldo Oliveira',
+  whatsappLink: 'https://wa.me/message/6GA5CORIF3SGJ1',
+};
+const DEFAULT_OTHER_BROKER_PHONE = '(33) 3040-0919';
+
+// Detecta assuntos contratuais ou jurídicos (prioridade MAIOR que "venda" ou "aluguel")
+export function isContractOrLegalTopic(text) {
+  const t = norm(text);
+  return /(clausula|clausulas|assinatura|assinar (o )?contrato|rescisao|rescindir|distrato|multa contratual|aditivo|revisao (de |do )?contrato|contrato de (locacao|aluguel|compra|venda)|duvida (sobre |no |do )?contrato|assunto (contratual|juridico)|juridico|advogado|procuracao|escritura|cartorio|reginaldo)/.test(
+    t
+  );
+}
+
+// Detecta pedido para ligar ou falar com outro corretor da Araújo Imóveis
+export function isAskingForOtherBroker(text) {
+  const t = norm(text);
+  return /(outro corretor|outra corretora|outro consultor|ligar para outro|telefonar para outro|telefone de outro corretor|falar por telefone com outro|quero ligar para um corretor|ligar para um corretor)/.test(
+    t
+  );
+}
+
+// Formata contato com nome e link exato em linha separada (sem afirmar "já encaminhei")
+function formatDirectContactMessage(introText, contact) {
+  return `${introText}\n\n${contact.name}\n${contact.whatsappLink}`;
+}
+
+// Gera no máximo UMA pergunta útil por vez durante os 3 primeiros pedidos de humano
+function buildNextSingleQualificationQuestion(intent, profile = {}) {
+  if (intent === 'venda_proprietario') {
+    if (!profile.tipoImovel) return 'Qual é o tipo de imóvel que você deseja vender (casa, apartamento, terreno)?';
+    if (!profile.bairro && !profile.cidade) return 'Em qual bairro ou cidade o imóvel está localizado?';
+    if (!profile.relacaoImovel) return 'Você é o proprietário do imóvel ou familiar/procurador?';
+    return 'Você já tem uma ideia de valor pretendido ou prazo para a venda?';
+  }
+  if (intent === 'compra') {
+    if (!profile.tipoImovel) return 'Qual tipo de imóvel você está procurando para comprar (casa, apartamento, lote)?';
+    if (!profile.bairro && !profile.cidade) return 'Em qual bairro ou cidade você tem interesse?';
+    if (!profile.faixaValor) return 'Qual faixa de investimento você está considerando?';
+    if (!profile.formaPagamento) return 'Você pretende comprar à vista ou por financiamento?';
+    return 'Para qual prazo aproximado você planeja a compra?';
+  }
+  if (intent === 'aluguel_proprietario') {
+    if (!profile.tipoImovel) return 'Qual é o tipo de imóvel que você gostaria de colocar para alugar?';
+    if (!profile.bairro && !profile.cidade) return 'Em qual bairro ou cidade o imóvel fica localizado?';
+    return 'Você já tem uma faixa de valor mensal pretendida?';
+  }
+  if (intent === 'aluguel_inquilino') {
+    if (!profile.tipoImovel) return 'Você está procurando casa ou apartamento para alugar?';
+    if (!profile.bairro && !profile.cidade) return 'Qual bairro ou região de Caratinga você prefere?';
+    if (!profile.faixaValor) return 'Qual faixa de valor mensal cabe melhor no seu planejamento?';
+    return 'Para quando você planeja a mudança?';
+  }
+  return 'Você está buscando um imóvel para alugar, comprar ou vender?';
 }
 
 function norm(text) {
@@ -215,7 +280,7 @@ function extractRequestedPersonOrSector(text) {
 
 function isAskingToTalkToSomeone(text) {
   const t = norm(text);
-  return /(falar com (o |a |um |uma )?(setor|equipe|alguem|pessoa|atendente|humano|corretor|corretora|especialista|marcelo|luciano|miguel|reginaldo|pessoal)|atendimento humano|me transfere|passar para (o |a |um |uma )?(setor|equipe|alguem|pessoa|corretor|marcelo|luciano))/.test(
+  return /(falar com (o |a |um |uma )?(setor|equipe|alguem|pessoa|atendente|humano|corretor|corretora|especialista|marcelo|luciano|miguel|pessoal)|prefiro falar com (um |uma |o |a )?(corretor|humano|atendente|pessoa)|atendimento humano|me passa (um |uma |o |a )?(atendente|corretor|humano|pessoa)|me transfere|passar para (o |a |um |uma )?(setor|equipe|alguem|pessoa|corretor|atendente|marcelo|luciano))/.test(
     t
   );
 }
@@ -832,17 +897,19 @@ function buildFallbackReply({
     return `${intro}Entendi sua solicitação e já estou direcionando com prioridade para a nossa equipe responsável cuidar disso com você por aqui mesmo.`;
   }
 
-  // Nível 4 — Prioritário / Encaminhamento confirmado
+  // Nível 4 — Cliente comercial com demanda clara querendo avançar (visita, proposta ou negociação)
+  // Envia o contato do Marcelo Marques em linha separada (linkPreview: true), SEM dizer "já encaminhei"
   if (maturity.level === 4) {
     const intro = isFirstReply
-    ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é Malu, da Araújo Imóveis. `
-    : userGreeting
-      ? `${userGreeting} `
-      : '';
-    const brokerNote = conv.assignedBroker
-      ? `Já avisei o(a) ${conv.assignedBroker}, que acompanha o seu atendimento, para continuar com você por aqui.`
-      : 'Já encaminhei os detalhes do seu atendimento para um de nossos especialistas, que vai continuar com você por aqui mesmo neste WhatsApp.';
-    return `${intro}Perfeito! ${brokerNote}`;
+      ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é Malu, da Araújo Imóveis. `
+      : userGreeting
+        ? `${userGreeting} `
+        : '';
+    const marcelo = config.destinations?.comercial || DEFAULT_MARCELO_CONTACT;
+    return formatDirectContactMessage(
+      `${intro}Perfeito! Como sua demanda está clara e você quer avançar, você pode falar diretamente com nosso especialista comercial pelo link abaixo:`,
+      marcelo
+    );
   }
 
   // Primeiro contato genérico (Nível 1)
@@ -1069,6 +1136,7 @@ export async function processMaluTurn({
   text,
   remoteJid = '',
   origin = 'whatsapp',
+  messageId = '',
   dryRun = false,
   siteContextOverride = null,
 }) {
@@ -1093,7 +1161,11 @@ export async function processMaluTurn({
     }
   }
 
+  const existingCardBefore = !dryRun ? findKanbanCardByPhone(store, conv.phone) : null;
+  const wasAlreadyQualified = isCardQualified(existingCardBefore);
+
   // Se conversa está sob atendimento humano, suspende imediatamente resposta automática
+  // MAS se o lead já está qualificado, gera/atualiza o alerta interno para o responsável
   if (conv.humanPaused && !dryRun) {
     conv.messages.push({
       id: `m_in_${Date.now()}`,
@@ -1102,10 +1174,22 @@ export async function processMaluTurn({
       timestamp: new Date().toISOString(),
     });
     conv.updatedAt = new Date().toISOString();
+    let returnAlert = null;
+    if (wasAlreadyQualified && existingCardBefore) {
+      upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: false });
+      returnAlert = upsertQualifiedLeadReturnAlert(store, {
+        conv,
+        card: existingCardBefore,
+        messageText: text,
+        messageId,
+      });
+    }
     return {
       skipped: true,
       reason: 'human_paused',
       assumedBy: conv.assumedBy,
+      returnAlert,
+      kanbanCard: existingCardBefore || null,
       conversation: conv,
     };
   }
@@ -1143,8 +1227,18 @@ export async function processMaluTurn({
     conv.updatedAt = new Date().toISOString();
 
     // NÃO cria oportunidade comercial fictícia para pedido puramente de endereço ou retirada de chaves
+    let persistedOfficeCard = null;
+    let returnAlert = null;
     if (!dryRun) {
-      upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: false });
+      persistedOfficeCard = upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: false });
+      if (wasAlreadyQualified && persistedOfficeCard) {
+        returnAlert = upsertQualifiedLeadReturnAlert(store, {
+          conv,
+          card: persistedOfficeCard,
+          messageText: text,
+          messageId,
+        });
+      }
     }
 
     return {
@@ -1152,6 +1246,8 @@ export async function processMaluTurn({
       dryRun,
       replyText: combinedReply,
       replyActions,
+      returnAlert,
+      kanbanCard: persistedOfficeCard,
       intent: {
         intent: conv.intent && conv.intent !== 'indefinido' ? conv.intent : 'retirada_chave_escritorio',
         demandLabel: 'Retirada de Chaves / Localização do Escritório',
@@ -1198,7 +1294,15 @@ export async function processMaluTurn({
   );
 
   // helper rápido para retornar resposta conversacional sem alterar card anterior indevidamente
-  const buildControlledReply = ({ replyText, createCommercialCard = false, stageKeyOverride = null, notifyNow = false, requestedTarget = '' }) => {
+  const buildControlledReply = ({
+    replyText,
+    createCommercialCard = false,
+    stageKeyOverride = null,
+    notifyNow = false,
+    requestedTarget = '',
+    linkPreview = false,
+    contactDestination = null,
+  }) => {
     conv.greeted = true;
     conv.messages.push({
       id: `m_in_${Date.now()}`,
@@ -1216,8 +1320,19 @@ export async function processMaluTurn({
     conv.updatedAt = new Date().toISOString();
 
     let persistedCard = null;
+    let returnAlert = null;
     if (!dryRun && createCommercialCard) {
       persistedCard = upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: true });
+    } else if (!dryRun && wasAlreadyQualified && existingCardBefore) {
+      persistedCard = upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: false });
+    }
+    if (!dryRun && wasAlreadyQualified && (persistedCard || existingCardBefore)) {
+      returnAlert = upsertQualifiedLeadReturnAlert(store, {
+        conv,
+        card: persistedCard || existingCardBefore,
+        messageText: text,
+        messageId,
+      });
     }
 
     let specialistNotification = null;
@@ -1257,6 +1372,9 @@ export async function processMaluTurn({
       skipped: false,
       dryRun,
       replyText,
+      replyActions: [{ type: 'text', text: replyText, linkPreview: Boolean(linkPreview) }],
+      contactDestination,
+      humanRequestCount: Number(conv.humanRequestCount || 0),
       intent: {
         intent: conv.intent || 'indefinido',
         demandLabel: conv.pipelineName || 'Atendimento Inicial',
@@ -1274,6 +1392,7 @@ export async function processMaluTurn({
       compatibleProperties: [],
       demandRegistered: false,
       specialistNotification,
+      returnAlert,
       kanbanCard: persistedCard,
       kanbanUpdate: {
         phone: conv.phone,
@@ -1287,6 +1406,33 @@ export async function processMaluTurn({
       conversation: conv,
     };
   };
+
+  // CASO 0A: Cliente quer ligar / falar com OUTRO CORRETOR (ligação direta — NÃO exige qualificação, NÃO conta na espera comercial)
+  if (isAskingForOtherBroker(text)) {
+    const fixedPhone = config.destinations?.outroCorretorTelefone || DEFAULT_OTHER_BROKER_PHONE;
+    const greetPrefix = userGreeting ? `${userGreeting} ` : '';
+    return buildControlledReply({
+      replyText: `${greetPrefix}Para falar com outro corretor da Araújo Imóveis, ligue para ${fixedPhone}.`,
+      createCommercialCard: false,
+      contactDestination: { type: 'phone_only', phone: fixedPhone },
+    });
+  }
+
+  // CASO 0B: Assunto CONTRATUAL ou JURÍDICO -> REGINALDO OLIVEIRA (prioridade sobre "aluguel"/"venda", sem qualificação e sem esperar 4 pedidos, sem parecer jurídico)
+  if (isContractOrLegalTopic(text)) {
+    const reginaldo = config.destinations?.juridico || DEFAULT_REGINALDO_CONTACT;
+    const greetPrefix = userGreeting ? `${userGreeting} ` : '';
+    const replyText = formatDirectContactMessage(
+      `${greetPrefix}Para tratar de cláusulas, assinatura, rescisão ou outros assuntos contratuais e jurídicos (não fornecemos parecer jurídico por aqui), você pode falar diretamente com o responsável:`,
+      reginaldo
+    );
+    return buildControlledReply({
+      replyText,
+      createCommercialCard: false,
+      linkPreview: true,
+      contactDestination: { type: 'whatsapp_link', role: 'juridico', ...reginaldo },
+    });
+  }
 
   // CASO 1: Mensagem é APENAS uma saudação (ex: "olá, boa noite")
   if (pureGreeting && !hasCurrentSiteSignal) {
@@ -1324,6 +1470,8 @@ export async function processMaluTurn({
 
     if (wantsOther && !explicitNewIntent) {
       conv.inFreshTriage = true;
+      conv.humanRequestCount = 0;
+      conv.countedHumanMessageIds = [];
       return buildControlledReply({
         replyText: 'Perfeito! Como posso te ajudar? Você quer comprar, alugar ou vender um imóvel, ou falar com alguém da Araújo Imóveis?',
         createCommercialCard: false,
@@ -1346,71 +1494,69 @@ export async function processMaluTurn({
     // Se já veio uma nova intenção explícita (ex: "quero vender"), cai direto no fluxo normal abaixo!
   }
 
-  // CASO 3: Cliente pediu para falar com alguém / uma pessoa da Araújo Imóveis
+  // CASO 3: Cliente comercial ainda não qualificado insistindo em falar com humano/atendente/corretor
+  // Regra: contar apenas pedidos distintos da demanda atual (ignorando messageId duplicado).
+  // Pedidos 1 a 3: continua ajudando com no máximo 1 pergunta útil por vez (SEM link).
+  // 4º pedido distinto: envia contato do Marcelo Marques (nome + link exato em linha separada, linkPreview: true, SEM dizer "já encaminhei").
   const askedPerson = isAskingToTalkToSomeone(text);
-  if (askedPerson || conv.awaitingPersonOrSector) {
-    const targetInfo = extractRequestedPersonOrSector(text);
-    if (askedPerson && !targetInfo.hasTarget && !conv.awaitingPersonOrSector) {
-      // Ainda não informou o nome nem o setor: pergunta antes de encaminhar (não diz que transferiu antes!)
-      conv.awaitingPersonOrSector = true;
-      const greetPrefix = userGreeting ? `${userGreeting} ` : '';
+  const currentQualState = evaluatePipelineQualification(conv.intent || 'indefinido', conv.extractedProfile || {}, null);
+  if (askedPerson && !officeQuery.hasKeyIssue) {
+    const marcelo = config.destinations?.comercial || DEFAULT_MARCELO_CONTACT;
+    const greetPrefix = userGreeting ? `${userGreeting} ` : '';
+
+    // Se a demanda comercial JÁ está qualificada, envia o link do Marcelo diretamente (sem dizer "já encaminhei")
+    if (currentQualState.qualified) {
       return buildControlledReply({
-        replyText: `${greetPrefix}Claro! Com quem você gostaria de falar ou sobre qual setor/assunto (aluguel, compra, venda, financeiro ou administração)? Se não souber o nome, pode me dizer que encaminho para o atendimento da equipe.`,
+        replyText: formatDirectContactMessage(
+          `${greetPrefix}Perfeito! Como já temos os detalhes da sua busca, você pode falar diretamente com nosso especialista comercial:`,
+          marcelo
+        ),
         createCommercialCard: false,
+        linkPreview: true,
+        contactDestination: { type: 'whatsapp_link', role: 'comercial', ...marcelo },
       });
     }
-    if (conv.awaitingPersonOrSector || (askedPerson && targetInfo.hasTarget)) {
-      conv.awaitingPersonOrSector = false;
-      const greetPrefix = userGreeting ? `${userGreeting} ` : '';
-      const sectorKey = targetInfo.sector ? norm(targetInfo.sector).replace(/s$/, '') : '';
-      const personKey = targetInfo.person ? norm(targetInfo.person) : '';
-      const specificDest =
-        (sectorKey && config.sectorDestinations?.[sectorKey]) ||
-        (personKey && config.sectorDestinations?.[personKey]) ||
-        null;
-      const specificPhone = normalizePhone(specificDest?.phone || '');
-      const defaultPhone = normalizePhone(conv.assignedBrokerPhone || config.specialistNotifyPhone || '');
-      const targetPhone = specificPhone || defaultPhone;
 
-      const requestedLabel = targetInfo.person
-        ? targetInfo.person
-        : targetInfo.sector
-          ? `setor ${targetInfo.sector}`
-          : targetInfo.anyAttendant
-            ? 'nossa equipe'
-            : text.trim();
-
-      if (!targetPhone) {
-        // NUNCA afirmar que encaminhou se não houver destino configurado!
-        return buildControlledReply({
-          replyText: `${greetPrefix}Anotei seu pedido de atendimento humano, mas no momento não há um destino configurado para encaminhamento automático. Nossa equipe poderá verificar sua mensagem por aqui ou no horário comercial (${config.officeHours || '8h às 18h'}).`,
-          createCommercialCard: false,
-          notifyNow: false,
-          requestedTarget: requestedLabel,
-        });
+    // Deduplicação na contagem de pedidos de humano (eventos repetidos/reprocessados NÃO contam)
+    conv.countedHumanMessageIds = Array.isArray(conv.countedHumanMessageIds) ? conv.countedHumanMessageIds : [];
+    const isDuplicateHumanEvent = Boolean(messageId && conv.countedHumanMessageIds.includes(messageId));
+    if (!isDuplicateHumanEvent) {
+      conv.humanRequestCount = Number(conv.humanRequestCount || 0) + 1;
+      if (messageId) {
+        conv.countedHumanMessageIds = [...conv.countedHumanMessageIds.slice(-30), messageId];
       }
+    }
 
-      // Se houver destino específico configurado para o setor/pessoa, informa-o;
-      // caso contrário (encaminhado para a equipe padrão), diz apenas "encaminhei para nossa equipe" sem afirmar que foi ao setor específico!
-      const replyConfirm = specificPhone
-        ? `${greetPrefix}Perfeito! Já encaminhei sua solicitação para ${specificDest?.name || requestedLabel}. Nossa equipe continuará com você por aqui mesmo neste WhatsApp.`
-        : `${greetPrefix}Perfeito! Já encaminhei para nossa equipe. Nossa equipe continuará com você por aqui mesmo neste WhatsApp.`;
-
+    // 4º pedido distinto (ou mais): envia o link do Marcelo Marques sem afirmar "já encaminhei"
+    if (Number(conv.humanRequestCount || 0) >= 4) {
       return buildControlledReply({
-        replyText: replyConfirm,
+        replyText: formatDirectContactMessage(
+          `${greetPrefix}Entendi que você prefere seguir diretamente com um especialista. Segue o contato comercial da Araújo Imóveis:`,
+          marcelo
+        ),
         createCommercialCard: false,
-        notifyNow: true,
-        requestedTarget: specificPhone ? (specificDest?.name || requestedLabel) : `equipe padrão (solicitou: ${requestedLabel})`,
+        linkPreview: true,
+        contactDestination: { type: 'whatsapp_link', role: 'comercial', ...marcelo },
       });
     }
+
+    // Pedidos 1, 2 e 3: continua ajudando e faz no máximo UMA pergunta útil por vez (SEM link)
+    const singleQuestion = buildNextSingleQualificationQuestion(conv.intent || 'indefinido', conv.extractedProfile || {});
+    return buildControlledReply({
+      replyText: `${greetPrefix}Posso te ajudar a adiantar tudo por aqui para agilizar seu atendimento! ${singleQuestion}`,
+      createCommercialCard: false,
+      contactDestination: null,
+    });
   }
 
   // Se veio uma intenção explícita nova diferente da anterior (ex: histórico de aluguel, mas agora "Boa noite, quero vender meu apartamento"),
-  // limpa o perfil comercial do assunto anterior para não misturar com o novo pedido (sem apagar histórico de mensagens!)
+  // limpa o perfil comercial do assunto anterior e zera a contagem de pedidos de humano da demanda anterior (sem apagar histórico!)
   const explicitCurrentIntent = detectCurrentMessageIntent(text, null, siteContextOverride);
   if (explicitCurrentIntent && conv.intent && conv.intent !== 'indefinido' && explicitCurrentIntent.intent !== conv.intent) {
     conv.inFreshTriage = false;
     conv.offeredSpecialist = false;
+    conv.humanRequestCount = 0;
+    conv.countedHumanMessageIds = [];
     conv.extractedProfile = {
       tipoImovel: '',
       cidade: '',
@@ -1727,13 +1873,23 @@ export async function processMaluTurn({
   // 9. Atualizar estado da conversa
   conv.greeted = true;
   conv.extractedProfile = mergedProfile;
-  conv.intent = intentInfo.intent;
-  conv.pipelineId = intentInfo.pipelineId;
-  conv.pipelineName = intentInfo.pipelineName;
-  conv.columnId = targetColumnId;
-  conv.columnName = targetColumnName;
-  conv.stageKey = nextStageKey;
-  conv.stageRank = nextStageRank;
+  if (wasAlreadyQualified && existingCardBefore) {
+    // Lead já qualificado em um pipeline: mantém MESMO pipeline, MESMA etapa e MESMO responsável
+    conv.pipelineId = existingCardBefore.pipelineId;
+    conv.pipelineName = existingCardBefore.pipelineName;
+    conv.columnId = existingCardBefore.column;
+    conv.columnName = existingCardBefore.columnName || conv.columnName;
+    conv.stageKey = existingCardBefore.stageKey || conv.stageKey;
+    conv.stageRank = Number(existingCardBefore.stageRank || conv.stageRank || 2);
+  } else {
+    conv.intent = intentInfo.intent;
+    conv.pipelineId = intentInfo.pipelineId;
+    conv.pipelineName = intentInfo.pipelineName;
+    conv.columnId = targetColumnId;
+    conv.columnName = targetColumnName;
+    conv.stageKey = nextStageKey;
+    conv.stageRank = nextStageRank;
+  }
   conv.maturityLevel = maturity.level;
   conv.maturityCode = maturity.code;
   if (maturity.shouldOfferSpecialist) {
@@ -1762,10 +1918,32 @@ export async function processMaluTurn({
     ? upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: true })
     : null;
 
+  // Se o lead já estava qualificado em um pipeline, gera/atualiza alerta interno (sem WhatsApp/e-mail)
+  let returnAlert = null;
+  if (!dryRun && wasAlreadyQualified && persistedCard) {
+    returnAlert = upsertQualifiedLeadReturnAlert(store, {
+      conv,
+      card: persistedCard,
+      messageText: text,
+      messageId,
+    });
+    if (specialistNotification) {
+      specialistNotification = { ...specialistNotification, willSend: false };
+    }
+  }
+
+  const hasContactLink = Boolean(replyText && /https:\/\/wa\.me\/message\//i.test(replyText));
+  const marceloContact = config.destinations?.comercial || DEFAULT_MARCELO_CONTACT;
+
   return {
     skipped: false,
     dryRun,
     replyText,
+    replyActions: [{ type: 'text', text: replyText, linkPreview: hasContactLink }],
+    contactDestination: hasContactLink
+      ? { type: 'whatsapp_link', role: 'comercial', ...marceloContact }
+      : null,
+    humanRequestCount: Number(conv.humanRequestCount || 0),
     intent: intentInfo,
     maturity,
     profile: mergedProfile,
@@ -1773,14 +1951,15 @@ export async function processMaluTurn({
     compatibleProperties,
     demandRegistered,
     specialistNotification,
+    returnAlert,
     kanbanCard: persistedCard,
     kanbanUpdate: {
       phone: conv.phone,
-      pipelineId: conv.pipelineId,
-      pipelineName: conv.pipelineName,
-      columnId: conv.columnId,
-      columnName: conv.columnName,
-      stageKey: conv.stageKey,
+      pipelineId: persistedCard?.pipelineId || conv.pipelineId,
+      pipelineName: persistedCard?.pipelineName || conv.pipelineName,
+      columnId: persistedCard?.column || conv.columnId,
+      columnName: persistedCard?.columnName || conv.columnName,
+      stageKey: persistedCard?.stageKey || conv.stageKey,
       maturityLevel: conv.maturityLevel,
     },
     conversation: conv,

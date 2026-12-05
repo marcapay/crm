@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
+import {
+  DEFAULT_CRM_PIPELINES,
+  DEFAULT_CRM_COLUMNS,
+  mergePipelinesPreservingExisting,
+  mergeColumnsPreservingExisting,
+  filterKanbanCards,
+  computePipelineCounts,
+  formatPipelineOptionLabel,
+  getCardAlertBadgeState,
+} from '../utils/kanbanHelpers';
 import { 
   Plus, 
   Trash2, 
@@ -146,39 +156,23 @@ export default function Kanban() {
     waInstances,
     selectedInstanceFilter,
     setSelectedInstanceFilter,
-    systemUsers = []
+    systemUsers = [],
+    maluKanbanSyncState = 'ready',
+    returnAlerts = [],
+    markReturnAlertRead,
+    openConversationFromAlert,
   } = useApp();
 
-  const defaultPipelines = [
-    { id: 'pipe_novo_lead', name: 'Novo Lead / Qualificação' },
-    { id: 'pipe_interesse', name: 'Interesse / Oportunidade' },
-    { id: 'pipe_negociacao', name: 'Negociação / Fechamento' }
-  ];
-
-  const defaultColumns = [
-    { id: 'col_novo_lead', pipelineId: 'pipe_novo_lead', name: 'Novos Leads', color: '#38bdf8' },
-    { id: 'col_em_qualificacao', pipelineId: 'pipe_novo_lead', name: 'Em Qualificação', color: '#f59e0b' },
-    { id: 'col_qualificado', pipelineId: 'pipe_novo_lead', name: 'Qualificado / Agendado', color: '#10b981' },
-
-    { id: 'col_imoveis_selecionados', pipelineId: 'pipe_interesse', name: 'Imóveis Selecionados', color: '#a855f7' },
-    { id: 'col_visita_agendada', pipelineId: 'pipe_interesse', name: 'Visita Agendada / Realizada', color: '#38bdf8' },
-    { id: 'col_proposta_enviada', pipelineId: 'pipe_interesse', name: 'Proposta Enviada', color: '#f59e0b' },
-
-    { id: 'col_em_negociacao', pipelineId: 'pipe_negociacao', name: 'Em Negociação', color: '#3b82f6' },
-    { id: 'col_documentacao', pipelineId: 'pipe_negociacao', name: 'Documentação & Análise', color: '#8b5cf6' },
-    { id: 'col_contrato_fechado', pipelineId: 'pipe_negociacao', name: 'Contrato Assinado / Fechado', color: '#10b981' }
-  ];
-
-  // Kanban Columns State grouped by Pipeline
+  // Kanban Columns State grouped by Pipeline (sempre preservando os 7 pipelines oficiais + customizados)
   const [columns, setColumns] = useState(() => {
     const saved = localStorage.getItem('crmbase_columns');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return mergeColumnsPreservingExisting(parsed);
       } catch (e) {}
     }
-    return defaultColumns;
+    return DEFAULT_CRM_COLUMNS;
   });
 
   const [pipelines, setPipelines] = useState(() => {
@@ -186,21 +180,21 @@ export default function Kanban() {
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) return mergePipelinesPreservingExisting(parsed);
       } catch (e) {}
     }
-    return defaultPipelines;
+    return DEFAULT_CRM_PIPELINES;
   });
 
   // Garante leitura sincronizada dos pipelines/colunas existentes no localStorage sem sobrescrevê-los com lista reduzida
   useEffect(() => {
     try {
-      const savedPipes = JSON.parse(localStorage.getItem('crmbase_pipelines') || '[]');
-      const savedCols = JSON.parse(localStorage.getItem('crmbase_columns') || '[]');
-      if (Array.isArray(savedPipes) && savedPipes.length > pipelines.length) {
+      const savedPipes = mergePipelinesPreservingExisting(JSON.parse(localStorage.getItem('crmbase_pipelines') || '[]'));
+      const savedCols = mergeColumnsPreservingExisting(JSON.parse(localStorage.getItem('crmbase_columns') || '[]'));
+      if (savedPipes.length > pipelines.length) {
         setPipelines(savedPipes);
       }
-      if (Array.isArray(savedCols) && savedCols.length > columns.length) {
+      if (savedCols.length > columns.length) {
         setColumns(savedCols);
       }
     } catch {}
@@ -275,20 +269,22 @@ export default function Kanban() {
     setDraggedOverColumn(null);
   };
 
-  // Filter Cards list
-  const filteredCards = kanbanCards.filter(card => {
-    if (card.clientId === 'client_teste_agente' || card.id === 'k_wa_teste_simulador') return false;
-    const matchesPriority = priorityFilter === 'Todos' || card.priority === priorityFilter;
-    if (!matchesPriority) return false;
+  // Filter Cards list (respeitando filtros de instância e prioridade)
+  const filteredCards = filterKanbanCards(kanbanCards, {
+    clients,
+    selectedInstanceFilter,
+    priorityFilter,
+  });
 
-    if (selectedInstanceFilter !== 'all') {
-      const cardClient = clients.find(c => c.id === card.clientId);
-      if (cardClient && cardClient.instanceName && cardClient.instanceName !== selectedInstanceFilter) {
-        return false;
-      }
-    }
-
-    return true;
+  // Contagem real de conversas distintas por pipeline (respeitando instância e prioridade; nunca esconde outros pipelines)
+  const pipelineCounts = computePipelineCounts({
+    pipelines,
+    columns,
+    cards: kanbanCards,
+    clients,
+    selectedInstanceFilter,
+    priorityFilter,
+    syncState: maluKanbanSyncState,
   });
 
   // Reset Filters
@@ -693,9 +689,13 @@ export default function Kanban() {
               onChange={e => setPipelineFilter(e.target.value)}
               style={styles.filterSelect}
             >
-              <option value="Todos">Pipelines</option>
+              <option value="Todos">
+                {formatPipelineOptionLabel('Pipelines', pipelineCounts.totalDistinct, maluKanbanSyncState)}
+              </option>
               {pipelines.map(p => (
-                <option key={p.id} value={p.id}>{p.name}</option>
+                <option key={p.id} value={p.id}>
+                  {formatPipelineOptionLabel(p.name, pipelineCounts.byPipeline[p.id], maluKanbanSyncState)}
+                </option>
               ))}
             </select>
             
@@ -729,6 +729,77 @@ export default function Kanban() {
           </button>
         </div>
       </header>
+
+      {/* Barra clicável de contagem por Pipeline — clicar na contagem leva direto ao pipeline e seus leads */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '0.5rem',
+          flexWrap: 'wrap',
+          marginBottom: '0.85rem',
+        }}
+      >
+        {pipelines.map((p) => {
+          const count = pipelineCounts.byPipeline[p.id];
+          const isSelected = activePipelineId === p.id;
+          const hasLeads = pipelineCounts.isReady && Number(count) > 0;
+          const badgeLabel =
+            maluKanbanSyncState === 'loading'
+              ? '…'
+              : maluKanbanSyncState === 'error' || count === null || count === undefined
+                ? '—'
+                : String(count);
+
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => setPipelineFilter(p.id)}
+              title={`Abrir pipeline ${p.name}`}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.35rem 0.7rem',
+                borderRadius: '999px',
+                border: isSelected
+                  ? '1px solid var(--accent-cyan)'
+                  : hasLeads
+                    ? '1px solid rgba(56, 189, 248, 0.45)'
+                    : '1px solid var(--glass-border)',
+                backgroundColor: isSelected
+                  ? 'rgba(56, 189, 248, 0.16)'
+                  : 'var(--bg-secondary)',
+                color: isSelected ? 'var(--text-primary)' : 'var(--text-secondary)',
+                fontSize: '0.78rem',
+                fontWeight: isSelected || hasLeads ? '600' : '500',
+                cursor: 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <span>{p.name}</span>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minWidth: '1.35rem',
+                  height: '1.2rem',
+                  padding: '0 0.35rem',
+                  borderRadius: '999px',
+                  fontSize: '0.7rem',
+                  fontWeight: '700',
+                  backgroundColor: hasLeads ? '#0ea5e9' : 'rgba(255,255,255,0.08)',
+                  color: hasLeads ? '#ffffff' : 'var(--text-tertiary)',
+                }}
+              >
+                {badgeLabel}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       {/* Board Columns Container */}
       <div className="kanban-board-scroll" style={styles.board}>
@@ -781,6 +852,8 @@ export default function Kanban() {
                 {colCards.map(card => {
                   const cardClient = clients.find(c => c.id === card.clientId);
                   const initials = cardClient && cardClient.name ? cardClient.name.split(' ').filter(Boolean).map(n=>n[0]).join('').slice(0,2).toUpperCase() : 'TA';
+                  const alertState = getCardAlertBadgeState(card, returnAlerts, profile);
+                  const assignedLabel = card.assignedBroker || cardClient?.assignedUser || '';
                   
                   // Circle color based on client index to look like the screen
                   const avatarColors = ['#a855f7', '#1fb5e4', '#f29b11', '#00a2e0', '#10b981'];
@@ -791,10 +864,83 @@ export default function Kanban() {
                       key={card.id}
                       draggable
                       onDragStart={(e) => handleDragStart(e, card.id)}
-                      onClick={(e) => openEditModal(card, e)}
-                      style={styles.card}
+                      onClick={(e) => {
+                        if (alertState.showNewMessage && markReturnAlertRead) {
+                          markReturnAlertRead({ alertId: alertState.alert?.id, cardId: card.id, phone: card.maluPhone });
+                        }
+                        openEditModal(card, e);
+                      }}
+                      style={{
+                        ...styles.card,
+                        ...(alertState.showNewMessage
+                          ? {
+                              borderColor: '#10b981',
+                              boxShadow: '0 0 0 1px rgba(16, 185, 129, 0.45), 0 4px 14px rgba(16, 185, 129, 0.16)',
+                            }
+                          : {}),
+                      }}
                       className="glass-card-hover"
                     >
+                      {(alertState.showNewMessage || alertState.showUnassigned) && (
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', marginBottom: '0.45rem' }}>
+                          {alertState.showNewMessage && (
+                            <a
+                              href={
+                                alertState.alert?.conversationUrl ||
+                                `/?module=conversas&clientId=${encodeURIComponent(card.clientId || '')}&phone=${encodeURIComponent(card.maluPhone || '')}`
+                              }
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (alertState.alert && openConversationFromAlert) {
+                                  openConversationFromAlert(alertState.alert);
+                                } else if (cardClient) {
+                                  if (markReturnAlertRead) {
+                                    markReturnAlertRead({ cardId: card.id, phone: card.maluPhone });
+                                  }
+                                  handleWhatsAppClick(cardClient, e);
+                                }
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                backgroundColor: 'rgba(16, 185, 129, 0.18)',
+                                border: '1px solid rgba(16, 185, 129, 0.55)',
+                                color: '#34d399',
+                                fontSize: '0.66rem',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                                textDecoration: 'none',
+                              }}
+                              title="Abrir conversa do lead"
+                            >
+                              <span>● Nova mensagem{alertState.unreadCount > 1 ? ` (${alertState.unreadCount})` : ''}</span>
+                            </a>
+                          )}
+                          {alertState.showUnassigned && (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.25rem',
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                backgroundColor: 'rgba(245, 158, 11, 0.15)',
+                                border: '1px solid rgba(245, 158, 11, 0.45)',
+                                color: '#fbbf24',
+                                fontSize: '0.66rem',
+                                fontWeight: '600',
+                              }}
+                              title="Lead qualificado retornou sem responsável atribuído"
+                            >
+                              Sem responsável
+                            </span>
+                          )}
+                        </div>
+                      )}
                       {/* Card main row: Avatar + Name/Phone */}
                       <div style={styles.cardContent}>
                         <div style={{ ...styles.cardAvatar, backgroundColor: avatarBg }}>
@@ -808,8 +954,8 @@ export default function Kanban() {
                               <span style={styles.cardPhone}>{cardClient.phone || 'Sem fone'}</span>
                             </div>
                           )}
-                          {cardClient && cardClient.assignedUser && (() => {
-                            const assigned = systemUsers.find(u => u.name === cardClient.assignedUser);
+                          {assignedLabel && (() => {
+                            const assigned = systemUsers.find(u => u.name === assignedLabel);
                             const userColor = assigned?.color || '#3b82f6';
                             return (
                               <div style={{ marginTop: '0.25rem' }}>
@@ -825,7 +971,7 @@ export default function Kanban() {
                                   alignItems: 'center',
                                   gap: '3px'
                                 }}>
-                                  👤 {cardClient.assignedUser}
+                                  👤 {assignedLabel}
                                 </span>
                               </div>
                             );
@@ -1835,13 +1981,13 @@ const styles = {
     paddingBottom: '1rem',
   },
   column: {
-    width: '290px',
-    minWidth: '290px',
-    borderRadius: '12px',
-    padding: '1.25rem 1rem',
+    width: '252px',
+    minWidth: '252px',
+    borderRadius: '10px',
+    padding: '0.8rem 0.75rem',
     display: 'flex',
     flexDirection: 'column',
-    maxHeight: 'calc(100vh - 165px)',
+    maxHeight: 'calc(100vh - 175px)',
     borderLeftWidth: '1px',
     borderRightWidth: '1px',
     borderBottomWidth: '1px',
@@ -1852,16 +1998,16 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: '0.25rem',
+    marginBottom: '0.15rem',
   },
   columnTitleBlock: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.5rem',
+    gap: '0.4rem',
     maxWidth: '85%',
   },
   columnName: {
-    fontSize: '0.9375rem',
+    fontSize: '0.85rem',
     fontWeight: '700',
     color: 'var(--text-primary)',
     fontFamily: 'var(--font-heading)',
@@ -1903,45 +2049,45 @@ const styles = {
     }
   },
   columnSubtitle: {
-    fontSize: '0.75rem',
+    fontSize: '0.7rem',
     color: 'var(--text-secondary)',
-    marginBottom: '1rem',
+    marginBottom: '0.55rem',
   },
   cardsList: {
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.875rem',
+    gap: '0.5rem',
     overflowY: 'auto',
     flex: 1,
     paddingRight: '2px',
-    marginBottom: '0.5rem',
+    marginBottom: '0.25rem',
   },
   card: {
     cursor: 'grab',
-    borderRadius: '12px',
-    padding: '1rem',
+    borderRadius: '10px',
+    padding: '0.65rem 0.7rem',
     backgroundColor: 'var(--bg-secondary)', // Dark/Light background for card
     border: '1px solid var(--glass-border)',
     display: 'flex',
     flexDirection: 'column',
-    gap: '0.75rem',
+    gap: '0.45rem',
     boxShadow: 'var(--card-shadow)',
     transition: 'var(--transition-smooth)',
   },
   cardContent: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.75rem',
+    gap: '0.55rem',
   },
   cardAvatar: {
-    width: '32px',
-    height: '32px',
+    width: '26px',
+    height: '26px',
     borderRadius: '50%',
     color: '#ffffff',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    fontSize: '0.75rem',
+    fontSize: '0.68rem',
     fontWeight: '700',
     flexShrink: 0,
   },
@@ -1951,7 +2097,7 @@ const styles = {
     overflow: 'hidden',
   },
   cardTitle: {
-    fontSize: '0.8125rem',
+    fontSize: '0.78rem',
     fontWeight: '600',
     color: 'var(--text-primary)',
     whiteSpace: 'nowrap',
@@ -1961,26 +2107,26 @@ const styles = {
   cardPhoneRow: {
     display: 'flex',
     alignItems: 'center',
-    gap: '0.25rem',
-    marginTop: '0.125rem',
+    gap: '0.2rem',
+    marginTop: '0.1rem',
   },
   cardPhone: {
-    fontSize: '0.75rem',
+    fontSize: '0.7rem',
     color: 'var(--text-secondary)',
   },
   cardActionsRow: {
     display: 'flex',
-    gap: '0.5rem',
+    gap: '0.4rem',
     borderTop: '1px solid rgba(255, 255, 255, 0.05)',
-    paddingTop: '0.625rem',
+    paddingTop: '0.4rem',
   },
   whatsappBtn: {
     flex: 1,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '0.375rem 0.5rem',
-    fontSize: '0.6875rem',
+    padding: '0.26rem 0.4rem',
+    fontSize: '0.66rem',
     fontWeight: '600',
     borderRadius: '6px',
     backgroundColor: 'transparent',
@@ -1997,8 +2143,8 @@ const styles = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '0.375rem 0.5rem',
-    fontSize: '0.6875rem',
+    padding: '0.26rem 0.4rem',
+    fontSize: '0.66rem',
     fontWeight: '600',
     borderRadius: '6px',
     backgroundColor: 'rgba(255, 255, 255, 0.04)',
@@ -2009,19 +2155,19 @@ const styles = {
   },
   emptyDropCard: {
     display: 'flex',
-    flexDirection: 'column',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: '0.375rem',
-    padding: '2.5rem 1rem',
-    border: '1px dashed rgba(255, 255, 255, 0.07)',
+    gap: '0.35rem',
+    padding: '0.85rem 0.65rem',
+    border: '1px dashed rgba(255, 255, 255, 0.08)',
     borderRadius: '8px',
     color: 'var(--text-tertiary)',
     cursor: 'pointer',
     transition: 'var(--transition-smooth)',
   },
   emptyDropText: {
-    fontSize: '0.75rem',
+    fontSize: '0.72rem',
     fontWeight: '500',
   },
   modalTitle: {

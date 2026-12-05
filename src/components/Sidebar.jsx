@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import ClientLogo from './ClientLogo';
+import { filterAlertsForUser } from '../utils/kanbanHelpers';
 import { 
   LayoutDashboard, 
   Columns, 
@@ -31,20 +32,26 @@ export default function Sidebar({ isOpen, onClose }) {
     logout, 
     theme, 
     setTheme,
-    unreadChats = []
+    unreadChats = [],
+    returnAlerts = [],
+    markReturnAlertRead,
+    openConversationFromAlert,
   } = useApp();
 
   const currentProfile = profile || { name: 'Usuário', role: 'Administrador', email: '', avatar: '' };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
+  const [isAlertsOpen, setIsAlertsOpen] = useState(false);
   const menuRef = useRef(null);
 
-  const hasUnreadMessages = unreadChats && unreadChats.length > 0;
+  const myReturnAlerts = filterAlertsForUser(returnAlerts, profile);
+  const hasUnreadMessages = (unreadChats && unreadChats.length > 0) || myReturnAlerts.length > 0;
 
   // Click outside listener to close dropdown
   useEffect(() => {
     function handleClickOutside(event) {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
         setIsProfileOpen(false);
+        setIsAlertsOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -86,7 +93,7 @@ export default function Sidebar({ isOpen, onClose }) {
         <ClientLogo height={52} theme={theme} />
       </div>
 
-      <nav style={styles.nav}>
+      <nav className="sidebar-nav-scroll" aria-label="Navegação principal" style={styles.nav}>
         {menuItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeModule === item.id;
@@ -148,13 +155,46 @@ export default function Sidebar({ isOpen, onClose }) {
               style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', cursor: 'pointer', marginLeft: 'auto' }}
               onClick={(e) => {
                 e.stopPropagation();
-                setActiveModule('conversas');
-                if (onClose) onClose();
+                setIsProfileOpen(false);
+                if (myReturnAlerts.length > 0) {
+                  setIsAlertsOpen((prev) => !prev);
+                } else {
+                  setActiveModule('conversas');
+                  if (onClose) onClose();
+                }
               }}
-              title={hasUnreadMessages ? `${unreadChats.length} nova(s) mensagem(ns) não lida(s)` : 'Sem novas mensagens'}
+              title={
+                myReturnAlerts.length > 0
+                  ? `${myReturnAlerts.length} retorno(s) de lead qualificado`
+                  : hasUnreadMessages
+                    ? `${unreadChats.length} nova(s) mensagem(ns) não lida(s)`
+                    : 'Sem novas mensagens'
+              }
             >
-              <Bell size={16} style={{ color: 'var(--text-tertiary)' }} />
-              {hasUnreadMessages && (
+              <Bell size={16} style={{ color: myReturnAlerts.length > 0 ? '#34d399' : 'var(--text-tertiary)' }} />
+              {myReturnAlerts.length > 0 ? (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-3px',
+                    right: '-4px',
+                    minWidth: '15px',
+                    height: '15px',
+                    padding: '0 3px',
+                    backgroundColor: '#10b981',
+                    color: '#ffffff',
+                    borderRadius: '999px',
+                    fontSize: '0.62rem',
+                    fontWeight: '700',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 0 6px rgba(16, 185, 129, 0.7)',
+                  }}
+                >
+                  {myReturnAlerts.length}
+                </span>
+              ) : hasUnreadMessages ? (
                 <span 
                   style={{
                     position: 'absolute',
@@ -167,10 +207,113 @@ export default function Sidebar({ isOpen, onClose }) {
                     boxShadow: '0 0 6px #ef4444'
                   }}
                 />
-              )}
+              ) : null}
             </div>
           )}
         </div>
+
+        {/* Central de Notificações — Retorno de Leads Qualificados (somente do responsável) */}
+        {isAlertsOpen && myReturnAlerts.length > 0 && (
+          <div
+            className="glass-panel"
+            style={{
+              ...styles.profileDropdown,
+              width: '280px',
+              maxHeight: '320px',
+              overflowY: 'auto',
+              padding: '0.65rem',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.5rem',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '0.35rem', borderBottom: '1px solid var(--glass-border)' }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+                Retornos de Leads ({myReturnAlerts.length})
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsAlertsOpen(false)}
+                style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: '0.75rem' }}
+              >
+                Fechar
+              </button>
+            </div>
+            {myReturnAlerts.map((alert) => (
+              <div
+                key={alert.id}
+                style={{
+                  padding: '0.55rem',
+                  borderRadius: '8px',
+                  backgroundColor: 'rgba(16, 185, 129, 0.08)',
+                  border: '1px solid rgba(16, 185, 129, 0.3)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.3rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
+                  <strong style={{ fontSize: '0.78rem', color: 'var(--text-primary)' }}>{alert.leadName}</strong>
+                  <span style={{ fontSize: '0.65rem', fontWeight: '700', color: '#34d399' }}>
+                    Nova mensagem{alert.unreadCount > 1 ? ` (${alert.unreadCount})` : ''}
+                  </span>
+                </div>
+                <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>
+                  {alert.pipelineName} • {alert.columnName}
+                </span>
+                <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                  “{alert.lastMessageText}”
+                </p>
+                <div style={{ display: 'flex', gap: '0.4rem', marginTop: '0.2rem' }}>
+                  <a
+                    href={
+                      alert.conversationUrl ||
+                      `/?module=conversas&clientId=${encodeURIComponent(alert.clientId || '')}&phone=${encodeURIComponent(alert.phone || '')}`
+                    }
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setIsAlertsOpen(false);
+                      if (openConversationFromAlert) openConversationFromAlert(alert);
+                      if (onClose) onClose();
+                    }}
+                    style={{
+                      flex: 1,
+                      padding: '0.3rem 0.5rem',
+                      borderRadius: '6px',
+                      border: 'none',
+                      backgroundColor: '#10b981',
+                      color: '#ffffff',
+                      fontSize: '0.7rem',
+                      fontWeight: '600',
+                      cursor: 'pointer',
+                      textDecoration: 'none',
+                      textAlign: 'center',
+                    }}
+                  >
+                    Abrir conversa
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (markReturnAlertRead) markReturnAlertRead({ alertId: alert.id, cardId: alert.cardId, phone: alert.phone });
+                    }}
+                    style={{
+                      padding: '0.3rem 0.5rem',
+                      borderRadius: '6px',
+                      border: '1px solid var(--glass-border)',
+                      backgroundColor: 'transparent',
+                      color: 'var(--text-secondary)',
+                      fontSize: '0.7rem',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Lido
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Context Menu (Dropdown) triggered by Profile Click */}
         {isProfileOpen && (
@@ -234,6 +377,7 @@ const styles = {
   sidebar: {
     width: '260px',
     height: '100vh',
+    maxHeight: '100vh',
     display: 'flex',
     flexDirection: 'column',
     borderRadius: '0',
@@ -243,6 +387,7 @@ const styles = {
     position: 'relative',
     zIndex: 100,
     flexShrink: 0,
+    overflow: 'hidden',
   },
   header: {
     display: 'flex',
@@ -252,13 +397,19 @@ const styles = {
     borderBottom: '1px solid var(--glass-border)',
     textAlign: 'center',
     width: '100%',
+    flexShrink: 0,
   },
   nav: {
     display: 'flex',
     flexDirection: 'column',
     gap: '0.25rem',
-    padding: '1.5rem 1rem',
+    padding: '1.5rem 0.75rem 1.5rem 1rem',
     flex: 1,
+    minHeight: 0,
+    overflowY: 'auto',
+    overflowX: 'hidden',
+    scrollbarWidth: 'thin',
+    scrollbarColor: 'rgba(148, 163, 184, 0.45) transparent',
   },
   navItem: {
     display: 'flex',
@@ -295,6 +446,7 @@ const styles = {
     flexDirection: 'column',
     gap: '1rem',
     position: 'relative',
+    flexShrink: 0,
   },
   themeToggleArea: {
     display: 'flex',

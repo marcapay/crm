@@ -59,18 +59,35 @@ export function getDefaultMaluConfig() {
     specialistNotifyPhone: process.env.MALU_SPECIALIST_PHONE || '',
     specialistNotifyName: process.env.MALU_SPECIALIST_NAME || 'Marcelo',
     crmBaseUrl: process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.araujoimoveiscaratinga.com.br',
+    // Destinos oficiais de contato da Araújo Imóveis
+    destinations: {
+      comercial: {
+        name: 'Marcelo Marques',
+        whatsappLink: 'https://wa.me/message/I5HDZX465FLSG1',
+      },
+      juridico: {
+        name: 'Reginaldo Oliveira',
+        whatsappLink: 'https://wa.me/message/6GA5CORIF3SGJ1',
+      },
+      outroCorretorTelefone: '(33) 3040-0919',
+    },
     // Informações do escritório / retirada de chaves (configuráveis via /api/malu save_config)
     officeHours: '8h às 18h',
-    officeAddress: 'Rua Raul Soares, nº 171, Centro de Caratinga',
-    officeReference: 'prédio amarelo ao lado da Prefeitura Municipal de Caratinga',
+    officeAddress: 'Rua Raul Soares, nº 171, Centro, Caratinga',
+    officeReference: 'ao lado da Prefeitura de Caratinga',
     officeLocationName: 'Araújo Imóveis',
     officeLocationAddress: 'Rua Raul Soares, 171 - Centro, Caratinga - MG',
     officeLatitude: -19.7892,
     officeLongitude: -42.1434,
     officeMapsUrl: 'https://www.google.com/maps/search/?api=1&query=Rua+Raul+Soares%2C+171%2C+Centro%2C+Caratinga%2C+MG',
-    officePhotoUrl: '', // URL pública da foto do prédio amarelo (pendente de envio)
+    officePhotoUrl: 'https://crm.araujoimoveiscaratinga.com.br/fachada-escritorio-araujo.jpg',
+    officePhotoCaption: 'Esta é a fachada do prédio onde fica nosso escritório, ao lado da Prefeitura de Caratinga.',
     whatsappProvider: 'evolution', // pronto para migração futura: 'meta_cloud'
     evolutionInstance: process.env.EVO_INSTANCE || 'araujo-imoveis',
+    // Responsáveis configurados por pipeline (somente os cadastrados explicitamente no CRM)
+    pipelineResponsibles: {},
+    // Prazo configurável (em horas) para mover card de "Em Qualificação" sem resposta para "Aguardando lead"
+    waitingLeadTimeoutHours: 24,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -82,6 +99,7 @@ function createEmptyStore() {
     config: getDefaultMaluConfig(),
     conversations: {}, // keyed by normalized phone
     kanbanCards: [], // persistência real dos cards do Kanban no backend (funciona mesmo com aba fechada)
+    returnAlerts: [], // alertas internos persistentes quando lead qualificado retorna
     siteLeads: {}, // keyed by normalized phone or refCode
     processedMessageIds: {}, // messageId -> timestampMs
     sentBotMessageIds: {}, // messageId -> timestampMs (prevenção de loops)
@@ -318,7 +336,145 @@ export function getOrCreateConversation(store, phone, initialData = {}) {
   return conv;
 }
 
-export function upsertBackendKanbanCard(store, conv, { isCommercialOpportunity = true } = {}) {
+const QUALIFIED_STAGE_KEYS = new Set(['QUALIFICADO', 'VISITA_CONFIRMADA']);
+const QUALIFIED_COLUMN_IDS = new Set([
+  'col_imoveis_selecionados',
+  'col_visita_agendada',
+  'col_proposta_enviada',
+  'col_em_negociacao',
+  'col_documentacao',
+  'col_contrato_fechado',
+  'col_aluguel_visita',
+  'col_aluguel_demanda',
+  'col_compra_oportunidade',
+  'col_compra_prioritario',
+  'col_venda_especialista',
+  'col_avaliacao_especialista',
+]);
+
+export function isCardQualified(card) {
+  if (!card) return false;
+  const inSpecificPipeline = Boolean(card.pipelineId && card.pipelineId !== 'pipe_novo_lead');
+  if (!inSpecificPipeline) return false;
+  return (
+    Number(card.stageRank || 0) >= 2 ||
+    QUALIFIED_STAGE_KEYS.has(String(card.stageKey || '').toUpperCase()) ||
+    QUALIFIED_COLUMN_IDS.has(String(card.column || ''))
+  );
+}
+
+export function findKanbanCardByPhone(store, phone) {
+  if (!store || !phone) return null;
+  const cards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
+  const cleanPhone = normalizePhone(phone);
+  if (!cleanPhone) return null;
+  const suffix = cleanPhone.slice(-8);
+  const clientId = `c_wa_${cleanPhone}`;
+  return (
+    cards.find(
+      (card) =>
+        card &&
+        (card.clientId === clientId ||
+          card.id === `k_wa_${suffix}` ||
+          (card.maluPhone && normalizePhone(card.maluPhone).endsWith(suffix)))
+    ) || null
+  );
+}
+
+function buildKanbanCardDescription(conv, cleanPhone, demandKey) {
+  const propLabel = conv.extractedProfile?.codigoImovel
+    ? `${conv.extractedProfile.codigoImovel}${conv.extractedProfile.tituloImovel ? ` (${conv.extractedProfile.tituloImovel})` : ''}`
+    : conv.extractedProfile?.tipoImovel || 'A definir';
+  const entryTime = conv.createdAt
+    ? new Date(conv.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+    : new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const lastHistory = (conv.messages || [])
+    .slice(-4)
+    .map((m) => `${m.sender === 'contact' ? 'Cliente' : 'Malu'}: ${m.text}`)
+    .join('\n');
+
+  return [
+    `WhatsApp: ${cleanPhone}`,
+    `Origem: ${conv.origin || 'whatsapp'}`,
+    `Entrada: ${entryTime}`,
+    `Pipeline: ${conv.pipelineName || 'Novo Lead / Qualificação'}`,
+    `Demanda: ${demandKey}`,
+    `Imóvel: ${propLabel}`,
+    conv.assignedBroker ? `Corretor: ${conv.assignedBroker}` : null,
+    `Maturidade: Nível ${conv.maturityLevel || 1}`,
+    '',
+    'Histórico recente:',
+    lastHistory,
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+}
+
+export function ensureInitialNovosLeadsCard(store, conv, { nowIso = new Date().toISOString() } = {}) {
+  if (!store || !conv || !conv.phone) return null;
+  store.kanbanCards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
+
+  const cleanPhone = normalizePhone(conv.phone);
+  const suffix = cleanPhone.slice(-8);
+  const clientId = `c_wa_${cleanPhone}`;
+
+  const existing = findKanbanCardByPhone(store, cleanPhone);
+  if (existing) return existing;
+
+  const displayName = conv.name && conv.name !== 'Cliente' ? conv.name : cleanPhone;
+  const entryCard = {
+    id: `k_wa_${suffix}`,
+    clientId,
+    maluPhone: cleanPhone,
+    instanceName: store.config?.evolutionInstance || 'araujo-imoveis',
+    demandKey: conv.intent || 'indefinido',
+    pipelineId: 'pipe_novo_lead',
+    pipelineName: 'Novo Lead / Qualificação',
+    column: 'col_novo_lead',
+    columnName: 'Novos Leads',
+    stageKey: 'NOVO_LEAD',
+    stageRank: 0,
+    propertyCode: conv.extractedProfile?.codigoImovel || '',
+    assignedBroker: conv.assignedBroker || null,
+    assignedUserId: conv.assignedUserId || null,
+    assignedUserEmail: conv.assignedUserEmail || null,
+    title: `${displayName} - Novo Lead / Qualificação`,
+    desc: buildKanbanCardDescription(
+      { ...conv, pipelineName: 'Novo Lead / Qualificação' },
+      cleanPhone,
+      conv.intent || 'indefinido'
+    ),
+    priority: 'Baixa',
+    date: nowIso.split('T')[0],
+    manuallyMoved: false,
+    inboundTurnCount: 1,
+    enteredNovosLeadsAt: nowIso,
+    lastInboundAt: nowIso,
+    lastOutboundAt: nowIso,
+    stageHistory: [
+      {
+        pipelineId: 'pipe_novo_lead',
+        pipelineName: 'Novo Lead / Qualificação',
+        column: 'col_novo_lead',
+        columnName: 'Novos Leads',
+        stageKey: 'NOVO_LEAD',
+        at: nowIso,
+        reason: 'entrada_inicial',
+      },
+    ],
+    createdAt: conv.createdAt || nowIso,
+    updatedAt: nowIso,
+  };
+
+  store.kanbanCards.unshift(entryCard);
+  return entryCard;
+}
+
+export function upsertBackendKanbanCard(
+  store,
+  conv,
+  { isCommercialOpportunity = true, nowIso = new Date().toISOString() } = {}
+) {
   if (!store || !conv || !conv.phone) return null;
   store.kanbanCards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
 
@@ -341,102 +497,535 @@ export function upsertBackendKanbanCard(store, conv, { isCommercialOpportunity =
     return null;
   }
 
-  const propLabel = conv.extractedProfile?.codigoImovel
-    ? `${conv.extractedProfile.codigoImovel}${conv.extractedProfile.tituloImovel ? ` (${conv.extractedProfile.tituloImovel})` : ''}`
-    : conv.extractedProfile?.tipoImovel || 'A definir';
-  const entryTime = conv.createdAt
-    ? new Date(conv.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
-    : new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-  const lastHistory = (conv.messages || [])
-    .slice(-4)
-    .map((m) => `${m.sender === 'contact' ? 'Cliente' : 'Malu'}: ${m.text}`)
-    .join('\n');
-
-  const cardDesc = [
-    `WhatsApp: ${cleanPhone}`,
-    `Origem: ${conv.origin || 'whatsapp'}`,
-    `Entrada: ${entryTime}`,
-    `Pipeline: ${conv.pipelineName || 'Novo Lead / Qualificação'}`,
-    `Demanda: ${demandKey}`,
-    `Imóvel: ${propLabel}`,
-    conv.assignedBroker ? `Corretor: ${conv.assignedBroker}` : null,
-    `Maturidade: Nível ${conv.maturityLevel || 1}`,
-    '',
-    'Histórico recente:',
-    lastHistory,
-  ]
-    .filter((l) => l !== null)
-    .join('\n');
-
-  const cardTitle = `${conv.name && conv.name !== 'Cliente' ? conv.name : cleanPhone} - ${conv.pipelineName || 'Novo Lead'}`;
-  const priority = (conv.maturityLevel || 1) >= 4 ? 'Alta' : (conv.maturityLevel || 1) >= 3 ? 'Média' : 'Baixa';
-
-  if (existingIdx === -1) {
-    const newCard = {
-      id: `k_wa_${suffix}`,
-      clientId,
-      maluPhone: cleanPhone,
-      instanceName: store.config?.evolutionInstance || 'araujo-imoveis',
-      demandKey,
-      pipelineId: conv.pipelineId || 'pipe_novo_lead',
-      pipelineName: conv.pipelineName || 'Novo Lead / Qualificação',
-      column: conv.columnId || 'col_novo_lead',
-      columnName: conv.columnName || 'Novos Leads',
-      stageKey: conv.stageKey || 'NOVO_LEAD',
-      stageRank: Number(conv.stageRank || 0),
-      propertyCode: conv.extractedProfile?.codigoImovel || '',
-      assignedBroker: conv.assignedBroker || null,
-      title: cardTitle,
-      desc: cardDesc,
-      priority,
-      date: new Date().toISOString().split('T')[0],
-      manuallyMoved: false,
-      createdAt: conv.createdAt || new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-    store.kanbanCards.unshift(newCard);
-    return newCard;
+  // REGRA 1 (Entrada obrigatória em Novos Leads):
+  // Na primeira mensagem válida de nova demanda comercial ou indefinida, grava 1 único card em
+  // "Novo Lead / Qualificação" -> "Novos Leads" e MANTÉM ali (resposta automática da Malu não avança o card).
+  if (existingIdx === -1 && isCommercialOpportunity) {
+    const created = ensureInitialNovosLeadsCard(store, conv, { nowIso });
+    return created;
   }
 
-  // Atualiza o MESMO card existente (preservando alterações manuais, histórico, imóvel e corretor)
   const existing = store.kanbanCards[existingIdx];
-  const incomingRank = Number(conv.stageRank || 0);
-  const existingRank = Number(existing.stageRank || 0);
-  const movedFromGeneralToSpecific =
-    existing.pipelineId === 'pipe_novo_lead' &&
-    conv.pipelineId &&
-    conv.pipelineId !== 'pipe_novo_lead';
-  const switchedDemandPipeline =
-    isCommercialOpportunity &&
-    conv.pipelineId &&
-    conv.pipelineId !== 'pipe_novo_lead' &&
-    existing.pipelineId !== conv.pipelineId;
+  const alreadyQualified = isCardQualified(existing);
+  const prevHistory = Array.isArray(existing.stageHistory) ? [...existing.stageHistory] : [];
+  const nextInboundTurnCount = Number(existing.inboundTurnCount || 1) + 1;
+  const displayName = conv.name && conv.name !== 'Cliente' ? conv.name : cleanPhone;
+  const priority = (conv.maturityLevel || 1) >= 4 ? 'Alta' : (conv.maturityLevel || 1) >= 3 ? 'Média' : 'Baixa';
 
-  const canAutoMove =
-    !existing.manuallyMoved &&
-    isCommercialOpportunity &&
-    (movedFromGeneralToSpecific || switchedDemandPipeline || incomingRank > existingRank);
+  let nextPipelineId = existing.pipelineId;
+  let nextPipelineName = existing.pipelineName;
+  let nextColumn = existing.column;
+  let nextColumnName = existing.columnName;
+  let nextStageKey = existing.stageKey;
+  let nextStageRank = Number(existing.stageRank || 0);
+
+  if (!existing.manuallyMoved && !alreadyQualified && isCommercialOpportunity) {
+    const inNovosLeads = existing.pipelineId === 'pipe_novo_lead' && existing.column === 'col_novo_lead';
+    const inEmQualificacao = existing.pipelineId === 'pipe_novo_lead' && existing.column === 'col_em_qualificacao';
+    const inAguardandoLead = existing.pipelineId === 'pipe_novo_lead' && existing.column === 'col_qualificado';
+    const hasDefinedDestination = Boolean(conv.pipelineId && conv.pipelineId !== 'pipe_novo_lead');
+
+    if (inNovosLeads) {
+      // Cliente continuou a conversa após a 1ª entrada -> avança PRIMEIRO para "Em Qualificação"
+      prevHistory.push({
+        pipelineId: 'pipe_novo_lead',
+        pipelineName: 'Novo Lead / Qualificação',
+        column: 'col_em_qualificacao',
+        columnName: 'Em Qualificação',
+        stageKey: 'EM_QUALIFICACAO',
+        at: nowIso,
+        reason: 'cliente_continuou',
+      });
+      nextPipelineId = 'pipe_novo_lead';
+      nextPipelineName = 'Novo Lead / Qualificação';
+      nextColumn = 'col_em_qualificacao';
+      nextColumnName = 'Em Qualificação';
+      nextStageKey = 'EM_QUALIFICACAO';
+      nextStageRank = 1;
+
+      // Se a demanda comercial já está claramente definida, encaminha o MESMO card ao pipeline correto
+      if (hasDefinedDestination) {
+        nextPipelineId = conv.pipelineId;
+        nextPipelineName = conv.pipelineName || nextPipelineName;
+        nextColumn = conv.columnId || nextColumn;
+        nextColumnName = conv.columnName || nextColumnName;
+        nextStageKey = conv.stageKey || 'EM_QUALIFICACAO';
+        nextStageRank = Math.max(1, Number(conv.stageRank || 1));
+        prevHistory.push({
+          pipelineId: nextPipelineId,
+          pipelineName: nextPipelineName,
+          column: nextColumn,
+          columnName: nextColumnName,
+          stageKey: nextStageKey,
+          at: nowIso,
+          reason: 'roteamento_intencao',
+        });
+      }
+    } else if (inAguardandoLead) {
+      // Cliente em "Aguardando lead" voltou -> retoma o MESMO card em "Em Qualificação" com histórico intacto
+      prevHistory.push({
+        pipelineId: 'pipe_novo_lead',
+        pipelineName: 'Novo Lead / Qualificação',
+        column: 'col_em_qualificacao',
+        columnName: 'Em Qualificação',
+        stageKey: 'EM_QUALIFICACAO',
+        at: nowIso,
+        reason: 'retorno_aguardando_lead',
+      });
+      nextPipelineId = 'pipe_novo_lead';
+      nextPipelineName = 'Novo Lead / Qualificação';
+      nextColumn = 'col_em_qualificacao';
+      nextColumnName = 'Em Qualificação';
+      nextStageKey = 'EM_QUALIFICACAO';
+      nextStageRank = 1;
+
+      if (hasDefinedDestination) {
+        nextPipelineId = conv.pipelineId;
+        nextPipelineName = conv.pipelineName || nextPipelineName;
+        nextColumn = conv.columnId || nextColumn;
+        nextColumnName = conv.columnName || nextColumnName;
+        nextStageKey = conv.stageKey || 'EM_QUALIFICACAO';
+        nextStageRank = Math.max(1, Number(conv.stageRank || 1));
+        prevHistory.push({
+          pipelineId: nextPipelineId,
+          pipelineName: nextPipelineName,
+          column: nextColumn,
+          columnName: nextColumnName,
+          stageKey: nextStageKey,
+          at: nowIso,
+          reason: 'roteamento_intencao',
+        });
+      }
+    } else if (inEmQualificacao) {
+      // Em Qualificação -> roteia assim que a demanda estiver definida
+      if (hasDefinedDestination) {
+        nextPipelineId = conv.pipelineId;
+        nextPipelineName = conv.pipelineName || nextPipelineName;
+        nextColumn = conv.columnId || nextColumn;
+        nextColumnName = conv.columnName || nextColumnName;
+        nextStageKey = conv.stageKey || 'EM_QUALIFICACAO';
+        nextStageRank = Math.max(1, Number(conv.stageRank || 1));
+        prevHistory.push({
+          pipelineId: nextPipelineId,
+          pipelineName: nextPipelineName,
+          column: nextColumn,
+          columnName: nextColumnName,
+          stageKey: nextStageKey,
+          at: nowIso,
+          reason: 'roteamento_intencao',
+        });
+      }
+    } else {
+      // Já está em um pipeline de destino (ainda não qualificado): permite avanço progressivo ou troca explícita de demanda
+      const incomingRank = Number(conv.stageRank || 0);
+      const existingRank = Number(existing.stageRank || 0);
+      const switchedDemandPipeline = hasDefinedDestination && existing.pipelineId !== conv.pipelineId;
+      if (switchedDemandPipeline || incomingRank > existingRank) {
+        nextPipelineId = conv.pipelineId || existing.pipelineId;
+        nextPipelineName = conv.pipelineName || existing.pipelineName;
+        nextColumn = conv.columnId || existing.column;
+        nextColumnName = conv.columnName || existing.columnName;
+        nextStageKey = conv.stageKey || existing.stageKey;
+        nextStageRank = switchedDemandPipeline ? incomingRank : Math.max(existingRank, incomingRank);
+        if (nextPipelineId !== existing.pipelineId || nextColumn !== existing.column) {
+          prevHistory.push({
+            pipelineId: nextPipelineId,
+            pipelineName: nextPipelineName,
+            column: nextColumn,
+            columnName: nextColumnName,
+            stageKey: nextStageKey,
+            at: nowIso,
+            reason: switchedDemandPipeline ? 'roteamento_intencao' : 'avanco_qualificacao',
+          });
+        }
+      }
+    }
+  }
+
+  const cardDesc = buildKanbanCardDescription(
+    { ...conv, pipelineName: nextPipelineName },
+    cleanPhone,
+    alreadyQualified ? existing.demandKey : demandKey
+  );
+  const cardTitle = `${displayName} - ${nextPipelineName || 'Novo Lead'}`;
 
   const updated = {
     ...existing,
-    title: isCommercialOpportunity ? cardTitle : existing.title,
+    title: alreadyQualified ? existing.title : (isCommercialOpportunity ? cardTitle : existing.title),
     desc: cardDesc,
-    demandKey: isCommercialOpportunity && demandKey !== 'indefinido' ? demandKey : existing.demandKey,
-    pipelineId: canAutoMove ? conv.pipelineId : existing.pipelineId,
-    pipelineName: canAutoMove ? conv.pipelineName : existing.pipelineName,
-    column: canAutoMove ? conv.columnId : existing.column,
-    columnName: canAutoMove ? conv.columnName : existing.columnName,
-    stageKey: canAutoMove ? conv.stageKey : existing.stageKey,
-    stageRank: canAutoMove
-      ? (movedFromGeneralToSpecific || switchedDemandPipeline ? incomingRank : Math.max(existingRank, incomingRank))
-      : existingRank,
+    demandKey: alreadyQualified
+      ? existing.demandKey
+      : (isCommercialOpportunity && demandKey !== 'indefinido' ? demandKey : existing.demandKey),
+    pipelineId: nextPipelineId,
+    pipelineName: nextPipelineName,
+    column: nextColumn,
+    columnName: nextColumnName,
+    stageKey: nextStageKey,
+    stageRank: nextStageRank,
     propertyCode: conv.extractedProfile?.codigoImovel || existing.propertyCode || '',
     assignedBroker: existing.assignedBroker || conv.assignedBroker || null,
-    priority: isCommercialOpportunity ? priority : existing.priority,
-    updatedAt: new Date().toISOString(),
+    assignedUserId: existing.assignedUserId || conv.assignedUserId || null,
+    assignedUserEmail: existing.assignedUserEmail || conv.assignedUserEmail || null,
+    priority: alreadyQualified ? existing.priority : (isCommercialOpportunity ? priority : existing.priority),
+    inboundTurnCount: nextInboundTurnCount,
+    lastInboundAt: nowIso,
+    lastOutboundAt: nowIso,
+    stageHistory: prevHistory,
+    updatedAt: nowIso,
   };
 
   store.kanbanCards[existingIdx] = updated;
+  return updated;
+}
+
+export function markHumanInitiatedOnCard(
+  store,
+  { phone, operatorName = null, userId = null, userEmail = null, nowIso = new Date().toISOString() } = {}
+) {
+  if (!store || !phone) return null;
+  store.kanbanCards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
+  const cleanPhone = normalizePhone(phone);
+  const suffix = cleanPhone.slice(-8);
+  const idx = store.kanbanCards.findIndex(
+    (c) =>
+      c &&
+      (c.clientId === `c_wa_${cleanPhone}` ||
+        c.id === `k_wa_${suffix}` ||
+        (c.maluPhone && normalizePhone(c.maluPhone).endsWith(suffix)))
+  );
+  if (idx === -1) return null;
+
+  const existing = store.kanbanCards[idx];
+  const next = {
+    ...existing,
+    lastOutboundAt: nowIso,
+    updatedAt: nowIso,
+  };
+
+  if (operatorName && !next.assignedBroker) next.assignedBroker = operatorName;
+  if (userId && !next.assignedUserId) next.assignedUserId = userId;
+  if (userEmail && !next.assignedUserEmail) next.assignedUserEmail = String(userEmail).trim().toLowerCase();
+
+  // Quando atendente humano inicia a tratativa de um card em "Novos Leads", move o MESMO card para "Em Qualificação"
+  if (!existing.manuallyMoved && existing.pipelineId === 'pipe_novo_lead' && existing.column === 'col_novo_lead') {
+    next.column = 'col_em_qualificacao';
+    next.columnName = 'Em Qualificação';
+    next.stageKey = 'EM_QUALIFICACAO';
+    next.stageRank = 1;
+    next.stageHistory = [
+      ...(Array.isArray(existing.stageHistory) ? existing.stageHistory : []),
+      {
+        pipelineId: 'pipe_novo_lead',
+        pipelineName: 'Novo Lead / Qualificação',
+        column: 'col_em_qualificacao',
+        columnName: 'Em Qualificação',
+        stageKey: 'EM_QUALIFICACAO',
+        at: nowIso,
+        reason: 'tratativa_humana',
+      },
+    ];
+    if (store.conversations?.[cleanPhone]) {
+      store.conversations[cleanPhone].columnId = 'col_em_qualificacao';
+      store.conversations[cleanPhone].columnName = 'Em Qualificação';
+      store.conversations[cleanPhone].stageKey = 'EM_QUALIFICACAO';
+      store.conversations[cleanPhone].stageRank = 1;
+    }
+  }
+
+  store.kanbanCards[idx] = next;
+  return next;
+}
+
+export function processWaitingLeadTimeouts(store, { nowMs = Date.now() } = {}) {
+  if (!store || !Array.isArray(store.kanbanCards)) return [];
+  const timeoutHours = Number(store.config?.waitingLeadTimeoutHours ?? 24);
+  if (!Number.isFinite(timeoutHours) || timeoutHours <= 0) return [];
+  const thresholdMs = timeoutHours * 60 * 60 * 1000;
+  const nowIso = new Date(nowMs).toISOString();
+  const movedCards = [];
+
+  for (let i = 0; i < store.kanbanCards.length; i++) {
+    const card = store.kanbanCards[i];
+    if (!card) continue;
+    // Move APENAS cards em "Em Qualificação" que ainda não foram encaminhados e não tiveram movimentação manual
+    // Quem nunca respondeu à 1ª mensagem continua em "Novos Leads" (col_novo_lead)
+    if (card.manuallyMoved) continue;
+    if (card.pipelineId !== 'pipe_novo_lead' || card.column !== 'col_em_qualificacao') continue;
+
+    const lastPromptMs = card.lastOutboundAt ? new Date(card.lastOutboundAt).getTime() : 0;
+    const lastReplyMs = card.lastInboundAt ? new Date(card.lastInboundAt).getTime() : 0;
+    if (!lastPromptMs) continue;
+
+    // Confirma que NÃO houve resposta do cliente depois da pergunta enviada
+    if (lastReplyMs > lastPromptMs) continue;
+
+    if (nowMs - lastPromptMs >= thresholdMs) {
+      const updated = {
+        ...card,
+        column: 'col_qualificado',
+        columnName: 'Aguardando lead',
+        stageKey: 'AGUARDANDO_LEAD',
+        movedToWaitingAt: nowIso,
+        stageHistory: [
+          ...(Array.isArray(card.stageHistory) ? card.stageHistory : []),
+          {
+            pipelineId: 'pipe_novo_lead',
+            pipelineName: 'Novo Lead / Qualificação',
+            column: 'col_qualificado',
+            columnName: 'Aguardando lead',
+            stageKey: 'AGUARDANDO_LEAD',
+            at: nowIso,
+            reason: 'timeout_sem_resposta',
+          },
+        ],
+        updatedAt: nowIso,
+      };
+      store.kanbanCards[i] = updated;
+      movedCards.push(updated);
+
+      const cleanPhone = normalizePhone(card.maluPhone || '');
+      if (cleanPhone && store.conversations?.[cleanPhone]) {
+        store.conversations[cleanPhone].columnId = 'col_qualificado';
+        store.conversations[cleanPhone].columnName = 'Aguardando lead';
+        store.conversations[cleanPhone].stageKey = 'AGUARDANDO_LEAD';
+        store.conversations[cleanPhone].updatedAt = nowIso;
+      }
+    }
+  }
+
+  return movedCards;
+}
+
+function resolvePipelineResponsible(store, pipelineId) {
+  const configured = store?.config?.pipelineResponsibles?.[pipelineId];
+  if (!configured) return null;
+  if (typeof configured === 'string') {
+    const trimmed = configured.trim();
+    if (!trimmed) return null;
+    return {
+      userId: null,
+      userEmail: trimmed.includes('@') ? trimmed.toLowerCase() : null,
+      userName: trimmed.includes('@') ? null : trimmed,
+    };
+  }
+  if (typeof configured === 'object') {
+    const userId = configured.userId || configured.id || null;
+    const userEmail = configured.userEmail || configured.email || null;
+    const userName = configured.userName || configured.name || null;
+    if (!userId && !userEmail && !userName) return null;
+    return {
+      userId: userId ? String(userId) : null,
+      userEmail: userEmail ? String(userEmail).trim().toLowerCase() : null,
+      userName: userName ? String(userName).trim() : null,
+    };
+  }
+  return null;
+}
+
+export function resolveResponsibleForCard(store, card, conv = null) {
+  const cardUserId = card?.assignedUserId || conv?.assignedUserId || null;
+  const cardUserEmail = card?.assignedUserEmail || conv?.assignedUserEmail || null;
+  const cardUserName = card?.assignedBroker || conv?.assignedBroker || null;
+  if (cardUserId || cardUserEmail || cardUserName) {
+    return {
+      source: 'card',
+      unassigned: false,
+      userId: cardUserId ? String(cardUserId) : null,
+      userEmail: cardUserEmail ? String(cardUserEmail).trim().toLowerCase() : null,
+      userName: cardUserName ? String(cardUserName).trim() : null,
+    };
+  }
+
+  const pipeResp = resolvePipelineResponsible(store, card?.pipelineId);
+  if (pipeResp) {
+    return {
+      source: 'pipeline',
+      unassigned: false,
+      ...pipeResp,
+    };
+  }
+
+  return {
+    source: 'none',
+    unassigned: true,
+    userId: null,
+    userEmail: null,
+    userName: null,
+  };
+}
+
+export function upsertQualifiedLeadReturnAlert(store, { conv, card, messageText = '', messageId = '' } = {}) {
+  if (!store || !card || !isCardQualified(card)) return null;
+  const cleanText = String(messageText || '').trim();
+  if (!cleanText) return null;
+
+  store.returnAlerts = Array.isArray(store.returnAlerts) ? store.returnAlerts : [];
+
+  const cleanPhone = normalizePhone(card.maluPhone || conv?.phone || '');
+  const nowIso = new Date().toISOString();
+  const responsible = resolveResponsibleForCard(store, card, conv);
+  const crmBaseUrl = String(store?.config?.crmBaseUrl || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '');
+  const clientId = card.clientId || `c_wa_${cleanPhone}`;
+  const conversationUrl = `${crmBaseUrl}/?module=conversas&clientId=${encodeURIComponent(clientId)}&phone=${encodeURIComponent(cleanPhone)}`;
+
+  const existingIdx = store.returnAlerts.findIndex(
+    (a) =>
+      a &&
+      a.status !== 'read' &&
+      (a.cardId === card.id || (cleanPhone && normalizePhone(a.phone) === cleanPhone))
+  );
+
+  if (existingIdx !== -1) {
+    const existing = store.returnAlerts[existingIdx];
+    // Idempotência: mesmo messageId não incrementa nem duplica alerta
+    if (messageId && existing.lastMessageId === messageId) {
+      return existing;
+    }
+    const updatedAlert = {
+      ...existing,
+      leadName: conv?.name && conv.name !== 'Cliente' ? conv.name : existing.leadName,
+      pipelineId: card.pipelineId,
+      pipelineName: card.pipelineName,
+      columnId: card.column,
+      columnName: card.columnName || existing.columnName,
+      targetUserId: responsible.userId,
+      targetUserEmail: responsible.userEmail,
+      targetUserName: responsible.userName,
+      responsibleSource: responsible.source,
+      unassigned: responsible.unassigned,
+      status: responsible.unassigned ? 'unassigned' : 'pending',
+      unreadCount: Number(existing.unreadCount || 1) + 1,
+      lastMessageText: cleanText.slice(0, 240),
+      lastMessageId: messageId || existing.lastMessageId || '',
+      conversationUrl,
+      updatedAt: nowIso,
+    };
+    store.returnAlerts[existingIdx] = updatedAlert;
+
+    card.hasNewMessage = !responsible.unassigned;
+    card.newMessageCount = updatedAlert.unreadCount;
+    card.lastCustomerMessageText = updatedAlert.lastMessageText;
+    card.lastCustomerMessageAt = nowIso;
+    card.unassignedReturn = Boolean(responsible.unassigned);
+    card.returnAlertId = updatedAlert.id;
+    return updatedAlert;
+  }
+
+  const newAlert = {
+    id: `alert_${card.id}_${Date.now()}`,
+    type: 'qualified_lead_return',
+    cardId: card.id,
+    clientId,
+    phone: cleanPhone,
+    conversationUrl,
+    leadName: conv?.name && conv.name !== 'Cliente' ? conv.name : (card.title || cleanPhone),
+    pipelineId: card.pipelineId,
+    pipelineName: card.pipelineName,
+    columnId: card.column,
+    columnName: card.columnName || card.column,
+    targetUserId: responsible.userId,
+    targetUserEmail: responsible.userEmail,
+    targetUserName: responsible.userName,
+    responsibleSource: responsible.source,
+    unassigned: responsible.unassigned,
+    status: responsible.unassigned ? 'unassigned' : 'pending',
+    unreadCount: 1,
+    lastMessageText: cleanText.slice(0, 240),
+    lastMessageId: messageId || '',
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    readAt: null,
+    readBy: null,
+  };
+
+  store.returnAlerts.unshift(newAlert);
+  if (store.returnAlerts.length > 200) {
+    store.returnAlerts = store.returnAlerts.slice(0, 200);
+  }
+
+  card.hasNewMessage = !responsible.unassigned;
+  card.newMessageCount = 1;
+  card.lastCustomerMessageText = newAlert.lastMessageText;
+  card.lastCustomerMessageAt = nowIso;
+  card.unassignedReturn = Boolean(responsible.unassigned);
+  card.returnAlertId = newAlert.id;
+
+  return newAlert;
+}
+
+export function markReturnAlertRead(store, { alertId, cardId, phone, userId, userEmail, userName } = {}) {
+  if (!store) return null;
+  store.returnAlerts = Array.isArray(store.returnAlerts) ? store.returnAlerts : [];
+  store.kanbanCards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
+
+  const cleanPhone = normalizePhone(phone || '');
+  const nowIso = new Date().toISOString();
+  let matched = null;
+
+  store.returnAlerts.forEach((alert) => {
+    if (!alert || alert.status === 'read') return;
+    const isMatch =
+      (alertId && alert.id === alertId) ||
+      (cardId && alert.cardId === cardId) ||
+      (cleanPhone && normalizePhone(alert.phone) === cleanPhone);
+    if (isMatch) {
+      alert.status = 'read';
+      alert.readAt = nowIso;
+      alert.readBy = userName || userEmail || userId || 'usuario';
+      alert.updatedAt = nowIso;
+      matched = alert;
+    }
+  });
+
+  const targetCardId = cardId || matched?.cardId;
+  const targetPhone = cleanPhone || normalizePhone(matched?.phone || '');
+  const card = store.kanbanCards.find(
+    (c) =>
+      c &&
+      ((targetCardId && c.id === targetCardId) ||
+        (targetPhone && c.maluPhone && normalizePhone(c.maluPhone).endsWith(targetPhone.slice(-8))))
+  );
+  if (card) {
+    card.hasNewMessage = false;
+    card.newMessageCount = 0;
+    card.unassignedReturn = false;
+    card.updatedAt = nowIso;
+  }
+
+  return matched;
+}
+
+export function assignKanbanCardResponsible(
+  store,
+  { cardId, phone, assignedBroker, assignedUserId = null, assignedUserEmail = null } = {}
+) {
+  if (!store) return null;
+  store.kanbanCards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
+  const cleanPhone = normalizePhone(phone || '');
+  const idx = store.kanbanCards.findIndex(
+    (c) =>
+      c &&
+      ((cardId && c.id === cardId) ||
+        (cleanPhone && c.maluPhone && normalizePhone(c.maluPhone).endsWith(cleanPhone.slice(-8))))
+  );
+  if (idx === -1) return null;
+
+  const updated = {
+    ...store.kanbanCards[idx],
+    assignedBroker: assignedBroker || null,
+    assignedUserId: assignedUserId || null,
+    assignedUserEmail: assignedUserEmail ? String(assignedUserEmail).trim().toLowerCase() : null,
+    updatedAt: new Date().toISOString(),
+  };
+  store.kanbanCards[idx] = updated;
+
+  const convPhone = normalizePhone(updated.maluPhone || cleanPhone);
+  if (convPhone && store.conversations?.[convPhone]) {
+    store.conversations[convPhone].assignedBroker = updated.assignedBroker;
+    store.conversations[convPhone].assignedUserId = updated.assignedUserId;
+    store.conversations[convPhone].assignedUserEmail = updated.assignedUserEmail;
+  }
+
   return updated;
 }
 

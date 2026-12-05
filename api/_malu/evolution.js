@@ -101,10 +101,10 @@ export function parseEvolutionWebhook(payload) {
   };
 }
 
-export async function sendWhatsAppText({ to, text, instanceOverride = null, provider = 'evolution' }) {
+export async function sendWhatsAppText({ to, text, instanceOverride = null, provider = 'evolution', linkPreview = false }) {
   // Permite injeção de transporte mock em testes automatizados
   if (typeof globalThis.__MALU_TEST_SENDER__ === 'function') {
-    return await globalThis.__MALU_TEST_SENDER__({ to, text, instanceOverride, provider });
+    return await globalThis.__MALU_TEST_SENDER__({ to, text, instanceOverride, provider, linkPreview });
   }
 
   if (provider === 'meta_cloud') {
@@ -145,7 +145,7 @@ export async function sendWhatsAppText({ to, text, instanceOverride = null, prov
     number,
     text,
     delay: 1200,
-    linkPreview: false,
+    linkPreview: Boolean(linkPreview),
   };
 
   try {

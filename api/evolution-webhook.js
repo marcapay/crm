@@ -17,7 +17,9 @@ import {
   isDuplicateMessage,
   loadMaluStore,
   markBotMessageSent,
+  markHumanInitiatedOnCard,
   markMessageProcessed,
+  processWaitingLeadTimeouts,
   releaseMessageLock,
   saveMaluStore,
 } from './_malu/store.js';
@@ -34,6 +36,10 @@ export default async function handler(req, res) {
   // GET — Monitoramento da conexão, fila e status da Malu (sem expor chaves!)
   if (req.method === 'GET') {
     const store = await loadMaluStore({ forceRefresh: true });
+    const movedWaiting = processWaitingLeadTimeouts(store);
+    if (movedWaiting.length > 0) {
+      await saveMaluStore(store);
+    }
     const evoHealth = await checkEvolutionConnection(store.config?.evolutionInstance);
     const queue = store.messageQueue || [];
 
@@ -152,6 +158,11 @@ export default async function handler(req, res) {
           conv.assumedAt = new Date().toISOString();
         }
         conv.updatedAt = new Date().toISOString();
+        // Se atendente humano iniciou tratativa de um card em "Novos Leads", avança o MESMO card para "Em Qualificação"
+        markHumanInitiatedOnCard(store, {
+          phone: parsed.phone,
+          operatorName: conv.assumedBy || null,
+        });
       }
       await saveMaluStore(store);
       return res.status(200).json({
@@ -226,6 +237,7 @@ export default async function handler(req, res) {
       text: parsed.text,
       remoteJid: parsed.remoteJid,
       origin: 'whatsapp',
+      messageId: parsed.messageId || '',
       dryRun: false,
     });
 
@@ -239,7 +251,12 @@ export default async function handler(req, res) {
       queueEntry.error = result.reason;
       queueEntry.updatedAt = new Date().toISOString();
       await saveMaluStore(store);
-      return res.status(200).json({ success: true, skipped: true, reason: result.reason });
+      return res.status(200).json({
+        success: true,
+        skipped: true,
+        reason: result.reason,
+        returnAlert: result.returnAlert || null,
+      });
     }
 
     // 7. Se houver notificação ao especialista, tenta encaminhar ANTES de confirmar ao cliente
@@ -319,6 +336,7 @@ export default async function handler(req, res) {
           text: action.text,
           instanceOverride: targetInst,
           provider: config.whatsappProvider || 'evolution',
+          linkPreview: Boolean(action.linkPreview),
         });
       }
 
@@ -347,6 +365,7 @@ export default async function handler(req, res) {
       deliveryError: sendRes.ok ? null : sendRes.error,
       queueId: queueEntry.id,
       kanbanUpdate: result.kanbanUpdate,
+      returnAlert: result.returnAlert || null,
       maturity: result.maturity,
       notificationDelivery,
     });

@@ -68,24 +68,24 @@ async function setupMalu(withPhoto = true) {
 }
 
 async function run() {
-  // 1. "Posso pegar a chave?" -> 3 textos separados + localização + foto (SEM transferir para especialista)
+  // 1. "Posso pegar a chave?" -> 2 textos (verificação de disponibilidade/autorização + endereço/referência) + localização + foto (SEM transferir para especialista)
   await setupMalu(true);
   const r1 = mockRes();
   await webhookHandler(evoMsg('5533900000301', 'Posso pegar a chave?', 'k1'), r1);
   assert.equal(r1.body.delivered, true);
   assert.equal(r1.body.notificationDelivery, null, 'NÃO deve transferir para especialista');
-  assert.equal(sentPayloads.length, 5, 'Deve enviar 3 textos + 1 localização + 1 imagem');
-  assert.match(sentPayloads[0].text, /Claro, você pode pegar a chave sim/i);
+  assert.equal(sentPayloads.length, 4, 'Deve enviar 2 textos + 1 localização + 1 imagem');
+  assert.doesNotMatch(sentPayloads[0].text, /pode pegar a chave sim/i, 'Não deve confirmar retirada automaticamente');
+  assert.match(sentPayloads[0].text, /disponibilidade|autoriza/i);
   assert.match(sentPayloads[0].text, /8h às 18h/i);
-  assert.match(sentPayloads[1].text, /Rua Raul Soares, nº 171, Centro de Caratinga/i);
-  assert.match(sentPayloads[1].text, /prédio amarelo ao lado da Prefeitura Municipal de Caratinga/i);
-  assert.match(sentPayloads[2].text, /localização e também uma foto do prédio/i);
-  assert.equal(sentPayloads[3].type, 'location');
-  assert.equal(sentPayloads[3].latitude, -19.7892);
-  assert.equal(sentPayloads[3].longitude, -42.1434);
-  assert.equal(sentPayloads[4].type, 'image');
-  assert.match(sentPayloads[4].mediaUrl, /escritorio-predio-amarelo\.jpg/);
-  console.log('✅ PASS: 1. Retirada de chaves (3 mensagens separadas + pin de localização + foto do prédio, sem transferência)');
+  assert.match(sentPayloads[1].text, /Rua Raul Soares, nº 171, Centro, Caratinga/i);
+  assert.match(sentPayloads[1].text, /ao lado da Prefeitura de Caratinga/i);
+  assert.equal(sentPayloads[2].type, 'location');
+  assert.equal(sentPayloads[2].latitude, -19.7892);
+  assert.equal(sentPayloads[2].longitude, -42.1434);
+  assert.equal(sentPayloads[3].type, 'image');
+  assert.match(sentPayloads[3].mediaUrl, /escritorio-predio-amarelo\.jpg/);
+  console.log('✅ PASS: 1. Retirada de chaves (verificação + endereço + pin de localização + foto, sem transferência)');
 
   // 1B. "onde pego as chaves" (plural, sem acento/pontuação) -> mesmo fluxo completo
   await setupMalu(true);
@@ -93,9 +93,9 @@ async function run() {
   await webhookHandler(evoMsg('5533900000306', 'onde pego as chaves', 'k1b'), r1b);
   assert.equal(r1b.body.delivered, true);
   assert.equal(r1b.body.notificationDelivery, null);
-  assert.equal(sentPayloads.length, 5);
+  assert.equal(sentPayloads.length, 4);
   assert.match(sentPayloads[0].text, /8h às 18h/i);
-  assert.equal(sentPayloads[3].type, 'location');
+  assert.equal(sentPayloads[2].type, 'location');
   console.log('✅ PASS: 1B. "onde pego as chaves" (plural) aciona fluxo completo de chaves + localização + foto');
 
   // 2. "Qual o endereço?" -> endereço direto (1 mensagem, sem flood e sem transferência)
@@ -119,7 +119,7 @@ async function run() {
   await setupMalu(true);
   const r4 = mockRes();
   await webhookHandler(evoMsg('5533900000304', 'Tem alguma referência?', 'k4'), r4);
-  assert.match(sentPayloads[0].text, /prédio amarelo ao lado da Prefeitura/i);
+  assert.match(sentPayloads[0].text, /ao lado da Prefeitura de Caratinga/i);
   assert.ok(sentPayloads.some((p) => p.type === 'image'), 'Deve enviar foto de referência');
   assert.equal(r4.body.notificationDelivery, null);
   console.log('✅ PASS: 4. Pedido de referência envia referência visual e foto');

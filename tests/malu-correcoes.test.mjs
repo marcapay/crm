@@ -147,7 +147,8 @@ await test('Cenários 2 e 3: Botão do site com Ref #IM-0002 e WhatsApp sem cód
     ),
     rSite
   );
-  assert.equal(rSite.body.kanbanUpdate.pipelineId, 'pipe_compra');
+  assert.equal(rSite.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
+  assert.equal(rSite.body.kanbanUpdate.columnId, 'col_novo_lead');
   assert.match(sentMessages[0].text, /IM-0002/);
   assert.match(sentMessages[0].text, /Centro/);
 
@@ -178,16 +179,16 @@ await test('Cenários 5, 6 e 7: Pipelines, evolução progressiva sem regressão
   let store = await loadMaluStore();
   assert.equal(store.conversations[phone].stageKey, 'NOVO_LEAD');
 
-  // 2. Identifica intenção -> EM_ATENDIMENTO no pipeline Compra
+  // 2. Identifica intenção -> EM_QUALIFICACAO no pipeline Compra
   const r2 = mockRes();
   await webhookHandler(evoMsg(phone, 'Quero comprar um apartamento', 'e2'), r2);
   store = await loadMaluStore();
   assert.equal(store.conversations[phone].pipelineId, 'pipe_compra');
-  assert.equal(store.conversations[phone].stageKey, 'EM_ATENDIMENTO');
+  assert.equal(store.conversations[phone].stageKey, 'EM_QUALIFICACAO');
 
   // 3. Qualifica -> QUALIFICADO
   const r3 = mockRes();
-  await webhookHandler(evoMsg(phone, 'No Centro, até 350 mil, por financiamento', 'e3'), r3);
+  await webhookHandler(evoMsg(phone, 'No Centro, até 350 mil, por financiamento, prazo 60 dias', 'e3'), r3);
   store = await loadMaluStore();
   assert.equal(store.conversations[phone].stageKey, 'QUALIFICADO');
 

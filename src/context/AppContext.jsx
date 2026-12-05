@@ -1,6 +1,12 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { savePhotosToIndexedDB, getAllPhotosFromIndexedDB } from '../utils/imageStorage';
 import { getKnownImovelPhotos } from '../utils/defaultImoveisPhotos';
+import {
+  DEFAULT_CRM_PIPELINES,
+  DEFAULT_CRM_COLUMNS,
+  mergePipelinesPreservingExisting,
+  mergeColumnsPreservingExisting,
+} from '../utils/kanbanHelpers';
 
 const AppContext = createContext();
 
@@ -678,6 +684,9 @@ export const AppProvider = ({ children }) => {
       return unique.filter(c => c.id !== 'client_teste_agente' && !c.isSimulator && c.phone !== '37900000000' && c.email !== 'teste@agente.simulador');
     });
   };
+
+  const [maluKanbanSyncState, setMaluKanbanSyncState] = useState('loading');
+  const [returnAlerts, setReturnAlerts] = useState([]);
 
   const [kanbanCards, setKanbanCards] = useState(() => {
     const saved = localStorage.getItem('eloos_kanban');
@@ -5744,26 +5753,26 @@ ${fullSearchContext.substring(0, 4000)}
   const moveKanbanCard = (cardId, targetColumn) => {
     setKanbanCards(prev => prev.map(card => {
       if (card.id === cardId) {
-        const saved = localStorage.getItem('crmbase_pipelines');
-        const pipelines = saved ? JSON.parse(saved) : [
-          { id: 'pessoal', name: 'Pessoal' },
-          { id: 'contabil_fiscal', name: 'Contábil/Fiscal' },
-          { id: 'documentos_fiscais', name: 'Emissão de documentos fiscais' },
-          { id: 'administrativo', name: 'Administrativo' }
-        ];
+        const pipelines = mergePipelinesPreservingExisting(safeJsonParse(localStorage.getItem('crmbase_pipelines'), []));
+        const columns = mergeColumnsPreservingExisting(safeJsonParse(localStorage.getItem('crmbase_columns'), []));
 
-        const parts = targetColumn.split('_');
-        const prefix = parts.length > 2 && parts[0] === 'pipe' ? `${parts[0]}_${parts[1]}` : parts[0];
-        
-        const foundPipe = pipelines.find(p => {
-          if (p.id === 'pessoal' && prefix === 'pessoal') return true;
-          if (p.id === 'contabil_fiscal' && prefix === 'contabil') return true;
-          if (p.id === 'documentos_fiscais' && prefix === 'documentos') return true;
-          if (p.id === 'administrativo' && prefix === 'admin') return true;
-          return p.id === prefix;
-        });
+        const targetColObj = columns.find(c => c && c.id === targetColumn);
+        let foundPipe = targetColObj ? pipelines.find(p => p && p.id === targetColObj.pipelineId) : null;
 
-        const newStatus = foundPipe ? foundPipe.name : 'Pessoal';
+        if (!foundPipe) {
+          const parts = targetColumn.split('_');
+          const prefix = parts.length > 2 && parts[0] === 'pipe' ? `${parts[0]}_${parts[1]}` : parts[0];
+          foundPipe = pipelines.find(p => {
+            if (p.id === 'pessoal' && prefix === 'pessoal') return true;
+            if (p.id === 'contabil_fiscal' && prefix === 'contabil') return true;
+            if (p.id === 'documentos_fiscais' && prefix === 'documentos') return true;
+            if (p.id === 'administrativo' && prefix === 'admin') return true;
+            return p.id === prefix;
+          });
+        }
+
+        const newPipelineId = foundPipe?.id || card.pipelineId || 'pipe_novo_lead';
+        const newStatus = foundPipe ? foundPipe.name : (card.pipelineName || 'Novo Lead / Qualificação');
         
         setClients(cls => cls.map(c => c.id === card.clientId ? { ...c, status: newStatus } : c));
         
@@ -5777,13 +5786,21 @@ ${fullSearchContext.substring(0, 4000)}
               cardId: card.id,
               phone: card.maluPhone || '',
               targetColumn,
-              pipelineId: foundPipe?.id || card.pipelineId,
+              pipelineId: newPipelineId,
               pipelineName: newStatus,
             }),
           }).catch(() => {});
         }
 
-        return { ...card, column: targetColumn, manuallyMoved: true, manuallyMovedAt: new Date().toISOString() };
+        return {
+          ...card,
+          column: targetColumn,
+          columnName: targetColObj?.name || card.columnName,
+          pipelineId: newPipelineId,
+          pipelineName: newStatus,
+          manuallyMoved: true,
+          manuallyMovedAt: new Date().toISOString(),
+        };
       }
       return card;
     }));
@@ -5983,20 +6000,108 @@ ${fullSearchContext.substring(0, 4000)}
     return () => clearInterval(interval);
   }, []);
 
+  const markReturnAlertRead = async ({ alertId, cardId, phone } = {}) => {
+    const cleanPhone = String(phone || '').replace(/\D/g, '');
+    setReturnAlerts((prev) =>
+      (prev || []).map((a) => {
+        if (!a) return a;
+        const isMatch =
+          (alertId && a.id === alertId) ||
+          (cardId && a.cardId === cardId) ||
+          (cleanPhone && String(a.phone || '').replace(/\D/g, '').endsWith(cleanPhone.slice(-8)));
+        return isMatch ? { ...a, status: 'read', readAt: new Date().toISOString() } : a;
+      })
+    );
+    setKanbanCards((prev) =>
+      (prev || []).map((c) => {
+        if (!c) return c;
+        const isMatch =
+          (cardId && c.id === cardId) ||
+          (cleanPhone && String(c.maluPhone || '').replace(/\D/g, '').endsWith(cleanPhone.slice(-8)));
+        return isMatch ? { ...c, hasNewMessage: false, newMessageCount: 0, unassignedReturn: false } : c;
+      })
+    );
+    try {
+      await fetch('/api/malu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'mark_alert_read',
+          alertId: alertId || null,
+          cardId: cardId || null,
+          phone: cleanPhone || '',
+          userId: profile?.id || null,
+          userEmail: profile?.email || null,
+          userName: profile?.name || null,
+        }),
+      });
+    } catch {}
+  };
+
+  const openConversationFromAlert = (alert) => {
+    if (!alert) return;
+    markReturnAlertRead({ alertId: alert.id, cardId: alert.cardId, phone: alert.phone });
+    const cleanPhone = String(alert.phone || '').replace(/\D/g, '');
+    const suffix = cleanPhone.slice(-8);
+    const matchedClient = (clients || []).find(
+      (c) =>
+        c &&
+        (c.id === alert.clientId ||
+          (suffix && String(c.phone || '').replace(/\D/g, '').endsWith(suffix)))
+    );
+    const targetClientId = matchedClient?.id || alert.clientId || (cleanPhone ? `c_wa_${cleanPhone}` : null);
+    if (targetClientId) {
+      setActiveChatClientId(targetClientId);
+    }
+    setActiveModule('conversas');
+  };
+
+  // Deep link direto para conversa a partir do alerta interno (?module=conversas&clientId=...&phone=...)
+  useEffect(() => {
+    try {
+      if (typeof window === 'undefined') return;
+      const params = new URLSearchParams(window.location.search);
+      const targetModule = params.get('module');
+      const targetClientId = params.get('clientId');
+      const targetPhone = String(params.get('phone') || '').replace(/\D/g, '');
+      if (targetModule === 'conversas' && (targetClientId || targetPhone)) {
+        const suffix = targetPhone.slice(-8);
+        const matched = (clients || []).find(
+          (c) =>
+            c &&
+            ((targetClientId && c.id === targetClientId) ||
+              (suffix && String(c.phone || '').replace(/\D/g, '').endsWith(suffix)))
+        );
+        const resolvedId = matched?.id || targetClientId || (targetPhone ? `c_wa_${targetPhone}` : null);
+        if (resolvedId) {
+          setActiveChatClientId(resolvedId);
+          setActiveModule('conversas');
+          markReturnAlertRead({ phone: targetPhone });
+        }
+      }
+    } catch {}
+  }, [clients.length]);
+
   // Sincronização automática dos leads da Malu com Clientes e Kanban (respeitando pipelines/etapas existentes)
   useEffect(() => {
     const syncMaluLeadsToKanban = async () => {
       try {
         const res = await fetch('/api/malu?action=conversations', { cache: 'no-store' });
-        if (!res.ok) return;
+        if (!res.ok) {
+          setMaluKanbanSyncState('error');
+          return;
+        }
         const data = await res.json();
         const convs = Array.isArray(data?.conversations) ? data.conversations : [];
         const backendCards = Array.isArray(data?.kanbanCards) ? data.kanbanCards : [];
+        const backendAlerts = Array.isArray(data?.returnAlerts) ? data.returnAlerts : [];
+        setReturnAlerts(backendAlerts);
+        setMaluKanbanSyncState('ready');
         if (convs.length === 0 && backendCards.length === 0) return;
 
         // Consulta exclusivamente os pipelines e colunas JÁ EXISTENTES no CRM (sem criar/excluir/renomear)
-        const existingPipes = safeJsonParse(localStorage.getItem('crmbase_pipelines'), []);
-        const existingCols = safeJsonParse(localStorage.getItem('crmbase_columns'), []);
+        const existingPipes = mergePipelinesPreservingExisting(safeJsonParse(localStorage.getItem('crmbase_pipelines'), []));
+        const existingCols = mergeColumnsPreservingExisting(safeJsonParse(localStorage.getItem('crmbase_columns'), []));
         if (existingCols.length === 0) return;
 
         const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -6138,20 +6243,31 @@ ${fullSearchContext.substring(0, 4000)}
 
             if (cardIdx === -1) {
               changed = true;
+              const resolvedCol = existingCols.find(c => c.id === resolved.colId);
               nextCards.push({
                 ...bCard,
                 clientId,
                 column: resolved.colId,
+                pipelineId: resolvedCol?.pipelineId || bCard.pipelineId || 'pipe_novo_lead',
+                pipelineName: resolved.pipeName || bCard.pipelineName || 'Novo Lead / Qualificação',
               });
             } else {
               const existingCard = nextCards[cardIdx];
               const isManuallyMoved = Boolean(existingCard.manuallyMoved || bCard.manuallyMoved);
               const nextCol = isManuallyMoved ? existingCard.column : resolved.colId;
+              const nextColObj = existingCols.find(c => c.id === nextCol);
+              const nextPipeId = nextColObj?.pipelineId || bCard.pipelineId || existingCard.pipelineId;
+              const nextPipeName = existingPipes.find(p => p.id === nextPipeId)?.name || resolved.pipeName || existingCard.pipelineName;
               if (
                 existingCard.column !== nextCol ||
+                existingCard.pipelineId !== nextPipeId ||
                 existingCard.desc !== bCard.desc ||
                 existingCard.title !== bCard.title ||
-                existingCard.priority !== bCard.priority
+                existingCard.priority !== bCard.priority ||
+                Boolean(existingCard.hasNewMessage) !== Boolean(bCard.hasNewMessage) ||
+                Number(existingCard.newMessageCount || 0) !== Number(bCard.newMessageCount || 0) ||
+                Boolean(existingCard.unassignedReturn) !== Boolean(bCard.unassignedReturn) ||
+                existingCard.assignedBroker !== (bCard.assignedBroker || existingCard.assignedBroker)
               ) {
                 changed = true;
                 nextCards[cardIdx] = {
@@ -6159,9 +6275,20 @@ ${fullSearchContext.substring(0, 4000)}
                   title: bCard.title,
                   desc: bCard.desc,
                   column: nextCol,
+                  pipelineId: nextPipeId,
+                  pipelineName: nextPipeName,
                   demandKey: bCard.demandKey || existingCard.demandKey,
                   stageRank: Math.max(Number(existingCard.stageRank || 0), Number(bCard.stageRank || 0)),
                   priority: bCard.priority || existingCard.priority,
+                  assignedBroker: bCard.assignedBroker || existingCard.assignedBroker || null,
+                  assignedUserId: bCard.assignedUserId || existingCard.assignedUserId || null,
+                  assignedUserEmail: bCard.assignedUserEmail || existingCard.assignedUserEmail || null,
+                  hasNewMessage: Boolean(bCard.hasNewMessage),
+                  newMessageCount: Number(bCard.newMessageCount || 0),
+                  unassignedReturn: Boolean(bCard.unassignedReturn),
+                  returnAlertId: bCard.returnAlertId || existingCard.returnAlertId || null,
+                  lastCustomerMessageText: bCard.lastCustomerMessageText || existingCard.lastCustomerMessageText || '',
+                  lastCustomerMessageAt: bCard.lastCustomerMessageAt || existingCard.lastCustomerMessageAt || null,
                   manuallyMoved: isManuallyMoved,
                 };
               }
@@ -6170,6 +6297,7 @@ ${fullSearchContext.substring(0, 4000)}
           return changed ? nextCards : prevCards;
         });
       } catch (err) {
+        setMaluKanbanSyncState('error');
         console.warn('[MALU Kanban Sync] aviso:', err.message);
       }
     };
@@ -6192,6 +6320,10 @@ ${fullSearchContext.substring(0, 4000)}
       setActiveChatClientId,
       clients,
       kanbanCards,
+      maluKanbanSyncState,
+      returnAlerts,
+      markReturnAlertRead,
+      openConversationFromAlert,
       chats,
       quickLinks,
       profile,

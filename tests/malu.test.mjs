@@ -173,7 +173,8 @@ await runTest('2. Integração Site (#IM-0001) + continuidade sem repetir sauda�
   assert.match(sentMessages[0].text, /Malu/i);
   assert.match(sentMessages[0].text, /Esplanada/i);
   assert.doesNotMatch(sentMessages[0].text, /assistente virtual/i);
-  assert.equal(r1.body.kanbanUpdate.pipelineId, 'pipe_aluguel');
+  assert.equal(r1.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
+  assert.equal(r1.body.kanbanUpdate.columnId, 'col_novo_lead');
 
   // Segunda mensagem não deve repetir "Meu nome é Malu"
   const r2 = mockRes();
@@ -220,9 +221,26 @@ await runTest('3. Aluguel (demanda automática sem match + diferenciação propr
     },
     rInq
   );
-  assert.equal(rInq.body.kanbanUpdate.pipelineId, 'pipe_aluguel');
-  assert.equal(rInq.body.kanbanUpdate.columnId, 'col_aluguel_demanda');
+  assert.equal(rInq.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
+  assert.equal(rInq.body.kanbanUpdate.columnId, 'col_novo_lead');
   assert.equal(globalThis.__MALU_TEST_DEMANDS__.length, 1, 'Deve registrar demanda no CRM');
+
+  // 2ª mensagem continua -> encaminha o mesmo card para Aluguel (Demanda Registrada)
+  const rInq2 = mockRes();
+  await webhookHandler(
+    {
+      method: 'POST',
+      headers: h,
+      query: {},
+      body: makeEvoPayload({
+        phone: '5533900000003',
+        text: 'Pode me avisar quando aparecer',
+        messageId: 'm_alq_1b',
+      }),
+    },
+    rInq2
+  );
+  assert.equal(rInq2.body.kanbanUpdate.pipelineId, 'pipe_aluguel');
 
   const rProp = mockRes();
   await webhookHandler(
@@ -238,8 +256,23 @@ await runTest('3. Aluguel (demanda automática sem match + diferenciação propr
     },
     rProp
   );
-  assert.equal(rProp.body.kanbanUpdate.pipelineId, 'pipe_aluguel');
-  assert.equal(rProp.body.kanbanUpdate.columnId, 'col_aluguel_proprietario');
+  assert.equal(rProp.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
+  const rProp2 = mockRes();
+  await webhookHandler(
+    {
+      method: 'POST',
+      headers: h,
+      query: {},
+      body: makeEvoPayload({
+        phone: '5533900000004',
+        text: 'Tem 3 quartos e garagem',
+        messageId: 'm_alq_2b',
+      }),
+    },
+    rProp2
+  );
+  assert.equal(rProp2.body.kanbanUpdate.pipelineId, 'pipe_aluguel');
+  assert.equal(rProp2.body.kanbanUpdate.columnId, 'col_aluguel_proprietario');
 });
 
 // 4. Compra + Venda + Avaliação de Imóveis
@@ -261,8 +294,23 @@ await runTest('4. Compra, Venda (sem exigir docs) e Avaliação (técnica/judici
     },
     rCompra
   );
-  assert.equal(rCompra.body.kanbanUpdate.pipelineId, 'pipe_compra');
+  assert.equal(rCompra.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
   assert.match(sentMessages[0].text, /IM-0002/);
+  const rCompra2 = mockRes();
+  await webhookHandler(
+    {
+      method: 'POST',
+      headers: h,
+      query: {},
+      body: makeEvoPayload({
+        phone: '5533900000005',
+        text: 'Tenho interesse nesse imóvel sim',
+        messageId: 'm_comp_1b',
+      }),
+    },
+    rCompra2
+  );
+  assert.equal(rCompra2.body.kanbanUpdate.pipelineId, 'pipe_compra');
 
   const rVenda = mockRes();
   await webhookHandler(
@@ -278,8 +326,23 @@ await runTest('4. Compra, Venda (sem exigir docs) e Avaliação (técnica/judici
     },
     rVenda
   );
-  assert.equal(rVenda.body.kanbanUpdate.pipelineId, 'pipe_venda');
-  assert.match(sentMessages[1].text, /não precisa enviar (nenhum )?documento/i);
+  assert.equal(rVenda.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
+  assert.match(sentMessages[sentMessages.length - 1].text, /não precisa enviar (nenhum )?documento/i);
+  const rVenda2 = mockRes();
+  await webhookHandler(
+    {
+      method: 'POST',
+      headers: h,
+      query: {},
+      body: makeEvoPayload({
+        phone: '5533900000006',
+        text: 'Valor pretendido 380 mil',
+        messageId: 'm_vend_1b',
+      }),
+    },
+    rVenda2
+  );
+  assert.equal(rVenda2.body.kanbanUpdate.pipelineId, 'pipe_venda');
 
   const rAval = mockRes();
   await webhookHandler(
@@ -295,7 +358,22 @@ await runTest('4. Compra, Venda (sem exigir docs) e Avaliação (técnica/judici
     },
     rAval
   );
-  assert.equal(rAval.body.kanbanUpdate.pipelineId, 'pipe_avaliacao');
+  assert.equal(rAval.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
+  const rAval2 = mockRes();
+  await webhookHandler(
+    {
+      method: 'POST',
+      headers: h,
+      query: {},
+      body: makeEvoPayload({
+        phone: '5533900000007',
+        text: 'É uma casa no Centro',
+        messageId: 'm_aval_1b',
+      }),
+    },
+    rAval2
+  );
+  assert.equal(rAval2.body.kanbanUpdate.pipelineId, 'pipe_avaliacao');
 });
 
 // 5. Atendimento humano (fromMe externo e takeover no CRM) + reativação manual

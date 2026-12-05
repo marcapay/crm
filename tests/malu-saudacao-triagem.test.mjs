@@ -128,94 +128,43 @@ async function run() {
     mockRes()
   );
 
-  // (f1) Pedido genérico ("Quero falar com uma pessoa") -> pergunta antes, sem criar card
+  // (f1) 1º pedido genérico ("Quero falar com uma pessoa") -> Malu oferece adiantar primeiro, sem link nem card
   const phoneHuman = '5533900000505';
   const resF1 = await sim(phoneHuman, 'Quero falar com uma pessoa', { reset: true });
-  assert.match(resF1.replyText, /Com quem você gostaria de falar ou sobre qual setor/i);
-  assert.equal(resF1.specialistNotificationPreview, null, 'Não deve transferir antes de perguntar nome/setor');
+  assert.match(resF1.replyText, /Posso te ajudar a adiantar tudo por aqui/i);
+  assert.doesNotMatch(resF1.replyText, /wa\.me\/message/i, 'Não deve enviar link no 1º pedido');
+  assert.equal(resF1.specialistNotificationPreview, null);
 
-  // (f2) Responde "qualquer atendente" -> encaminha para equipe padrão configurada
-  const resF2 = await sim(phoneHuman, 'qualquer atendente');
-  assert.match(resF2.replyText, /encaminhei para nossa equipe/i);
-  assert.ok(resF2.specialistNotificationPreview?.targetPhone, 'Deve acionar destino padrão configurado');
+  // (f2) Insistência até o 4º pedido distinto -> libera link oficial do Marcelo sem dizer que transferiu
+  await sim(phoneHuman, 'prefiro falar com um atendente');
+  await sim(phoneHuman, 'quero falar com um humano mesmo');
+  const resF2 = await sim(phoneHuman, 'quero falar com um especialista');
+  assert.match(resF2.replyText, /Marcelo Marques/);
+  assert.match(resF2.replyText, /https:\/\/wa\.me\/message\/I5HDZX465FLSG1/);
+  assert.doesNotMatch(resF2.replyText, /transferi|encaminhei/i, 'Não deve dizer que transferiu ao enviar link');
 
-  // (f3) Indica setor ("Quero falar com o setor financeiro") SEM destino específico do Financeiro ->
-  // encaminha para a equipe padrão e diz "encaminhei para nossa equipe", SEM afirmar que foi ao Financeiro!
-  const phoneSector = '5533900000506';
-  const resF3 = await sim(phoneSector, 'Quero falar com o setor financeiro', { reset: true });
-  assert.match(resF3.replyText, /encaminhei para nossa equipe/i);
-  assert.doesNotMatch(resF3.replyText, /financeiro/i, 'Não deve afirmar que foi ao Financeiro sem destino específico configurado');
-  assert.ok(resF3.specialistNotificationPreview?.targetPhone, 'Deve acionar destino padrão da equipe');
+  // (f3) Assunto contratual/jurídico -> link oficial do Reginaldo Oliveira imediato
+  const phoneLegal = '5533900000506';
+  const resF3 = await sim(phoneLegal, 'Preciso tirar uma dúvida sobre cláusula do contrato de locação', { reset: true });
+  assert.match(resF3.replyText, /Reginaldo Oliveira/);
+  assert.match(resF3.replyText, /https:\/\/wa\.me\/message\/6GA5CORIF3SGJ1/);
 
-  // (f4) SEM destino configurado -> NÃO afirma que encaminhou!
-  await maluHandler(
-    {
-      method: 'POST',
-      body: { action: 'save_config', config: { specialistNotifyPhone: '', specialistNotifyName: 'Marcelo' } },
-    },
-    mockRes()
-  );
-  const phoneNoDest = '5533900000507';
-  await sim(phoneNoDest, 'Quero falar com uma pessoa', { reset: true });
-  const resF4 = await sim(phoneNoDest, 'não sei o nome');
-  assert.doesNotMatch(resF4.replyText, /já encaminhei/i, 'NUNCA afirmar que encaminhou sem destino configurado');
-  assert.match(resF4.replyText, /não há um destino configurado/i);
-  assert.equal(resF4.specialistNotificationPreview, null);
+  // (f4) Outro corretor -> somente telefone fixo (33) 3040-0919, sem WhatsApp
+  const phoneOther = '5533900000507';
+  const resF4 = await sim(phoneOther, 'Quero falar com outro corretor', { reset: true });
+  assert.match(resF4.replyText, /\(33\) 3040-0919/);
+  assert.doesNotMatch(resF4.replyText, /wa\.me/i);
 
   // Confirmar que nenhum pedido de atendimento humano criou card comercial indevido
   const storeAfterDryRun = await loadMaluStore();
   assert.equal(storeAfterDryRun.kanbanCards.length, 0, 'Pedidos de atendimento humano não devem gerar card comercial indevido');
 
-  // (f5) Falha no envio do encaminhamento no webhook -> NÃO afirma falsamente que encaminhou
-  resetMemoryStoreForTests();
-  process.env.EVO_WEBHOOK_SECRET = 'test_secret_fail_handoff';
-  await maluHandler(
-    {
-      method: 'POST',
-      body: { action: 'save_config', config: { enabled: true, specialistNotifyPhone: '5533999990001', specialistNotifyName: 'Marcelo' } },
-    },
-    mockRes()
-  );
-  const clientReplies = [];
-  globalThis.__MALU_TEST_SENDER__ = async ({ to, text }) => {
-    if (String(to).includes('5533999990001')) {
-      return { ok: false, status: 503, error: 'Falha simulada ao notificar responsável' };
-    }
-    clientReplies.push(text);
-    return { ok: true, status: 200, messageId: `mock_c_${Date.now()}` };
-  };
-  const rFailHandoff = mockRes();
-  await webhookHandler(
-    {
-      method: 'POST',
-      headers: { 'x-webhook-secret': 'test_secret_fail_handoff' },
-      query: {},
-      body: {
-        event: 'MESSAGES_UPSERT',
-        instance: 'araujo-imoveis',
-        data: {
-          key: { id: 'fh1', fromMe: false, remoteJid: '5533900000508@s.whatsapp.net' },
-          pushName: 'Teste Falha',
-          message: { conversation: 'Quero falar com o Marcelo' },
-        },
-      },
-    },
-    rFailHandoff
-  );
-  assert.equal(rFailHandoff.body.notificationDelivery?.ok, false);
-  assert.doesNotMatch(clientReplies[0] || '', /já encaminhei/i, 'Não deve afirmar que encaminhou quando o envio falhou');
-  assert.match(clientReplies[0] || '', /instabilidade ao notificar/i);
-  const storeAfterWebhook = await loadMaluStore();
-  assert.equal(storeAfterWebhook.kanbanCards.length, 0, 'Pedido de atendimento humano via webhook não gera card comercial');
+  console.log(`\n(f1) 1º pedido humano: ${resF1.replyText}`);
+  console.log(`(f2) 4º pedido humano (Marcelo): ${resF2.replyText}`);
+  console.log(`(f3) Contrato/Jurídico (Reginaldo): ${resF3.replyText}`);
+  console.log(`(f4) Outro corretor (fixo): ${resF4.replyText}`);
 
-  console.log(`\n(f1) "Quero falar com uma pessoa":\n  Resposta: ${resF1.replyText}\n  Encaminhou? ${Boolean(resF1.specialistNotificationPreview)}`);
-  console.log(`(f2) "qualquer atendente" (c/ destino padrão Marcelo):\n  Resposta: ${resF2.replyText}\n  Destino: ${resF2.specialistNotificationPreview?.targetPhone}`);
-  console.log(`(f3) "Quero falar com o setor financeiro":\n  Resposta: ${resF3.replyText}\n  Destino: ${resF3.specialistNotificationPreview?.targetPhone}`);
-  console.log(`(f4) "não sei o nome" (SEM destino configurado):\n  Resposta: ${resF4.replyText}\n  Encaminhou? ${Boolean(resF4.specialistNotificationPreview)}`);
-  console.log(`(f5) Falha no envio da notificação:\n  Resposta ao cliente: ${clientReplies[0]}\n  Notificação entregue? ${rFailHandoff.body.notificationDelivery?.ok}`);
-  console.log(`  Cards comerciais criados indevidamente: ${storeAfterWebhook.kanbanCards.length}`);
-
-  console.log('\n✅ TODOS OS CENÁRIOS DE SAUDAÇÃO, RETOMADA, TRIAGEM E ENCAMINHAMENTO HUMANO PASSARAM!');
+  console.log('\n✅ TODOS OS CENÁRIOS DE SAUDAÇÃO, RETOMADA, TRIAGEM E DESTINOS OFICIAIS PASSARAM!');
 }
 
 run().catch((err) => {
