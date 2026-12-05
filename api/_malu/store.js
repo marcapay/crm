@@ -124,20 +124,30 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
     return memoryStore;
   }
 
-  if (memoryStore && !forceRefresh) {
+  if (memoryStore && !forceRefresh && !memoryStore._isTransientFallback) {
     return memoryStore;
   }
 
-  try {
-    const ptrRes = await fetch(
-      `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_STORE_PTR_KEY}`,
-      { cache: 'no-store' }
-    );
-    if (ptrRes.ok) {
-      const raw = await ptrRes.text();
-      if (raw && raw !== '""' && raw !== '"null"' && raw !== 'null') {
+  let loadedFromCloud = false;
+  let pointerFound = false;
+
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const ptrRes = await fetch(
+        `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_STORE_PTR_KEY}`,
+        { cache: 'no-store' }
+      );
+      if (ptrRes.ok) {
+        const raw = (await ptrRes.text()).trim();
+        if (!raw || raw === '""' || raw === '"null"' || raw === 'null') {
+          // Bucket realmente vazio (primeiro uso legítimo)
+          pointerFound = false;
+          loadedFromCloud = true;
+          break;
+        }
         const url = decodeBase64Url(raw);
         if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+          pointerFound = true;
           const dataRes = await fetch(url, { cache: 'no-store' });
           if (dataRes.ok) {
             const parsed = await dataRes.json();
@@ -145,6 +155,7 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
               memoryStore = {
                 ...createEmptyStore(),
                 ...parsed,
+                _isTransientFallback: false,
                 config: {
                   ...getDefaultMaluConfig(),
                   ...(parsed.config || {}),
@@ -155,12 +166,27 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
           }
         }
       }
+    } catch (err) {
+      console.warn(`[MALU STORE] loadMaluStore attempt ${attempt} failed:`, err.message);
     }
-  } catch (err) {
-    console.warn('[MALU STORE] loadMaluStore fallback:', err.message);
+    if (attempt < 3) {
+      await new Promise((r) => setTimeout(r, 300 * attempt));
+    }
   }
 
-  if (!memoryStore) memoryStore = createEmptyStore();
+  if (loadedFromCloud && !pointerFound) {
+    if (!memoryStore) memoryStore = createEmptyStore();
+    memoryStore._isTransientFallback = false;
+    return memoryStore;
+  }
+
+  // Falha transitória de rede ao ler KV/dpaste: preserva último memoryStore válido ou marca fallback para NUNCA sobrescrever a nuvem!
+  if (memoryStore && !memoryStore._isTransientFallback) {
+    return memoryStore;
+  }
+  const fallback = createEmptyStore();
+  fallback._isTransientFallback = true;
+  memoryStore = fallback;
   return memoryStore;
 }
 
@@ -186,6 +212,12 @@ export async function saveMaluStore(store) {
   memoryStore = store;
 
   if (isMemoryOnlyMode()) {
+    return store;
+  }
+
+  // Proteção crítica anti-wipe: NUNCA sobrescreve a nuvem com um store vazio gerado por falha transitória de leitura
+  if (store._isTransientFallback) {
+    console.warn('[MALU STORE] saveMaluStore bloqueado: store em modo fallback transitório (nuvem preservada).');
     return store;
   }
 
@@ -322,6 +354,10 @@ export function getOrCreateConversation(store, phone, initialData = {}) {
       askedSlots: [],
       deferredSlots: [],
       lastAskedSlot: null,
+      awaitingName: false,
+      nameConfirmed: false,
+      nameDeclined: false,
+      interestTag: '',
       archivedMaluStates: [],
       messages: [],
       createdAt: new Date().toISOString(),
@@ -330,7 +366,7 @@ export function getOrCreateConversation(store, phone, initialData = {}) {
   }
 
   const conv = store.conversations[norm];
-  if (initialData.name && (!conv.name || conv.name === 'Cliente' || conv.name === 'Lead WhatsApp')) {
+  if (!conv.nameConfirmed && initialData.name && (!conv.name || conv.name === 'Cliente' || conv.name === 'Lead WhatsApp')) {
     conv.name = initialData.name;
   }
   if (initialData.remoteJid && !conv.remoteJid) {
@@ -403,6 +439,7 @@ function buildKanbanCardDescription(conv, cleanPhone, demandKey) {
     `Entrada: ${entryTime}`,
     `Pipeline: ${conv.pipelineName || 'Novo Lead / Qualificação'}`,
     `Demanda: ${demandKey}`,
+    conv.interestTag ? `Interesse: ${conv.interestTag}` : null,
     `Imóvel: ${propLabel}`,
     conv.assignedBroker ? `Corretor: ${conv.assignedBroker}` : null,
     `Maturidade: Nível ${conv.maturityLevel || 1}`,
@@ -1108,6 +1145,10 @@ export function resetMaluContactState(store, { phone, instance = null, reason = 
   conv.askedSlots = [];
   conv.deferredSlots = [];
   conv.lastAskedSlot = null;
+  conv.awaitingName = false;
+  conv.nameConfirmed = false;
+  conv.nameDeclined = false;
+  conv.interestTag = '';
   conv.humanRequestCount = 0;
   conv.countedHumanMessageIds = [];
   conv.awaitingResumeChoice = false;

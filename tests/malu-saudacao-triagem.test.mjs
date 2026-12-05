@@ -88,7 +88,7 @@ async function run() {
   const phoneDirect = '5533900000502';
   const resC = await sim(phoneDirect, 'Boa tarde', { reset: true });
   assert.match(resC.replyText, /^Boa tarde!/);
-  assert.match(resC.replyText, /comprar, alugar ou vender um imóvel, ou falar com alguém da Araújo Imóveis/i);
+  assert.equal(resC.replyText, 'Boa tarde! Meu nome é Malu. Qual é o seu nome, por favor?');
   assert.equal(resC.kanbanUpdate.pipelineId, 'pipe_novo_lead');
   assert.equal(resC.kanbanUpdate.columnId, 'col_novo_lead');
   console.log(`\n(c) Primeiro contato direto ("Boa tarde"):\n  Resposta: ${resC.replyText}\n  Destino: ${resC.kanbanUpdate.pipelineName} -> ${resC.kanbanUpdate.columnName}`);

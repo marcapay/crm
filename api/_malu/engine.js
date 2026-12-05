@@ -258,6 +258,17 @@ function selectNextQualificationStep(intent, profile = {}, { askedSlots = [], de
       { slot: 'prazo', filled: Boolean(profile.prazo), question: 'Para quando você planeja a mudança?' },
     ]);
   }
+  if (intent === 'investimento') {
+    return pick([
+      {
+        slot: 'objetivoInvestimento',
+        filled: Boolean(profile.tipoImovel || profile.formaPagamento),
+        question: 'Para eu direcionar da melhor forma, qual é o seu objetivo com o investimento: imóvel para renda de aluguel, compra para revenda ou lote/terreno para valorização?',
+      },
+      { slot: 'faixaValor', filled: Boolean(profile.faixaValor), question: 'Qual faixa de valor você pretende investir?' },
+      { slot: 'bairro', filled: Boolean(profile.bairro || profile.cidade), question: 'Tem alguma região ou bairro de Caratinga de sua preferência?' },
+    ]);
+  }
   return pick([
     { slot: 'intencao', filled: false, question: 'Você está buscando um imóvel para alugar, comprar ou vender?' },
     { slot: 'tipoImovel', filled: Boolean(profile.tipoImovel), question: 'Você procura casa, apartamento ou outro tipo de imóvel?' },
@@ -290,6 +301,98 @@ function formatBRL(value) {
 }
 
 // Extrai a saudação correspondente à que o cliente usou
+export function getCaratingaTimeGreeting(now = new Date()) {
+  try {
+    const hourStr = new Intl.DateTimeFormat('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      hour: 'numeric',
+      hour12: false,
+    }).format(now);
+    const hour = Number(hourStr);
+    if (hour >= 5 && hour < 12) return 'Bom dia!';
+    if (hour >= 12 && hour < 18) return 'Boa tarde!';
+    return 'Boa noite!';
+  } catch {
+    return 'Bom dia!';
+  }
+}
+
+export function resolveFirstContactGreeting(text, now = new Date()) {
+  const t = norm(text);
+  if (/boa\s+noite/.test(t)) return 'Boa noite!';
+  if (/boa\s+tarde/.test(t)) return 'Boa tarde!';
+  if (/bom\s+dia/.test(t)) return 'Bom dia!';
+  return getCaratingaTimeGreeting(now);
+}
+
+function isDecliningName(text) {
+  const t = norm(text);
+  if (!t) return false;
+  return /(prefiro nao (dizer|informar|falar|passar)|nao quero (dizer|informar|falar|passar)|nao precisa( saber)?( meu nome)?|sem nome|pode pular|pula( essa)?|prefiro nao responder|nao vou informar)/.test(
+    t
+  );
+}
+
+function capitalizeWord(word) {
+  const w = String(word || '').trim();
+  if (!w) return '';
+  return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
+}
+
+function getFirstName(fullName) {
+  const parts = String(fullName || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  return parts[0] ? capitalizeWord(parts[0]) : '';
+}
+
+const NAME_STOP_WORDS = new Set([
+  'e', 'quero', 'gostaria', 'preciso', 'estou', 'to', 'vim', 'vi', 'busco', 'procuro',
+  'alugar', 'aluguel', 'comprar', 'compra', 'vender', 'venda', 'avaliacao', 'avaliar',
+  'investimento', 'investir', 'falar', 'corretor', 'atendimento', 'humano', 'casa',
+  'apartamento', 'imovel', 'lote', 'terreno', 'ola', 'oi', 'bom', 'dia', 'boa', 'tarde', 'noite',
+  'tudo', 'bem', 'obrigado', 'obrigada', 'por', 'favor', 'sim', 'nao', 'outro', 'assunto',
+]);
+
+export function extractCustomerName(text, { awaitingName = false } = {}) {
+  const raw = String(text || '').trim();
+  if (!raw || isDecliningName(raw)) return '';
+
+  // 1. Padrão explícito de apresentação ("Meu nome é Antônio", "Sou o Antônio", "Me chamo Maria Silva", "Aqui é o Carlos")
+  const explicitMatch = raw.match(
+    /(?:meu\s+nome\s+[eé]|me\s+chamo|pode\s+me\s+chamar\s+de|aqui\s+[eé](?:\s+o|\s+a)?|sou(?:\s+o|\s+a)?)\s+([A-Za-zÀ-ÖØ-öø-ÿ]+(?:\s+[A-Za-zÀ-ÖØ-öø-ÿ]+){0,2})/i
+  );
+  if (explicitMatch && explicitMatch[1]) {
+    const tokens = explicitMatch[1]
+      .trim()
+      .split(/\s+/)
+      .filter((tok) => tok.length >= 2 && !NAME_STOP_WORDS.has(norm(tok)));
+    if (tokens.length > 0) {
+      return tokens.slice(0, 2).map(capitalizeWord).join(' ');
+    }
+  }
+
+  // 2. Quando a Malu acabou de perguntar o nome: aceita resposta direta ("Antônio", "Antônio Silva", "Oi, Antônio")
+  if (awaitingName) {
+    const cleaned = raw
+      .replace(/^(oi|ol[aá]|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem)[,!.\s]*/gi, '')
+      .replace(/^(o|a)\s+/i, '')
+      .replace(/[.!?]+$/g, '')
+      .trim();
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (
+      parts.length >= 1 &&
+      parts.length <= 3 &&
+      parts.every((p) => /^[A-Za-zÀ-ÖØ-öø-ÿ'-]{2,}$/.test(p) && !NAME_STOP_WORDS.has(norm(p)))
+    ) {
+      return parts.slice(0, 2).map(capitalizeWord).join(' ');
+    }
+  }
+
+  return '';
+}
+
 export function extractGreetingReply(text) {
   const t = norm(text);
   if (/boa\s+noite/.test(t)) return 'Boa noite!';
@@ -445,8 +548,24 @@ function detectCurrentMessageIntent(text, exactPropertyFromCurrent = null, curre
     };
   }
 
+  // Investimento imobiliário: NÃO cria pipeline novo nem presume Compra — registra interesse e esclarece objetivo em Em Qualificação
   if (
-    /(com\s*pr[ae]|conpra|comrpa|financiamento|financiar|a vista|loteamento|lancamento|investimento|imovel na planta|adquirir)/.test(
+    /(oportunidade de investimento|investimento|investir|imovel para investir|renda passiva|aplicar em imoveis)/.test(t) &&
+    !/(quero comprar|com\s*pr[ae]\b|financiamento|financiar)/.test(t)
+  ) {
+    return {
+      intent: 'investimento',
+      demandLabel: 'Investimento Imobiliário (Triagem de Objetivo)',
+      pipelineId: 'pipe_novo_lead',
+      pipelineName: 'Novo Lead / Qualificação',
+      columnId: 'col_em_qualificacao',
+      columnName: 'Em Qualificação',
+      isAdministrative: false,
+    };
+  }
+
+  if (
+    /(com\s*pr[ae]|conpra|comrpa|financiamento|financiar|a vista|loteamento|lancamento|imovel na planta|adquirir)/.test(
       t
     ) ||
     currentSiteContext?.finalidade === 'comprar'
@@ -971,6 +1090,20 @@ function buildFallbackReply({
       ? `${userGreeting} `
       : '';
 
+  // INVESTIMENTO IMOBILIÁRIO (registra interesse e esclarece objetivo antes de encaminhar — sem presumir Compra nem criar pipeline)
+  if (intentInfo.intent === 'investimento') {
+    conv.interestTag = 'investimento';
+    const nextStep = selectNextQualificationStep('investimento', profile, {
+      askedSlots: conv.askedSlots || [],
+      deferredSlots: conv.deferredSlots || [],
+    });
+    if (nextStep) {
+      recordAskedSlot(conv, nextStep.slot);
+      return `${intro}Ótimo! Registrei seu interesse em oportunidades de investimento. ${nextStep.question}`;
+    }
+    return `${intro}Perfeito! Com o objetivo que você informou, posso direcionar para a melhor opção da nossa carteira. Você prefere buscar um imóvel para comprar ou focar em renda de locação?`;
+  }
+
   // ALUGUEL — INQUILINO
   if (intentInfo.intent === 'aluguel_inquilino') {
     // Direcionamento inteligente para a página real de locação quando o interesse é genérico (sem imóvel específico, sem pergunta específica e link ainda não enviado)
@@ -1489,19 +1622,29 @@ export async function processMaluTurn({
     });
   }
 
-  // CASO 1: Mensagem é APENAS uma saudação (ex: "olá, boa noite") — funciona após minutos, horas, dias ou meses
+  // Extrai nome do cliente sempre que informado (no 1º contato com nome+intenção ou ao responder à pergunta do nome)
+  const detectedName = extractCustomerName(text, { awaitingName: Boolean(conv.awaitingName) });
+  if (detectedName) {
+    conv.name = detectedName;
+    conv.nameConfirmed = true;
+  }
+
+  // CASO 1: Mensagem é APENAS uma saudação (ex: "olá", "bom dia", "boa noite") — funciona após minutos, horas, dias ou meses
   // Nunca dispara no meio de um diálogo ativo quando o cliente responde a uma pergunta; nunca dispara no primeiro contato.
   if (pureGreeting && !hasCurrentSiteSignal) {
-    const greet = userGreeting || 'Olá!';
     if (hasPreviousService) {
-      // Há atendimento anterior: pergunta UMA única vez, sem puxar o assunto antigo nem enviar imóveis
+      const greet = userGreeting || resolveFirstContactGreeting(text);
+      // Há atendimento anterior: pergunta UMA única vez, sem pedir o nome de novo, sem puxar o assunto antigo nem enviar imóveis
       conv.awaitingResumeChoice = true;
+      conv.awaitingName = false;
       return buildControlledReply({
         replyText: `${greet} Você deseja continuar o mesmo atendimento ou falar de outro assunto?`,
         createCommercialCard: false,
       });
     }
-    // Primeiro contato direto sem intenção nem origem -> entra em Novos Leads com triagem clara
+    // Primeiro contato direto sem intenção nem origem -> pede apenas o nome e cria 1 único card em Novos Leads
+    const greet = resolveFirstContactGreeting(text);
+    conv.awaitingName = true;
     conv.pipelineId = 'pipe_novo_lead';
     conv.pipelineName = 'Novo Lead / Qualificação';
     conv.columnId = 'col_novo_lead';
@@ -1509,10 +1652,38 @@ export async function processMaluTurn({
     conv.stageKey = 'NOVO_LEAD';
     conv.stageRank = 0;
     return buildControlledReply({
-      replyText: `${greet} Meu nome é Malu, da Araújo Imóveis. Como posso te ajudar? Você quer comprar, alugar ou vender um imóvel, ou falar com alguém da Araújo Imóveis?`,
+      replyText: `${greet} Meu nome é Malu. Qual é o seu nome, por favor?`,
       createCommercialCard: true,
       stageKeyOverride: 'NOVO_LEAD',
     });
+  }
+
+  // CASO 1B: Cliente respondendo à pergunta "Qual é o seu nome, por favor?"
+  if (conv.awaitingName) {
+    conv.awaitingName = false;
+    const explicitIntentOnNameTurn = detectCurrentMessageIntent(text, null, siteContextOverride);
+    const askedPersonOnNameTurn = isAskingToTalkToSomeone(text);
+    const declinedName = isDecliningName(text);
+
+    // Se o cliente respondeu APENAS com o nome (sem intenção nem pedido de corretor nem link do site)
+    if (detectedName && !explicitIntentOnNameTurn && !askedPersonOnNameTurn && !hasCurrentSiteSignal) {
+      const firstName = getFirstName(detectedName);
+      return buildControlledReply({
+        replyText: `Ei, ${firstName}! Tudo bem? Como posso te ajudar hoje? Você quer alugar ou comprar um imóvel, falar sobre uma avaliação ou está procurando uma oportunidade de investimento?`,
+        createCommercialCard: true,
+      });
+    }
+
+    // Se o cliente preferiu NÃO informar o nome e ainda não disse a intenção -> segue sem repetir a pergunta do nome
+    if (declinedName && !explicitIntentOnNameTurn && !askedPersonOnNameTurn && !hasCurrentSiteSignal) {
+      conv.nameDeclined = true;
+      return buildControlledReply({
+        replyText: 'Tudo bem! Como posso te ajudar hoje? Você quer alugar ou comprar um imóvel, falar sobre uma avaliação ou está procurando uma oportunidade de investimento?',
+        createCommercialCard: true,
+      });
+    }
+
+    // Se já veio nome + intenção juntos, ou intenção direta sem nome -> segue direto com a intenção sem repetir nome nem menu!
   }
 
   // CASO 2: Cliente respondendo à pergunta "Você deseja continuar o mesmo atendimento ou falar de outro assunto?"
