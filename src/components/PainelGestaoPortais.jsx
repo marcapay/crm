@@ -1509,11 +1509,11 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
     ) || null;
   }, [activePortalUsers, selectedClientDetailKey]);
 
-  const handleOpenClientDetail = (user) => {
+  const handleOpenClientDetail = (user, startEditing = false) => {
     if (!user) return;
     setSelectedClientDetailKey(user.email || user.id);
     setClientDetailTab('dados');
-    setIsEditingClientDetail(false);
+    setIsEditingClientDetail(Boolean(startEditing));
     setClientEditForm({
       name: user.name || '',
       phone: user.phone || '',
@@ -1524,6 +1524,51 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
       password: user.password || '123456',
       notes: user.notes || ''
     });
+  };
+
+  const handleResetClientPassword = (user) => {
+    if (!user) return;
+    if (!confirm(`Deseja gerar uma nova senha de acesso para "${user.name}"?`)) return;
+    const newPassword = String(Math.floor(100000 + Math.random() * 900000));
+    const matchUser = (x) =>
+      x &&
+      ((user.id && x.id === user.id) ||
+        (user.email && x.email && x.email.toLowerCase() === user.email.toLowerCase()));
+
+    if (typeof setPortalUsers === 'function') {
+      setPortalUsers((prev) => (prev || []).map((x) => (matchUser(x) ? { ...x, password: newPassword } : x)));
+    }
+    if (typeof setSystemUsers === 'function') {
+      setSystemUsers((prev) => (prev || []).map((x) => (matchUser(x) ? { ...x, password: newPassword } : x)));
+    }
+    setActionNotice(`Nova senha gerada para ${user.name}: ${newPassword}`);
+    setTimeout(() => setActionNotice(''), 6000);
+  };
+
+  const handleNotifyClientPassword = (user) => {
+    if (!user) return;
+    const pass = user.password || '123456';
+    const msg = [
+      `Olá, ${user.name}!`,
+      `Seus dados de acesso ao Portal da Araújo Imóveis:`,
+      `Link: https://crm.araujoimoveiscaratinga.com.br`,
+      `Login: ${user.email}`,
+      `Senha: ${pass}`,
+    ].join('\n');
+
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(msg).catch(() => {});
+    }
+
+    const rawDigits = String(user.phone || '').replace(/\D/g, '');
+    const waPhone = rawDigits.length === 10 || rawDigits.length === 11 ? `55${rawDigits}` : rawDigits;
+    if (waPhone.length >= 10) {
+      window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener,noreferrer');
+      setActionNotice(`Mensagem com a senha de ${user.name} pronta no WhatsApp (e copiada).`);
+    } else {
+      setActionNotice(`Dados de acesso de ${user.name} copiados para a área de transferência.`);
+    }
+    setTimeout(() => setActionNotice(''), 5000);
   };
 
   const handleStartEditClient = () => {
@@ -2215,26 +2260,46 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                               {u.role}
                             </span>
                           </td>
-                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }}>
-                            <code style={{
-                              padding: '0.2rem 0.55rem',
-                              borderRadius: '6px',
-                              backgroundColor: 'rgba(245, 158, 11, 0.12)',
-                              border: '1px solid rgba(245, 158, 11, 0.25)',
-                              color: '#fbbf24',
-                              fontWeight: '700',
-                              fontSize: '0.8rem'
-                            }}>
-                              {u.password || '123456'}
-                            </code>
-                          </td>
                           <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }} onClick={e => e.stopPropagation()}>
-                            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.5rem' }}>
+                            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'nowrap' }}>
+                              <code style={{
+                                padding: '0.2rem 0.55rem',
+                                borderRadius: '6px',
+                                backgroundColor: 'rgba(217, 119, 6, 0.12)',
+                                border: '1px solid rgba(217, 119, 6, 0.28)',
+                                color: '#b45309',
+                                fontWeight: '700',
+                                fontSize: '0.8rem'
+                              }}>
+                                {u.password || '123456'}
+                              </code>
                               <button
                                 type="button"
-                                onClick={() => handleOpenClientDetail(u)}
+                                onClick={() => handleResetClientPassword(u)}
                                 className="btn btn-secondary"
-                                style={{ padding: '0.4rem 0.7rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap' }}
+                                style={{ padding: '0.3rem 0.45rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                                title="Resetar senha de acesso (gerar nova senha)"
+                              >
+                                <KeyRound size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleNotifyClientPassword(u)}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.3rem 0.45rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', color: '#0D9488', borderColor: 'rgba(13, 148, 136, 0.35)' }}
+                                title="Informar senha ao cliente (WhatsApp / Copiar)"
+                              >
+                                <MessageCircle size={13} />
+                              </button>
+                            </div>
+                          </td>
+                          <td style={{ padding: '0.875rem 1rem', verticalAlign: 'middle' }} onClick={e => e.stopPropagation()}>
+                            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.45rem' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenClientDetail(u, false)}
+                                className="btn btn-secondary"
+                                style={{ padding: '0.4rem 0.65rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem', whiteSpace: 'nowrap' }}
                                 title="Abrir ficha completa e contrato do cliente"
                               >
                                 <FileText size={14} />
@@ -2243,13 +2308,12 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
 
                               <button
                                 type="button"
-                                onClick={() => quickLoginPortal(u)}
+                                onClick={() => handleOpenClientDetail(u, true)}
                                 className="btn btn-primary"
-                                style={{ padding: '0.4rem 0.85rem', fontSize: '0.75rem', display: 'inline-flex', alignItems: 'center', gap: '0.375rem', whiteSpace: 'nowrap' }}
-                                title="Simular acesso direto ao portal deste cliente"
+                                style={{ padding: '0.4rem 0.55rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+                                title="Editar dados do cliente"
                               >
-                                <Eye size={14} />
-                                <span>Entrar no Portal</span>
+                                <Edit size={14} />
                               </button>
 
                               <button
@@ -2269,7 +2333,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                                     setTimeout(() => setActionNotice(''), 3000);
                                   }
                                 }}
-                                title="Remover acesso"
+                                title="Excluir cliente / remover acesso"
                               >
                                 <Trash2 size={14} />
                               </button>
