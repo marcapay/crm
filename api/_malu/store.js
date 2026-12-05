@@ -59,6 +59,16 @@ export function getDefaultMaluConfig() {
     specialistNotifyPhone: process.env.MALU_SPECIALIST_PHONE || '',
     specialistNotifyName: process.env.MALU_SPECIALIST_NAME || 'Marcelo',
     crmBaseUrl: process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.araujoimoveiscaratinga.com.br',
+    // Informações do escritório / retirada de chaves (configuráveis via /api/malu save_config)
+    officeHours: '8h às 18h',
+    officeAddress: 'Rua Raul Soares, nº 171, Centro de Caratinga',
+    officeReference: 'prédio amarelo ao lado da Prefeitura Municipal de Caratinga',
+    officeLocationName: 'Araújo Imóveis',
+    officeLocationAddress: 'Rua Raul Soares, 171 - Centro, Caratinga - MG',
+    officeLatitude: -19.7892,
+    officeLongitude: -42.1434,
+    officeMapsUrl: 'https://www.google.com/maps/search/?api=1&query=Rua+Raul+Soares%2C+171%2C+Centro%2C+Caratinga%2C+MG',
+    officePhotoUrl: '', // URL pública da foto do prédio amarelo (pendente de envio)
     whatsappProvider: 'evolution', // pronto para migração futura: 'meta_cloud'
     evolutionInstance: process.env.EVO_INSTANCE || 'araujo-imoveis',
     updatedAt: new Date().toISOString(),

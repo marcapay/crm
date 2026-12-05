@@ -391,6 +391,7 @@ export default function Configuracoes() {
   const [maluSpecialistPhone, setMaluSpecialistPhone] = useState(() => localStorage.getItem('araujo_malu_specialist_phone') || '');
   const [maluSpecialistName, setMaluSpecialistName] = useState(() => localStorage.getItem('araujo_malu_specialist_name') || 'Marcelo');
   const [maluKnowledgeText, setMaluKnowledgeText] = useState(() => localStorage.getItem('araujo_malu_knowledge_text') || '');
+  const [maluOfficePhotoUrl, setMaluOfficePhotoUrl] = useState(() => localStorage.getItem('araujo_malu_office_photo_url') || '');
   const [maluWebhookUrl, setMaluWebhookUrl] = useState('https://crm.araujoimoveiscaratinga.com.br/api/evolution-webhook');
   const [maluHealth, setMaluHealth] = useState(null);
 
@@ -415,6 +416,7 @@ export default function Configuracoes() {
         if (cfg.behaviorPrompt) setSdrBehavior(cfg.behaviorPrompt);
         if (cfg.greetingMessage) setSdrWelcomeMessage(cfg.greetingMessage);
         if (cfg.knowledgeText) setMaluKnowledgeText(cfg.knowledgeText);
+        if (cfg.officePhotoUrl !== undefined) setMaluOfficePhotoUrl(cfg.officePhotoUrl);
         if (cfg.specialistNotifyPhone !== undefined) setMaluSpecialistPhone(cfg.specialistNotifyPhone);
         if (cfg.specialistNotifyName) setMaluSpecialistName(cfg.specialistNotifyName);
         if (cfg.routeMode) setSdrRouteMode(cfg.routeMode);
@@ -1227,6 +1229,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
       localStorage.setItem('araujo_malu_specialist_phone', maluSpecialistPhone);
       localStorage.setItem('araujo_malu_specialist_name', maluSpecialistName);
       localStorage.setItem('araujo_malu_knowledge_text', maluKnowledgeText);
+      localStorage.setItem('araujo_malu_office_photo_url', maluOfficePhotoUrl);
       localStorage.setItem('crmbase_sdr_enabled', String(sdrEnabled));
       localStorage.setItem('crmbase_sdr_behavior', sdrBehavior);
       localStorage.setItem('crmbase_sdr_welcome', sdrWelcomeMessage);
@@ -1254,6 +1257,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
             greetingMessage: sdrWelcomeMessage,
             behaviorPrompt: sdrBehavior,
             knowledgeText: maluKnowledgeText,
+            officePhotoUrl: maluOfficePhotoUrl.trim(),
             specialistNotifyPhone: maluSpecialistPhone.replace(/\D/g, ''),
             specialistNotifyName: maluSpecialistName || 'Marcelo',
             routingRules: sdrAiMapping,
@@ -2745,6 +2749,19 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                           rows={7}
                           style={{ width: '100%', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.8125rem', lineHeight: '1.45' }}
                         />
+                        <div style={{ marginTop: '0.85rem' }}>
+                          <label style={{ ...styles.inputLabel, display: 'block', marginBottom: '0.25rem' }}>
+                            Foto de Referência do Escritório (Prédio Amarelo — Rua Raul Soares, 171)
+                          </label>
+                          <input
+                            type="url"
+                            className="input-field"
+                            value={maluOfficePhotoUrl}
+                            onChange={e => setMaluOfficePhotoUrl(e.target.value)}
+                            placeholder="https://... (URL pública da foto do prédio amarelo ao lado da Prefeitura)"
+                            style={{ width: '100%', background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.8125rem' }}
+                          />
+                        </div>
                       </div>
 
                       {/* 1. Seção: Base de conhecimento (Uploads) */}

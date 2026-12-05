@@ -3,6 +3,8 @@
 import {
   checkEvolutionConnection,
   parseEvolutionWebhook,
+  sendWhatsAppImage,
+  sendWhatsAppLocation,
   sendWhatsAppText,
   verifyWebhookAuth,
 } from './_malu/evolution.js';
@@ -106,20 +108,26 @@ export default async function handler(req, res) {
       // Verifica se o fromMe é eco da própria resposta recém-enviada pela Malu (race condition da Evolution)
       const normIncoming = String(parsed.text || '').trim().toLowerCase();
       const nowMs = Date.now();
+      const recentReplyTexts = Array.isArray(conv?.lastBotReplyTexts) ? conv.lastBotReplyTexts : [];
       const recentBotEcho =
         conv &&
-        normIncoming &&
-        ((conv.lastBotReplyText &&
-          conv.lastBotReplyText.trim().toLowerCase() === normIncoming &&
+        ((parsed.mediaType === 'location' || parsed.mediaType === 'image') &&
           nowMs - Number(conv.lastBotReplyAt || 0) < 120_000) ||
-          (conv.messages || [])
-            .slice(-6)
-            .some(
-              (m) =>
-                m.sender === 'malu' &&
-                String(m.text || '').trim().toLowerCase() === normIncoming &&
-                nowMs - new Date(m.timestamp || 0).getTime() < 120_000
-            ));
+        (conv &&
+          normIncoming &&
+          ((conv.lastBotReplyText &&
+            conv.lastBotReplyText.trim().toLowerCase() === normIncoming &&
+            nowMs - Number(conv.lastBotReplyAt || 0) < 120_000) ||
+            (recentReplyTexts.some((t) => String(t || '').trim().toLowerCase() === normIncoming) &&
+              nowMs - Number(conv.lastBotReplyAt || 0) < 120_000) ||
+            (conv.messages || [])
+              .slice(-10)
+              .some(
+                (m) =>
+                  m.sender === 'malu' &&
+                  String(m.text || '').trim().toLowerCase() === normIncoming &&
+                  nowMs - new Date(m.timestamp || 0).getTime() < 120_000
+              )));
 
       if (recentBotEcho) {
         if (parsed.messageId) markBotMessageSent(store, parsed.messageId);
@@ -236,20 +244,67 @@ export default async function handler(req, res) {
 
     queueEntry.replyText = result.replyText;
 
-    // Persiste lastBotReplyText ANTES do envio para neutralizar race condition do webhook fromMe
+    const actionsToSend =
+      Array.isArray(result.replyActions) && result.replyActions.length > 0
+        ? result.replyActions
+        : [{ type: 'text', text: result.replyText }];
+
+    // Persiste todos os textos ANTES do envio para neutralizar race condition do webhook fromMe
     if (result.conversation) {
       result.conversation.lastBotReplyText = result.replyText;
+      result.conversation.lastBotReplyTexts = actionsToSend
+        .filter((a) => a.type === 'text' || a.caption)
+        .map((a) => a.text || a.caption);
       result.conversation.lastBotReplyAt = Date.now();
     }
     await saveMaluStore(store);
 
-    // 7. Enviar resposta ao cliente diretamente via Evolution API
-    const sendRes = await sendWhatsAppText({
-      to: parsed.remoteJid || parsed.phone,
-      text: result.replyText,
-      instanceOverride: config.evolutionInstance || parsed.instance,
-      provider: config.whatsappProvider || 'evolution',
-    });
+    // 7. Enviar uma mensagem por vez com pequeno intervalo natural (evita disparo simultâneo)
+    const isTestEnv = process.env.MALU_STORE_MODE === 'memory' || process.env.NODE_ENV === 'test';
+    const pauseBetween = (ms) => (isTestEnv ? Promise.resolve() : new Promise((r) => setTimeout(r, ms)));
+
+    let sendRes = { ok: true, error: null };
+    const targetTo = parsed.remoteJid || parsed.phone;
+    const targetInst = config.evolutionInstance || parsed.instance;
+
+    for (let i = 0; i < actionsToSend.length; i++) {
+      if (i > 0) {
+        await pauseBetween(1800);
+      }
+      const action = actionsToSend[i];
+      let stepRes;
+      if (action.type === 'location') {
+        stepRes = await sendWhatsAppLocation({
+          to: targetTo,
+          latitude: action.latitude,
+          longitude: action.longitude,
+          name: action.name,
+          address: action.address,
+          instanceOverride: targetInst,
+        });
+      } else if (action.type === 'image' && action.mediaUrl) {
+        stepRes = await sendWhatsAppImage({
+          to: targetTo,
+          mediaUrl: action.mediaUrl,
+          caption: action.caption || '',
+          instanceOverride: targetInst,
+        });
+      } else {
+        stepRes = await sendWhatsAppText({
+          to: targetTo,
+          text: action.text,
+          instanceOverride: targetInst,
+          provider: config.whatsappProvider || 'evolution',
+        });
+      }
+
+      if (stepRes.ok && stepRes.messageId) {
+        markBotMessageSent(store, stepRes.messageId);
+      }
+      if (!stepRes.ok) {
+        sendRes = stepRes;
+      }
+    }
 
     if (sendRes.ok) {
       if (sendRes.messageId) {

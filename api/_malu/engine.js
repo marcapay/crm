@@ -26,6 +26,136 @@ function isSpecificQuestion(text) {
   );
 }
 
+// Detecção de dúvidas sobre retirada de chaves, endereço, localização e referência do escritório
+export function detectKeyPickupOrOfficeQuery(text) {
+  const t = norm(text);
+  const keyPickup =
+    /(pegar a chave|pegar as chaves|retirar a chave|retirar as chaves|buscar a chave|buscar as chaves|onde pego a chave|posso pegar a chave|retirada de chave|chaves do imovel)/.test(
+      t
+    );
+  const address =
+    /(qual (e )?o endereco|onde fica (o escritorio|a imobiliaria|a araujo|voces)|endereco (do escritorio|da imobiliaria|de voces)|qual endereco)/.test(
+      t
+    );
+  const location =
+    /(localizacao|como faco (pra |para )?chegar|como chegar|manda a localizacao|mandar a localizacao|enviar a localizacao|google maps|maps|pin)/.test(
+      t
+    );
+  const reference =
+    /(ponto de referencia|alguma referencia|como identificar o predio|como identifico|foto do predio|qual predio|ao lado de que)/.test(
+      t
+    );
+  const hasIssueOrAuthNeeded =
+    /(nao esta disponivel|chave nao|problema (com |na |para )?chave|nao consegui pegar|precisa de autorizacao|autorizar|falar com (um |o )?(corretor|humano|atendente|especialista|pessoa|marcelo|luciano))/.test(
+      t
+    );
+
+  const matched = keyPickup || address || location || reference;
+  return { matched, keyPickup, address, location, reference, hasIssueOrAuthNeeded };
+}
+
+function buildOfficeReplyActions(query, config, conv) {
+  const hours = config.officeHours || '8h às 18h';
+  const address = config.officeAddress || 'Rua Raul Soares, nº 171, Centro de Caratinga';
+  const reference = config.officeReference || 'prédio amarelo ao lado da Prefeitura Municipal de Caratinga';
+  const locName = config.officeLocationName || 'Araújo Imóveis';
+  const locAddress = config.officeLocationAddress || 'Rua Raul Soares, 171 - Centro, Caratinga - MG';
+  const lat = Number(config.officeLatitude ?? -19.7892);
+  const lng = Number(config.officeLongitude ?? -42.1434);
+  const photoUrl = String(config.officePhotoUrl || '').trim();
+  const actions = [];
+
+  // Fluxo completo de retirada de chaves (3 mensagens separadas + localização + foto)
+  if (query.keyPickup) {
+    actions.push({
+      type: 'text',
+      text: `Claro, você pode pegar a chave sim.\n\nNosso atendimento é de ${hours}.`,
+    });
+    actions.push({
+      type: 'text',
+      text: `Nosso escritório fica na ${address}.\n\nComo referência, ficamos no ${reference}.`,
+    });
+    actions.push({
+      type: 'text',
+      text: photoUrl
+        ? 'Vou te mandar agora a localização e também uma foto do prédio para você identificar com mais facilidade.'
+        : 'Vou te mandar agora a localização do escritório para você identificar com mais facilidade.',
+    });
+    actions.push({
+      type: 'location',
+      latitude: lat,
+      longitude: lng,
+      name: locName,
+      address: locAddress,
+    });
+    if (photoUrl) {
+      actions.push({
+        type: 'image',
+        mediaUrl: photoUrl,
+        caption: `Fachada da Araújo Imóveis — ${reference} (${address}).`,
+      });
+    }
+    conv.officeInfoSent = true;
+    return actions;
+  }
+
+  // Apenas endereço (e referência/localização se também pediu)
+  if (query.address && !query.location && !query.reference) {
+    actions.push({
+      type: 'text',
+      text: `Nosso escritório fica na ${address}.\n\nComo referência, ficamos no ${reference}. Nosso atendimento é de ${hours}.`,
+    });
+    return actions;
+  }
+
+  // Pediu localização / como chegar
+  if (query.location) {
+    actions.push({
+      type: 'text',
+      text: `Nosso escritório fica na ${address}, no ${reference}.`,
+    });
+    actions.push({
+      type: 'text',
+      text: photoUrl
+        ? 'Vou te mandar agora a localização e também uma foto do prédio para você identificar com mais facilidade.'
+        : 'Vou te mandar agora a localização para você chegar com mais facilidade.',
+    });
+    actions.push({
+      type: 'location',
+      latitude: lat,
+      longitude: lng,
+      name: locName,
+      address: locAddress,
+    });
+    if (photoUrl) {
+      actions.push({
+        type: 'image',
+        mediaUrl: photoUrl,
+        caption: `Fachada da Araújo Imóveis — ${reference} (${address}).`,
+      });
+    }
+    return actions;
+  }
+
+  // Perguntou como identificar o prédio / referência
+  if (query.reference) {
+    actions.push({
+      type: 'text',
+      text: `Nosso escritório fica na ${address}.\n\nComo referência, ficamos no ${reference}.`,
+    });
+    if (photoUrl) {
+      actions.push({
+        type: 'image',
+        mediaUrl: photoUrl,
+        caption: `Prédio amarelo ao lado da Prefeitura Municipal de Caratinga — ${address}.`,
+      });
+    }
+    return actions;
+  }
+
+  return actions;
+}
+
 function norm(text) {
   return String(text || '')
     .toLowerCase()
@@ -77,7 +207,7 @@ function isAskingIfBotOrHuman(text) {
 // 3. Solicitação expressa de atendimento humano
 function isRequestingHuman(text) {
   const t = norm(text);
-  return /(falar com (um |o )?(corretor|humano|atendente|especialista|pessoa|marcelo|luciano)|atendimento humano|me passa (pro|para o) corretor|quero falar com alguem|pode direcionar|sim,? pode|gostaria sim|quero sim|pode encaminhar|me transfere)/.test(
+  return /(falar com (um |uma |o |a )?(corretor|corretora|humano|atendente|especialista|pessoa|alguem|marcelo|luciano)|atendimento humano|me passa (pro|para o) corretor|quero falar com alguem|pode direcionar|sim,? pode|gostaria sim|quero sim|pode encaminhar|me transfere)/.test(
     t
   );
 }
@@ -863,6 +993,77 @@ export async function processMaluTurn({
       skipped: true,
       reason: 'human_paused',
       assumedBy: conv.assumedBy,
+      conversation: conv,
+    };
+  }
+
+  // 0. Fluxo prioritário de Retirada de Chaves / Endereço / Localização / Referência do Escritório
+  // NUNCA transferir para humano apenas porque o cliente perguntou sobre endereço ou retirada de chave!
+  const officeQuery = detectKeyPickupOrOfficeQuery(text);
+  if (officeQuery.matched && !officeQuery.hasIssueOrAuthNeeded) {
+    const replyActions = buildOfficeReplyActions(officeQuery, config, conv);
+    const combinedReply = replyActions
+      .filter((a) => a.type === 'text')
+      .map((a) => a.text)
+      .join('\n\n');
+
+    conv.greeted = true;
+    conv.messages.push({
+      id: `m_in_${Date.now()}`,
+      sender: 'contact',
+      text,
+      timestamp: new Date().toISOString(),
+    });
+    replyActions
+      .filter((a) => a.type === 'text')
+      .forEach((a, idx) => {
+        conv.messages.push({
+          id: `m_out_${Date.now() + idx + 1}`,
+          sender: 'malu',
+          text: a.text,
+          timestamp: new Date().toISOString(),
+        });
+      });
+    if (conv.messages.length > 60) {
+      conv.messages = conv.messages.slice(-60);
+    }
+    conv.updatedAt = new Date().toISOString();
+
+    return {
+      skipped: false,
+      dryRun,
+      replyText: combinedReply,
+      replyActions,
+      intent: {
+        intent: conv.intent && conv.intent !== 'indefinido' ? conv.intent : 'retirada_chave_escritorio',
+        demandLabel: 'Retirada de Chaves / Localização do Escritório',
+        pipelineId: conv.pipelineId || 'pipe_novo_lead',
+        pipelineName: conv.pipelineName || 'Novo Lead / Qualificação',
+        columnId: conv.columnId || 'col_novo_lead',
+        columnName: conv.columnName || 'Novos Leads',
+        isAdministrative: false,
+      },
+      maturity: {
+        level: conv.maturityLevel || 2,
+        code: conv.maturityCode || 'INTERESSADO',
+        label: 'Atendimento Informativo — Chaves/Escritório',
+        reason: 'Informações básicas de retirada de chaves e localização fornecidas sem transferência prematura.',
+        shouldOfferSpecialist: false,
+        shouldNotifyNow: false,
+      },
+      profile: conv.extractedProfile,
+      exactProperty: null,
+      compatibleProperties: [],
+      demandRegistered: false,
+      specialistNotification: null,
+      kanbanUpdate: {
+        phone: conv.phone,
+        pipelineId: conv.pipelineId || 'pipe_novo_lead',
+        pipelineName: conv.pipelineName || 'Novo Lead / Qualificação',
+        columnId: conv.columnId || 'col_novo_lead',
+        columnName: conv.columnName || 'Novos Leads',
+        maturityLevel: conv.maturityLevel || 2,
+      },
       conversation: conv,
     };
   }

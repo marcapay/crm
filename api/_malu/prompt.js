@@ -111,8 +111,9 @@ export const MALU_DEFAULT_ROUTING_RULES = [
 
 export const MALU_DEFAULT_KNOWLEDGE = `INSTITUCIONAL — ARAÚJO IMÓVEIS
 - Empresa: Araújo Imóveis | CRECI-MGJ: 8.993 | Slogan: "Credibilidade começa no nome"
-- Sede: Centro, Caratinga - MG (atuação em Caratinga e região do Leste de Minas).
+- Sede: Rua Raul Soares, nº 171, Centro, Caratinga - MG (prédio amarelo ao lado da Prefeitura Municipal de Caratinga).
 - Horário comercial de referência: Segunda a Sexta de 08:00 às 18:00; Sábado de 08:00 às 12:00.
+- Retirada de chaves: clientes podem retirar chaves no escritório (8h às 18h, Rua Raul Soares, nº 171, prédio amarelo ao lado da Prefeitura). Nunca transferir para humano apenas porque o cliente perguntou sobre endereço, localização, referência ou retirada de chaves.
 - Serviços: Compra, Venda, Locação, Administração de Aluguéis, Lançamentos, Captação e Avaliação de Imóveis.
 - Site oficial: https://www.araujoimoveiscaratinga.com.br
 

@@ -79,7 +79,8 @@ export function parseEvolutionWebhook(payload) {
   ).trim();
 
   let mediaType = 'text';
-  if (messageContent.audioMessage) mediaType = 'audio';
+  if (messageContent.locationMessage) mediaType = 'location';
+  else if (messageContent.audioMessage) mediaType = 'audio';
   else if (messageContent.imageMessage) mediaType = 'image';
   else if (messageContent.videoMessage) mediaType = 'video';
   else if (messageContent.documentMessage) mediaType = 'document';
@@ -187,6 +188,71 @@ export async function sendWhatsAppText({ to, text, instanceOverride = null, prov
       error: err.message || 'Falha de rede ao conectar na Evolution API',
     };
   }
+}
+
+// POST genérico na Evolution (direto com apikey do backend ou via proxy autenticado do CRM)
+async function evoPost(path, payload) {
+  const { baseUrl, apiKey } = getEvolutionConfig();
+  try {
+    let res;
+    if (apiKey) {
+      res = await fetch(`${baseUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: apiKey },
+        body: JSON.stringify(payload),
+      });
+    } else {
+      const crmHost = (process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '');
+      res = await fetch(`${crmHost}/api/whatsapp?action=proxy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path, method: 'POST', body: payload }),
+      });
+    }
+    const data = await res.json().catch(() => ({}));
+    return {
+      ok: res.ok,
+      status: res.status,
+      messageId: data?.key?.id || data?.message?.key?.id || '',
+      raw: data,
+      error: res.ok ? null : data?.message || data?.error || `Evolution HTTP ${res.status}`,
+    };
+  } catch (err) {
+    return { ok: false, status: 0, error: err.message || 'Falha de rede ao conectar na Evolution API' };
+  }
+}
+
+export async function sendWhatsAppLocation({ to, latitude, longitude, name, address, instanceOverride = null }) {
+  if (typeof globalThis.__MALU_TEST_SENDER__ === 'function') {
+    return await globalThis.__MALU_TEST_SENDER__({ to, type: 'location', latitude, longitude, name, address });
+  }
+  const { instance } = getEvolutionConfig();
+  const targetInstance = (instanceOverride || instance).trim();
+  const number = to.includes('@') ? to : `${normalizePhone(to)}@s.whatsapp.net`;
+  return evoPost(`/message/sendLocation/${encodeURIComponent(targetInstance)}`, {
+    number,
+    name,
+    address,
+    latitude: Number(latitude),
+    longitude: Number(longitude),
+  });
+}
+
+export async function sendWhatsAppImage({ to, mediaUrl, caption = '', instanceOverride = null }) {
+  if (typeof globalThis.__MALU_TEST_SENDER__ === 'function') {
+    return await globalThis.__MALU_TEST_SENDER__({ to, type: 'image', mediaUrl, text: caption });
+  }
+  const { instance } = getEvolutionConfig();
+  const targetInstance = (instanceOverride || instance).trim();
+  const number = to.includes('@') ? to : `${normalizePhone(to)}@s.whatsapp.net`;
+  return evoPost(`/message/sendMedia/${encodeURIComponent(targetInstance)}`, {
+    number,
+    mediatype: 'image',
+    mimetype: 'image/jpeg',
+    caption,
+    media: mediaUrl,
+    fileName: 'escritorio-araujo-imoveis.jpg',
+  });
 }
 
 export async function checkEvolutionConnection(instanceOverride = null) {
