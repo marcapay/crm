@@ -2682,16 +2682,15 @@ export const AppProvider = ({ children }) => {
       logToDisk(`waStatus changed to ${waStatus}. Resetting triage flags and clearing WhatsApp prospects/chat data.`);
       
       // Aba Prospectos só exibe leads que chegam pelo WhatsApp
+      // Preserva kanbanCards (cards do Kanban são persistidos no backend e não devem ser apagados por oscilação de waStatus)
       setRawClients([]);
       setChats({});
-      setKanbanCards([]);
       setUnreadChats([]);
       setChatsClearedTimestamps({});
       
-      // Clear WhatsApp-specific localStorage databases
+      // Clear WhatsApp-specific localStorage databases (preservando eloos_kanban)
       localStorage.removeItem('eloos_clients');
       localStorage.removeItem('eloos_chats');
-      localStorage.removeItem('eloos_kanban');
       localStorage.removeItem('eloos_chats_cleared_timestamps');
       localStorage.removeItem('crmbase_unread_chats');
       
@@ -5768,6 +5767,22 @@ ${fullSearchContext.substring(0, 4000)}
         
         setClients(cls => cls.map(c => c.id === card.clientId ? { ...c, status: newStatus } : c));
         
+        // Persiste a movimentação manual no backend da Malu para nunca ser sobrescrita após recarregar
+        if (card.maluPhone || String(card.id || '').startsWith('k_wa_')) {
+          fetch('/api/malu', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'manual_move_card',
+              cardId: card.id,
+              phone: card.maluPhone || '',
+              targetColumn,
+              pipelineId: foundPipe?.id || card.pipelineId,
+              pipelineName: newStatus,
+            }),
+          }).catch(() => {});
+        }
+
         return { ...card, column: targetColumn, manuallyMoved: true, manuallyMovedAt: new Date().toISOString() };
       }
       return card;
@@ -5976,7 +5991,8 @@ ${fullSearchContext.substring(0, 4000)}
         if (!res.ok) return;
         const data = await res.json();
         const convs = Array.isArray(data?.conversations) ? data.conversations : [];
-        if (convs.length === 0) return;
+        const backendCards = Array.isArray(data?.kanbanCards) ? data.kanbanCards : [];
+        if (convs.length === 0 && backendCards.length === 0) return;
 
         // Consulta exclusivamente os pipelines e colunas JÁ EXISTENTES no CRM (sem criar/excluir/renomear)
         const existingPipes = safeJsonParse(localStorage.getItem('crmbase_pipelines'), []);
@@ -5985,29 +6001,29 @@ ${fullSearchContext.substring(0, 4000)}
 
         const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-        const resolveExistingColumn = (conv) => {
-          // 1. Tenta usar exatamente a coluna sugerida pela Malu se ela já existir
-          const directCol = existingCols.find(c => c.id === conv.columnId);
+        const resolveExistingColumn = (targetColId, targetPipeId, targetPipeName, stageRank = 0) => {
+          // 1. Tenta usar exatamente a coluna pelo ID real se ela já existir
+          const directCol = existingCols.find(c => c.id === targetColId);
           if (directCol) {
             const pipe = existingPipes.find(p => p.id === directCol.pipelineId);
-            return { colId: directCol.id, pipeName: pipe ? pipe.name : (conv.pipelineName || 'Novo Lead / Qualificação') };
+            return { colId: directCol.id, pipeName: pipe ? pipe.name : (targetPipeName || 'Novo Lead / Qualificação') };
           }
           // 2. Procura pipeline existente compatível com a intenção (Aluguel, Compra, Venda, Avaliação)
           const targetPipe = existingPipes.find(p => {
             const pn = normTxt(p.name);
-            if (conv.pipelineId === 'pipe_aluguel') return pn.includes('alug');
-            if (conv.pipelineId === 'pipe_compra') return pn.includes('compr');
-            if (conv.pipelineId === 'pipe_venda') return pn.includes('vend');
-            if (conv.pipelineId === 'pipe_avaliacao') return pn.includes('avaliac');
+            if (targetPipeId === 'pipe_aluguel') return pn.includes('alug');
+            if (targetPipeId === 'pipe_compra') return pn.includes('compr');
+            if (targetPipeId === 'pipe_venda') return pn.includes('vend');
+            if (targetPipeId === 'pipe_avaliacao') return pn.includes('avaliac');
             return false;
           });
           const pipeCols = targetPipe ? existingCols.filter(c => c.pipelineId === targetPipe.id) : [];
           if (pipeCols.length > 0) {
-            const rank = Math.min(Number(conv.stageRank || 0), pipeCols.length - 1);
+            const rank = Math.min(Number(stageRank || 0), pipeCols.length - 1);
             return { colId: pipeCols[rank].id, pipeName: targetPipe.name };
           }
-          // 3. Fallback: primeira coluna existente de entrada (Novo Lead)
-          const entryCol = existingCols.find(c => normTxt(c.name).includes('novo')) || existingCols[0];
+          // 3. Fallback: primeira coluna existente de entrada (Novos Leads)
+          const entryCol = existingCols.find(c => c.id === 'col_novo_lead' || normTxt(c.name).includes('novo')) || existingCols[0];
           const entryPipe = existingPipes.find(p => p.id === entryCol.pipelineId);
           return { colId: entryCol.id, pipeName: entryPipe ? entryPipe.name : 'Novo Lead / Qualificação' };
         };
@@ -6016,9 +6032,12 @@ ${fullSearchContext.substring(0, 4000)}
           const p = String(c.phone || '').replace(/\D/g, '');
           return p && p !== '5533900000000' && p !== '5533900000099';
         });
-        if (realConvs.length === 0) return;
+        const realBackendCards = backendCards.filter(card => {
+          const p = String(card.maluPhone || '').replace(/\D/g, '');
+          return p && p !== '5533900000000' && p !== '5533900000099';
+        });
 
-        // 1. Garantir cadastro imediato sem duplicidade em clients
+        // 1. Garantir cadastro imediato sem duplicidade em clients (com instanceName compatível com filtro do Kanban)
         let clientByPhoneSuffix = new Map();
         setRawClients(prevClients => {
           let changed = false;
@@ -6026,7 +6045,7 @@ ${fullSearchContext.substring(0, 4000)}
           realConvs.forEach(conv => {
             const cleanPhone = String(conv.phone || '').replace(/\D/g, '');
             const suffix = cleanPhone.slice(-8);
-            const resolved = resolveExistingColumn(conv);
+            const resolved = resolveExistingColumn(conv.columnId, conv.pipelineId, conv.pipelineName, conv.stageRank);
             const idx = next.findIndex(c => String(c.phone || '').replace(/\D/g, '').endsWith(suffix));
             if (idx === -1) {
               changed = true;
@@ -6035,6 +6054,7 @@ ${fullSearchContext.substring(0, 4000)}
                 name: conv.name && conv.name !== 'Cliente' ? conv.name : `Lead ${cleanPhone}`,
                 phone: cleanPhone,
                 jid: conv.remoteJid || `${cleanPhone}@s.whatsapp.net`,
+                instanceName: EVO_CONFIG.instanceName || 'araujo-imoveis',
                 origem: conv.origin || 'whatsapp',
                 status: resolved.pipeName,
                 tipoDemanda: conv.intent || 'indefinido',
@@ -6050,6 +6070,7 @@ ${fullSearchContext.substring(0, 4000)}
               const existing = next[idx];
               const updatedClient = {
                 ...existing,
+                instanceName: existing.instanceName || EVO_CONFIG.instanceName || 'araujo-imoveis',
                 name: (!existing.name || existing.name.startsWith('Lead ')) && conv.name && conv.name !== 'Cliente' ? conv.name : existing.name,
                 status: resolved.pipeName || existing.status,
                 tipoDemanda: conv.intent && conv.intent !== 'indefinido' ? conv.intent : existing.tipoDemanda,
@@ -6060,7 +6081,8 @@ ${fullSearchContext.substring(0, 4000)}
               if (
                 updatedClient.name !== existing.name ||
                 updatedClient.status !== existing.status ||
-                updatedClient.imovelInteresse !== existing.imovelInteresse
+                updatedClient.imovelInteresse !== existing.imovelInteresse ||
+                updatedClient.instanceName !== existing.instanceName
               ) {
                 changed = true;
                 next[idx] = updatedClient;
@@ -6071,73 +6093,76 @@ ${fullSearchContext.substring(0, 4000)}
           return changed ? next : prevClients;
         });
 
-        // 2. Criar/evoluir card automaticamente no Kanban (sem duplicar e respeitando movimentação manual)
+        // 2. Sincronizar cards persistidos no backend diretamente para o Kanban (sem duplicar e respeitando movimentação manual)
         setKanbanCards(prevCards => {
           let changed = false;
           const nextCards = [...prevCards];
-          realConvs.forEach(conv => {
-            const cleanPhone = String(conv.phone || '').replace(/\D/g, '');
+
+          // Usa backendCards como fonte da verdade; fallback para realConvs apenas para conversas comerciais pré-existentes sem card no backend
+          const sourceCards = realBackendCards.length > 0
+            ? realBackendCards
+            : realConvs
+                .filter(c => c.intent !== 'retirada_chave_escritorio')
+                .map(c => {
+                  const cleanPhone = String(c.phone || '').replace(/\D/g, '');
+                  const suffix = cleanPhone.slice(-8);
+                  return {
+                    id: `k_wa_${suffix}`,
+                    clientId: `c_wa_${cleanPhone}`,
+                    maluPhone: cleanPhone,
+                    demandKey: c.intent || 'indefinido',
+                    pipelineId: c.pipelineId || 'pipe_novo_lead',
+                    pipelineName: c.pipelineName || 'Novo Lead / Qualificação',
+                    column: c.columnId || 'col_novo_lead',
+                    stageRank: Number(c.stageRank || 0),
+                    title: `${c.name && c.name !== 'Cliente' ? c.name : cleanPhone} - ${c.pipelineName || 'Novo Lead'}`,
+                    desc: `WhatsApp: ${cleanPhone}\nOrigem: ${c.origin || 'whatsapp'}\nDemanda: ${c.pipelineName || c.intent || 'Novo Lead'}`,
+                    priority: (c.maturityLevel || 1) >= 4 ? 'Alta' : (c.maturityLevel || 1) >= 3 ? 'Média' : 'Baixa',
+                    date: new Date().toISOString().split('T')[0],
+                    manuallyMoved: false,
+                  };
+                });
+
+          sourceCards.forEach(bCard => {
+            const cleanPhone = String(bCard.maluPhone || '').replace(/\D/g, '');
             const suffix = cleanPhone.slice(-8);
-            const clientId = clientByPhoneSuffix.get(suffix)?.id || `c_wa_${cleanPhone}`;
-            const resolved = resolveExistingColumn(conv);
-            const demandKey = conv.intent || 'indefinido';
-            const propLabel = conv.extractedProfile?.codigoImovel
-              ? `${conv.extractedProfile.codigoImovel}${conv.extractedProfile.tituloImovel ? ` (${conv.extractedProfile.tituloImovel})` : ''}`
-              : (conv.extractedProfile?.tipoImovel || 'A definir');
-            const entryTime = conv.createdAt ? new Date(conv.createdAt).toLocaleString('pt-BR') : new Date().toLocaleString('pt-BR');
-            const lastHistory = (conv.messages || []).slice(-3).map(m => `${m.sender === 'contact' ? 'Cliente' : 'Malu'}: ${m.text}`).join('\n');
-            const cardDesc = `WhatsApp: ${cleanPhone}\nOrigem: ${conv.origin || 'whatsapp'}\nEntrada: ${entryTime}\nDemanda: ${conv.pipelineName || demandKey}\nImóvel: ${propLabel}\nMaturidade: Nível ${conv.maturityLevel || 1}\n\nHistórico recente:\n${lastHistory}`;
+            const clientId = clientByPhoneSuffix.get(suffix)?.id || bCard.clientId || `c_wa_${cleanPhone}`;
+            const resolved = resolveExistingColumn(bCard.column, bCard.pipelineId, bCard.pipelineName, bCard.stageRank);
 
             const cardIdx = nextCards.findIndex(
               card =>
+                card.id === bCard.id ||
                 card.clientId === clientId ||
-                card.id === `k_wa_${suffix}` ||
-                (card.maluPhone && card.maluPhone.endsWith(suffix) && (!card.demandKey || card.demandKey === demandKey || card.demandKey === 'indefinido'))
+                (card.maluPhone && String(card.maluPhone).replace(/\D/g, '').endsWith(suffix))
             );
 
             if (cardIdx === -1) {
               changed = true;
               nextCards.push({
-                id: `k_wa_${suffix}`,
+                ...bCard,
                 clientId,
-                maluPhone: cleanPhone,
-                demandKey,
-                stageRank: Number(conv.stageRank || 0),
-                title: `${conv.name && conv.name !== 'Cliente' ? conv.name : cleanPhone} - ${conv.pipelineName || 'Novo Lead'}`,
-                desc: cardDesc,
                 column: resolved.colId,
-                priority: (conv.maturityLevel || 1) >= 4 ? 'Alta' : (conv.maturityLevel || 1) >= 3 ? 'Média' : 'Baixa',
-                date: new Date().toISOString().split('T')[0],
-                manuallyMoved: false,
               });
             } else {
               const existingCard = nextCards[cardIdx];
-              const incomingRank = Number(conv.stageRank || 0);
-              const existingRank = Number(existingCard.stageRank || 0);
-              const pipelineChanged = existingCard.demandKey && existingCard.demandKey !== demandKey && demandKey !== 'indefinido';
-              const shouldAdvanceColumn =
-                !existingCard.manuallyMoved &&
-                (pipelineChanged || incomingRank > existingRank);
-
-              const nextCol = shouldAdvanceColumn ? resolved.colId : existingCard.column;
-              const nextTitle = `${conv.name && conv.name !== 'Cliente' ? conv.name : cleanPhone} - ${conv.pipelineName || 'Novo Lead'}`;
-              const nextPriority = (conv.maturityLevel || 1) >= 4 ? 'Alta' : (conv.maturityLevel || 1) >= 3 ? 'Média' : existingCard.priority;
-
+              const isManuallyMoved = Boolean(existingCard.manuallyMoved || bCard.manuallyMoved);
+              const nextCol = isManuallyMoved ? existingCard.column : resolved.colId;
               if (
                 existingCard.column !== nextCol ||
-                existingCard.desc !== cardDesc ||
-                existingCard.title !== nextTitle ||
-                existingCard.priority !== nextPriority
+                existingCard.desc !== bCard.desc ||
+                existingCard.title !== bCard.title ||
+                existingCard.priority !== bCard.priority
               ) {
                 changed = true;
                 nextCards[cardIdx] = {
                   ...existingCard,
-                  title: nextTitle,
-                  desc: cardDesc,
+                  title: bCard.title,
+                  desc: bCard.desc,
                   column: nextCol,
-                  demandKey: demandKey !== 'indefinido' ? demandKey : existingCard.demandKey,
-                  stageRank: Math.max(existingRank, incomingRank),
-                  priority: nextPriority,
+                  demandKey: bCard.demandKey || existingCard.demandKey,
+                  stageRank: Math.max(Number(existingCard.stageRank || 0), Number(bCard.stageRank || 0)),
+                  priority: bCard.priority || existingCard.priority,
+                  manuallyMoved: isManuallyMoved,
                 };
               }
             }

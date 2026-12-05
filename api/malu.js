@@ -3,6 +3,7 @@ import { checkEvolutionConnection, sendWhatsAppText } from './_malu/evolution.js
 import { processMaluTurn } from './_malu/engine.js';
 import { MALU_PIPELINES } from './_malu/prompt.js';
 import {
+  applyManualKanbanMove,
   getDefaultMaluConfig,
   getOrCreateConversation,
   loadMaluStore,
@@ -53,7 +54,15 @@ export default async function handler(req, res) {
         return res.status(200).json({
           success: true,
           conversations: list,
+          kanbanCards: Array.isArray(store.kanbanCards) ? store.kanbanCards : [],
           siteLeadsCount: Object.keys(store.siteLeads || {}).length,
+        });
+      }
+
+      if (action === 'kanban') {
+        return res.status(200).json({
+          success: true,
+          kanbanCards: Array.isArray(store.kanbanCards) ? store.kanbanCards : [],
         });
       }
 
@@ -209,6 +218,19 @@ export default async function handler(req, res) {
           assignedBroker: conv.assignedBroker,
           status: conv.status,
         });
+      }
+
+      // 4B. Registrar movimentação manual de card no Kanban (preserva contra sobrescrita da Malu)
+      if (action === 'manual_move_card') {
+        const updatedCard = applyManualKanbanMove(store, {
+          cardId: body.cardId,
+          phone: body.phone,
+          targetColumn: body.targetColumn,
+          pipelineId: body.pipelineId,
+          pipelineName: body.pipelineName,
+        });
+        await saveMaluStore(store);
+        return res.status(200).json({ success: true, card: updatedCard });
       }
 
       // 5. Reprocessar mensagens com falha na fila persistente

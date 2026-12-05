@@ -242,16 +242,40 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, skipped: true, reason: result.reason });
     }
 
-    queueEntry.replyText = result.replyText;
+    // 7. Se houver notificação ao especialista, tenta encaminhar ANTES de confirmar ao cliente
+    // (evita afirmar falsamente que encaminhou caso o envio da notificação falhe)
+    let notificationDelivery = null;
+    let finalReplyText = result.replyText;
+    if (result.specialistNotification && result.specialistNotification.willSend) {
+      const notifRes = await sendWhatsAppText({
+        to: result.specialistNotification.targetPhone,
+        text: result.specialistNotification.message,
+        instanceOverride: config.evolutionInstance || parsed.instance,
+        provider: config.whatsappProvider || 'evolution',
+      });
+      if (notifRes.ok && notifRes.messageId) {
+        markBotMessageSent(store, notifRes.messageId);
+      }
+      notificationDelivery = {
+        ok: notifRes.ok,
+        targetName: result.specialistNotification.targetName,
+        error: notifRes.error || null,
+      };
+      if (!notifRes.ok && /encaminhei/i.test(finalReplyText || '')) {
+        finalReplyText = `Anotei sua solicitação de atendimento humano, mas ocorreu uma instabilidade ao notificar o responsável agora. Por favor, aguarde um instante que nossa equipe atenderá você por aqui.`;
+      }
+    }
+
+    queueEntry.replyText = finalReplyText;
 
     const actionsToSend =
       Array.isArray(result.replyActions) && result.replyActions.length > 0
         ? result.replyActions
-        : [{ type: 'text', text: result.replyText }];
+        : [{ type: 'text', text: finalReplyText }];
 
     // Persiste todos os textos ANTES do envio para neutralizar race condition do webhook fromMe
     if (result.conversation) {
-      result.conversation.lastBotReplyText = result.replyText;
+      result.conversation.lastBotReplyText = finalReplyText;
       result.conversation.lastBotReplyTexts = actionsToSend
         .filter((a) => a.type === 'text' || a.caption)
         .map((a) => a.text || a.caption);
@@ -259,7 +283,7 @@ export default async function handler(req, res) {
     }
     await saveMaluStore(store);
 
-    // 7. Enviar uma mensagem por vez com pequeno intervalo natural (evita disparo simultâneo)
+    // 8. Enviar uma mensagem por vez com pequeno intervalo natural (evita disparo simultâneo)
     const isTestEnv = process.env.MALU_STORE_MODE === 'memory' || process.env.NODE_ENV === 'test';
     const pauseBetween = (ms) => (isTestEnv ? Promise.resolve() : new Promise((r) => setTimeout(r, ms)));
 
@@ -307,9 +331,6 @@ export default async function handler(req, res) {
     }
 
     if (sendRes.ok) {
-      if (sendRes.messageId) {
-        markBotMessageSent(store, sendRes.messageId);
-      }
       queueEntry.status = 'delivered';
       queueEntry.error = null;
     } else {
@@ -317,25 +338,6 @@ export default async function handler(req, res) {
       queueEntry.error = sendRes.error || 'Falha no envio via Evolution API';
     }
     queueEntry.updatedAt = new Date().toISOString();
-
-    // 8. Enviar notificação ao Marcelo / Especialista quando qualificado e aceito (ou pedido humano)
-    let notificationDelivery = null;
-    if (result.specialistNotification && result.specialistNotification.willSend) {
-      const notifRes = await sendWhatsAppText({
-        to: result.specialistNotification.targetPhone,
-        text: result.specialistNotification.message,
-        instanceOverride: config.evolutionInstance || parsed.instance,
-        provider: config.whatsappProvider || 'evolution',
-      });
-      if (notifRes.ok && notifRes.messageId) {
-        markBotMessageSent(store, notifRes.messageId);
-      }
-      notificationDelivery = {
-        ok: notifRes.ok,
-        targetName: result.specialistNotification.targetName,
-        error: notifRes.error || null,
-      };
-    }
 
     await saveMaluStore(store);
 

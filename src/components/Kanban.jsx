@@ -192,6 +192,20 @@ export default function Kanban() {
     return defaultPipelines;
   });
 
+  // Garante leitura sincronizada dos pipelines/colunas existentes no localStorage sem sobrescrevê-los com lista reduzida
+  useEffect(() => {
+    try {
+      const savedPipes = JSON.parse(localStorage.getItem('crmbase_pipelines') || '[]');
+      const savedCols = JSON.parse(localStorage.getItem('crmbase_columns') || '[]');
+      if (Array.isArray(savedPipes) && savedPipes.length > pipelines.length) {
+        setPipelines(savedPipes);
+      }
+      if (Array.isArray(savedCols) && savedCols.length > columns.length) {
+        setColumns(savedCols);
+      }
+    } catch {}
+  }, []);
+
   // Sync to localStorage
   useEffect(() => {
     localStorage.setItem('crmbase_columns', JSON.stringify(columns));

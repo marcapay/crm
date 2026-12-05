@@ -11,6 +11,7 @@ import {
   getOrCreateConversation,
   normalizePhone,
   registerRentalDemandInCRM,
+  upsertBackendKanbanCard,
 } from './store.js';
 
 const SITE_URL_ALUGAR = 'https://www.araujoimoveiscaratinga.com.br/alugar';
@@ -175,6 +176,182 @@ function formatBRL(value) {
   }).format(num);
 }
 
+// Extrai a saudação correspondente à que o cliente usou
+export function extractGreetingReply(text) {
+  const t = norm(text);
+  if (/boa\s+noite/.test(t)) return 'Boa noite!';
+  if (/boa\s+tarde/.test(t)) return 'Boa tarde!';
+  if (/bom\s+dia/.test(t)) return 'Bom dia!';
+  if (/\b(ola|oi|opa|e\s*ai)\b/.test(t)) return 'Olá!';
+  return '';
+}
+
+// Verifica se a mensagem contém APENAS saudação (sem pedido comercial nem referência)
+export function isPureGreeting(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return false;
+  const cleaned = norm(raw)
+    .replace(/\b(ola|oi|opa|e\s*ai|bom\s+dia|boa\s+tarde|boa\s+noite|tudo\s+bem|tudo\s+bom|td\s+bem|como\s+vai|malu|araujo\s+imoveis)\b/g, '')
+    .replace(/[^a-z0-9]/g, '')
+    .trim();
+  return cleaned.length === 0 && Boolean(extractGreetingReply(raw));
+}
+
+// Verifica se o cliente especificou um nome de pessoa, setor ou respondeu "qualquer atendente / não sei o nome"
+function extractRequestedPersonOrSector(text) {
+  const t = norm(text);
+  const personMatch = t.match(/\b(marcelo|luciano|miguel|reginaldo|corretor|avaliador)\b/);
+  const sectorMatch = t.match(/\b(aluguel|locacao|compra|vendas?|financeiro|administracao|administrativo|contratos?|manutencao|vistoria|avaliacao|chaves?)\b/);
+  const anyAttendant = /(qualquer (um|uma|atendente|pessoa|corretor)|nao sei o nome|nao sei|tanto faz|quem puder|atendimento padrao|pode ser qualquer)/.test(
+    t
+  );
+  return {
+    person: personMatch ? personMatch[1] : '',
+    sector: sectorMatch ? sectorMatch[1] : '',
+    anyAttendant,
+    hasTarget: Boolean(personMatch || sectorMatch || anyAttendant),
+  };
+}
+
+function isAskingToTalkToSomeone(text) {
+  const t = norm(text);
+  return /(falar com (o |a |um |uma )?(setor|equipe|alguem|pessoa|atendente|humano|corretor|corretora|especialista|marcelo|luciano|miguel|reginaldo|pessoal)|atendimento humano|me transfere|passar para (o |a |um |uma )?(setor|equipe|alguem|pessoa|corretor|marcelo|luciano))/.test(
+    t
+  );
+}
+
+// Classifica intenção EXCLUSIVAMENTE da mensagem atual (nunca contaminada por histórico antigo)
+function detectCurrentMessageIntent(text, exactPropertyFromCurrent = null, currentSiteContext = null) {
+  const t = norm(text);
+
+  if (
+    /(manutencao|vazamento|reparo|conserto|boleto|segunda via|2a via|repasse|rescisao|vistoria|reclamacao|problema no imovel|documentacao do contrato)/.test(
+      t
+    )
+  ) {
+    return {
+      intent: 'suporte_administrativo',
+      demandLabel: 'Suporte / Manutenção / Financeiro / Pós-venda',
+      pipelineId: 'pipe_negociacao',
+      pipelineName: 'Negociação / Fechamento',
+      columnId: 'col_documentacao',
+      columnName: 'Documentação & Análise',
+      isAdministrative: true,
+    };
+  }
+
+  if (
+    /(avaliacao|avaliar (meu |um |o )?imovel|laudo|parecer tecnico|ptam|avaliacao judicial|quanto vale meu imovel|estimativa de valor)/.test(
+      t
+    ) ||
+    currentSiteContext?.finalidade === 'avaliacao'
+  ) {
+    return {
+      intent: 'avaliacao',
+      demandLabel: 'Avaliação de Imóveis',
+      pipelineId: 'pipe_avaliacao',
+      pipelineName: 'Avaliação de Imóveis',
+      columnId: 'col_avaliacao_triagem',
+      columnName: 'Triagem (Comercial/Técnica/Judicial)',
+      isAdministrative: false,
+    };
+  }
+
+  if (
+    /(colocar (meu |minha |o |um )?.{0,20}(para |pra )?alugar|anunciar.{0,20}aluguel|administrar (meu|minha)|tenho (um|uma).{0,25}(para |pra )?alugar|quero alugar meu imovel|disponibilizar.{0,20}locacao)/.test(
+      t
+    ) ||
+    currentSiteContext?.finalidade === 'alugar_proprietario'
+  ) {
+    return {
+      intent: 'aluguel_proprietario',
+      demandLabel: 'Aluguel — Captação de Proprietário',
+      pipelineId: 'pipe_aluguel',
+      pipelineName: 'Aluguel',
+      columnId: 'col_aluguel_proprietario',
+      columnName: 'Captação (Proprietário)',
+      isAdministrative: false,
+    };
+  }
+
+  if (
+    /(quero vender|vender (meu|minha|o|um|uma)|colocar a venda|anunciar (para |pra )?venda|tenho (um|uma).{0,25}(para |pra )?vender|captacao de venda)/.test(
+      t
+    ) ||
+    currentSiteContext?.finalidade === 'vender'
+  ) {
+    return {
+      intent: 'venda_proprietario',
+      demandLabel: 'Venda — Captação de Proprietário',
+      pipelineId: 'pipe_venda',
+      pipelineName: 'Venda (Captação)',
+      columnId: 'col_venda_qualificacao',
+      columnName: 'Levantamento do Imóvel',
+      isAdministrative: false,
+    };
+  }
+
+  if (exactPropertyFromCurrent) {
+    if ((exactPropertyFromCurrent.transaction || '').toLowerCase() === 'alugar') {
+      return {
+        intent: 'aluguel_inquilino',
+        demandLabel: 'Aluguel — Busca de Imóvel',
+        pipelineId: 'pipe_aluguel',
+        pipelineName: 'Aluguel',
+        columnId: 'col_aluguel_qualificacao',
+        columnName: 'Qualificação (Inquilino)',
+        isAdministrative: false,
+      };
+    }
+    return {
+      intent: 'compra',
+      demandLabel:
+        (exactPropertyFromCurrent.transaction || '').toLowerCase() === 'lancamento'
+          ? 'Compra — Lançamento'
+          : 'Compra de Imóvel',
+      pipelineId: 'pipe_compra',
+      pipelineName: 'Compra',
+      columnId: 'col_compra_qualificacao',
+      columnName: 'Em Qualificação',
+      isAdministrative: false,
+    };
+  }
+
+  if (
+    /(a\s*lug[au]|aluguel|a\s*luguel|locac|locasao|inquilino|mensal)/.test(t) ||
+    currentSiteContext?.finalidade === 'alugar'
+  ) {
+    return {
+      intent: 'aluguel_inquilino',
+      demandLabel: 'Aluguel — Busca de Imóvel',
+      pipelineId: 'pipe_aluguel',
+      pipelineName: 'Aluguel',
+      columnId: 'col_aluguel_qualificacao',
+      columnName: 'Qualificação (Inquilino)',
+      isAdministrative: false,
+    };
+  }
+
+  if (
+    /(com\s*pr[ae]|conpra|comrpa|financiamento|financiar|a vista|loteamento|lancamento|investimento|imovel na planta|adquirir)/.test(
+      t
+    ) ||
+    currentSiteContext?.finalidade === 'comprar'
+  ) {
+    return {
+      intent: 'compra',
+      demandLabel: 'Compra de Imóvel',
+      pipelineId: 'pipe_compra',
+      pipelineName: 'Compra',
+      columnId: 'col_compra_qualificacao',
+      columnName: 'Em Qualificação',
+      isAdministrative: false,
+    };
+  }
+
+  return null;
+}
+
 // 1. Detecção de Prompt Injection / Tentativa de Exfiltração
 export function detectPromptInjection(text) {
   const t = norm(text);
@@ -312,7 +489,7 @@ export function extractProfileFromText(text, currentProfile = {}) {
 
   // Faixa de valor
   const moneyMatch = String(text || '').match(
-    /(?:r\$\s*|ate\s*|valor\s*(?:de\s*)?|orcamento\s*(?:de\s*)?|faixa\s*(?:de\s*)?|por\s*)(\d{1,3}(?:[.\s]\d{3})+|\d+(?:[.,]\d+)?)\s*(mil|milhao|milhoes|k)?/i
+    /(?:r\$\s*|at[eé]\s*|valor\s*(?:de\s*)?|or[cç]amento\s*(?:de\s*)?|faixa\s*(?:de\s*)?|por\s*)(\d{1,3}(?:[.\s]\d{3})+|\d+(?:[.,]\d+)?)\s*(mil|milh[aã]o|milh[oõ]es|k)?/i
   );
   if (moneyMatch) {
     let valStr = moneyMatch[1].replace(/\s/g, '');
@@ -366,148 +543,15 @@ export function extractProfileFromText(text, currentProfile = {}) {
 }
 
 // 6. Classificação de Intenção Principal + Roteamento para Pipeline/Coluna
-export function classifyIntentAndRoute(text, conv, matchedProperty, config) {
-  const t = norm(text);
-  const fullContext = norm(
-    [
-      ...(conv.messages || []).filter((m) => m.sender === 'contact').slice(-5).map((m) => m.text),
-      text,
-      conv.siteContext?.finalidade || '',
-      conv.siteContext?.assunto || '',
-    ].join(' ')
-  );
-
-  // Fluxos prioritários administrativos / pós-venda (não dependem de qualificação comercial)
-  if (
-    /(manutencao|vazamento|reparo|conserto|boleto|segunda via|2a via|repasse|rescisao|vistoria|reclamacao|problema no imovel|documentacao do contrato)/.test(
-      t
-    )
-  ) {
-    return {
-      intent: 'suporte_administrativo',
-      demandLabel: 'Suporte / Manutenção / Financeiro / Pós-venda',
-      pipelineId: 'pipe_negociacao',
-      pipelineName: 'Negociação / Fechamento',
-      columnId: 'col_documentacao',
-      columnName: 'Documentação & Análise',
-      isAdministrative: true,
-    };
+// PRIORIDADE: intenção explícita da MENSAGEM ATUAL SEMPRE vence sobre histórico antigo!
+export function classifyIntentAndRoute(text, conv, matchedProperty, config, currentSiteContext = null) {
+  const currentIntent = detectCurrentMessageIntent(text, matchedProperty, currentSiteContext);
+  if (currentIntent) {
+    return currentIntent;
   }
 
-  // Avaliação de imóveis
-  if (
-    /(avaliacao|avaliar (meu |um |o )?imovel|laudo|parecer tecnico|ptam|avaliacao judicial|quanto vale meu imovel|estimativa de valor)/.test(
-      fullContext
-    ) ||
-    conv.siteContext?.finalidade === 'avaliacao'
-  ) {
-    return {
-      intent: 'avaliacao',
-      demandLabel: 'Avaliação de Imóveis',
-      pipelineId: 'pipe_avaliacao',
-      pipelineName: 'Avaliação de Imóveis',
-      columnId: 'col_avaliacao_triagem',
-      columnName: 'Triagem (Comercial/Técnica/Judicial)',
-      isAdministrative: false,
-    };
-  }
-
-  // Proprietário querendo disponibilizar imóvel para ALUGUEL
-  if (
-    /(colocar (meu |minha |o |um )?.{0,20}(para |pra )?alugar|anunciar.{0,20}aluguel|administrar (meu|minha) |tenho (um|uma).{0,25}(para |pra )?alugar|quero alugar meu imovel|disponibilizar.{0,20}locacao)/.test(
-      fullContext
-    ) ||
-    conv.siteContext?.finalidade === 'alugar_proprietario'
-  ) {
-    return {
-      intent: 'aluguel_proprietario',
-      demandLabel: 'Aluguel — Captação de Proprietário',
-      pipelineId: 'pipe_aluguel',
-      pipelineName: 'Aluguel',
-      columnId: 'col_aluguel_proprietario',
-      columnName: 'Captação (Proprietário)',
-      isAdministrative: false,
-    };
-  }
-
-  // Proprietário querendo VENDER imóvel
-  if (
-    /(quero vender|vender (meu|minha|o|um|uma)|colocar a venda|anunciar (para |pra )?venda|tenho (um|uma).{0,25}(para |pra )?vender|captacao de venda)/.test(
-      fullContext
-    ) ||
-    conv.siteContext?.finalidade === 'vender'
-  ) {
-    return {
-      intent: 'venda_proprietario',
-      demandLabel: 'Venda — Captação de Proprietário',
-      pipelineId: 'pipe_venda',
-      pipelineName: 'Venda (Captação)',
-      columnId: 'col_venda_qualificacao',
-      columnName: 'Levantamento do Imóvel',
-      isAdministrative: false,
-    };
-  }
-
-  // Se veio de um imóvel específico, respeita a transação do imóvel
-  if (matchedProperty) {
-    if ((matchedProperty.transaction || '').toLowerCase() === 'alugar') {
-      return {
-        intent: 'aluguel_inquilino',
-        demandLabel: 'Aluguel — Busca de Imóvel',
-        pipelineId: 'pipe_aluguel',
-        pipelineName: 'Aluguel',
-        columnId: 'col_aluguel_qualificacao',
-        columnName: 'Qualificação (Inquilino)',
-        isAdministrative: false,
-      };
-    }
-    return {
-      intent: 'compra',
-      demandLabel:
-        (matchedProperty.transaction || '').toLowerCase() === 'lancamento'
-          ? 'Compra — Lançamento'
-          : 'Compra de Imóvel',
-      pipelineId: 'pipe_compra',
-      pipelineName: 'Compra',
-      columnId: 'col_compra_qualificacao',
-      columnName: 'Em Qualificação',
-      isAdministrative: false,
-    };
-  }
-
-  // Aluguel (Inquilino procurando — com tolerância a erros de digitação e espaço como "a lugar")
-  if (/(a\s*lug[au]|aluguel|a\s*luguel|locac|locasao|inquilino|mensal)/.test(fullContext) || conv.siteContext?.finalidade === 'alugar') {
-    return {
-      intent: 'aluguel_inquilino',
-      demandLabel: 'Aluguel — Busca de Imóvel',
-      pipelineId: 'pipe_aluguel',
-      pipelineName: 'Aluguel',
-      columnId: 'col_aluguel_qualificacao',
-      columnName: 'Qualificação (Inquilino)',
-      isAdministrative: false,
-    };
-  }
-
-  // Compra / Lançamentos (com tolerância a erros de digitação)
-  if (
-    /(com\s*pr[ae]|conpra|comrpa|financiamento|financiar|a vista|loteamento|lancamento|investimento|imovel na planta|adquirir)/.test(
-      fullContext
-    ) ||
-    conv.siteContext?.finalidade === 'comprar'
-  ) {
-    return {
-      intent: 'compra',
-      demandLabel: 'Compra de Imóvel',
-      pipelineId: 'pipe_compra',
-      pipelineName: 'Compra',
-      columnId: 'col_compra_qualificacao',
-      columnName: 'Em Qualificação',
-      isAdministrative: false,
-    };
-  }
-
-  // Mantém pipeline atual se já classificado anteriormente
-  if (conv.intent && conv.intent !== 'indefinido') {
+  // Se não houve nova intenção na mensagem atual e a conversa já tem intenção ativa (e não está em triagem de outro assunto), mantém
+  if (conv.intent && conv.intent !== 'indefinido' && !conv.inFreshTriage) {
     return {
       intent: conv.intent,
       demandLabel: conv.pipelineName || 'Atendimento Imobiliário',
@@ -519,7 +563,8 @@ export function classifyIntentAndRoute(text, conv, matchedProperty, config) {
     };
   }
 
-  // Regras customizadas configuradas pelo administrador
+  // Regras customizadas configuradas pelo administrador (apenas sobre a mensagem atual)
+  const t = norm(text);
   const customRules = Array.isArray(config?.routingRules) ? config.routingRules : [];
   for (const rule of customRules) {
     const kws = String(rule.keywords || '')
@@ -550,6 +595,51 @@ export function classifyIntentAndRoute(text, conv, matchedProperty, config) {
   };
 }
 
+// Critérios mínimos de qualificação por pipeline (sem marcar qualificado/agendado prematuramente)
+function evaluatePipelineQualification(intent, profile, exactProperty) {
+  const hasType = Boolean(profile.tipoImovel || exactProperty?.type);
+  const hasRegion = Boolean(profile.bairro || profile.cidade || exactProperty?.neighborhood);
+  const hasBudget = Boolean(profile.faixaValor || exactProperty?.price);
+  const hasPayment = Boolean(profile.formaPagamento);
+  const hasTimeline = Boolean(profile.prazo);
+  const hasRelation = Boolean(profile.relacaoImovel);
+  const hasEvalPurpose = Boolean(profile.finalidadeAvaliacao);
+
+  if (intent === 'aluguel_inquilino') {
+    const filledCount = [hasType, hasRegion, hasBudget, hasTimeline].filter(Boolean).length;
+    const qualified = hasType && hasRegion && hasBudget && hasTimeline;
+    return { started: filledCount >= 1, qualified, filledCount };
+  }
+  if (intent === 'aluguel_proprietario') {
+    const filledCount = [hasType, hasRegion, hasBudget, hasTimeline].filter(Boolean).length;
+    const qualified = hasType && hasRegion && (hasBudget || hasTimeline);
+    return { started: filledCount >= 1, qualified, filledCount };
+  }
+  if (intent === 'compra') {
+    const filledCount = [hasType, hasRegion, hasBudget, hasPayment, hasTimeline].filter(Boolean).length;
+    const qualified = hasType && hasRegion && hasBudget && hasPayment && hasTimeline;
+    return { started: filledCount >= 1, qualified, filledCount };
+  }
+  if (intent === 'venda_proprietario') {
+    const filledCount = [hasType, hasRegion, hasRelation, hasBudget || hasTimeline].filter(Boolean).length;
+    const qualified = hasType && hasRegion && hasRelation && (hasBudget || hasTimeline);
+    return { started: filledCount >= 1, qualified, filledCount };
+  }
+  if (intent === 'avaliacao') {
+    const filledCount = [hasType, hasRegion, hasEvalPurpose, hasTimeline].filter(Boolean).length;
+    const qualified = hasType && hasRegion && hasEvalPurpose;
+    return { started: filledCount >= 1, qualified, filledCount };
+  }
+  return { started: false, qualified: false, filledCount: 0 };
+}
+
+function isVisitConfirmed(text) {
+  const t = norm(text);
+  return /(visita confirmada|confirmo a visita|confirmado para|agendado para|pode marcar para (amanha|hoje|segunda|terca|quarta|quinta|sexta|sabado|\d{1,2})|vou visitar (amanha|hoje|as \d{1,2}))/.test(
+    t
+  );
+}
+
 // 7. Filtro Comercial Inteligente (Níveis 1 a 4)
 export function evaluateCommercialMaturity({ text, conv, intentInfo, profile, matchedProperty }) {
   const t = norm(text);
@@ -561,9 +651,13 @@ export function evaluateCommercialMaturity({ text, conv, intentInfo, profile, ma
       reason: 'Solicitação administrativa/manutenção/pós-venda — encaminhamento prioritário.',
       shouldOfferSpecialist: false,
       shouldNotifyNow: true,
+      visitConfirmed: false,
+      pipelineQualified: false,
+      qualificationStarted: false,
     };
   }
 
+  const visitConfirmed = isVisitConfirmed(text);
   const wantsVisitOrProposal =
     /(agendar visita|marcar visita|visitar|conhecer o imovel|fazer proposta|enviar proposta|negociar|fechar|contratar avaliacao|quero contratar|pode vir avaliar)/.test(
       t
@@ -573,15 +667,10 @@ export function evaluateCommercialMaturity({ text, conv, intentInfo, profile, ma
     conv.offeredSpecialist &&
     /(sim|pode|claro|quero|gostaria|com certeza|por favor|ok|beleza|pode sim|pode direcionar)/.test(t);
 
-  // Conta sinais concretos de qualificação (sem descartar quem não informou orçamento!)
-  let infoScore = 0;
-  if (profile.tipoImovel || matchedProperty) infoScore += 1;
-  if (profile.bairro || profile.cidade || matchedProperty) infoScore += 1;
-  if (profile.faixaValor || profile.formaPagamento || profile.finalidadeAvaliacao || profile.relacaoImovel) infoScore += 1;
-  if (profile.quartos || profile.prazo || profile.garagem) infoScore += 1;
+  const qual = evaluatePipelineQualification(intentInfo.intent, profile, matchedProperty);
 
-  // NÍVEL 4: PRIORITÁRIO
-  if (wantsVisitOrProposal || explicitlyAskedHuman || acceptedOffer) {
+  // NÍVEL 4: PRIORITÁRIO (visita/proposta/negociação/pedido de humano)
+  if (visitConfirmed || wantsVisitOrProposal || explicitlyAskedHuman || acceptedOffer) {
     return {
       ...MATURITY_LEVELS[4],
       reason: acceptedOffer
@@ -591,29 +680,35 @@ export function evaluateCommercialMaturity({ text, conv, intentInfo, profile, ma
           : 'Cliente manifestou interesse concreto em visita, proposta, negociação ou contratação.',
       shouldOfferSpecialist: false,
       shouldNotifyNow: true,
+      visitConfirmed,
+      pipelineQualified: qual.qualified,
+      qualificationStarted: qual.started,
     };
   }
 
-  // NÍVEL 3: QUALIFICADO
-  if (
-    intentInfo.intent !== 'indefinido' &&
-    (infoScore >= 3 || (intentInfo.intent === 'avaliacao' && infoScore >= 2) || (matchedProperty && infoScore >= 2))
-  ) {
+  // NÍVEL 3: QUALIFICADO (somente quando atende aos critérios reais do pipeline!)
+  if (intentInfo.intent !== 'indefinido' && qual.qualified) {
     return {
       ...MATURITY_LEVELS[3],
-      reason: 'Demanda clara com informações suficientes para atendimento especializado.',
+      reason: 'Cliente atendeu aos critérios mínimos de qualificação do pipeline.',
       shouldOfferSpecialist: !conv.offeredSpecialist,
       shouldNotifyNow: false,
+      visitConfirmed: false,
+      pipelineQualified: true,
+      qualificationStarted: true,
     };
   }
 
   // NÍVEL 2: INTERESSADO
-  if (intentInfo.intent !== 'indefinido' || infoScore >= 1 || matchedProperty) {
+  if (intentInfo.intent !== 'indefinido' || qual.started || matchedProperty) {
     return {
       ...MATURITY_LEVELS[2],
-      reason: 'Demanda imobiliária identificada; em processo natural de qualificação.',
+      reason: 'Demanda imobiliária identificada; em qualificação.',
       shouldOfferSpecialist: false,
       shouldNotifyNow: false,
+      visitConfirmed: false,
+      pipelineQualified: false,
+      qualificationStarted: qual.started,
     };
   }
 
@@ -623,6 +718,9 @@ export function evaluateCommercialMaturity({ text, conv, intentInfo, profile, ma
     reason: 'Contato inicial ou perguntas genéricas em pesquisa.',
     shouldOfferSpecialist: false,
     shouldNotifyNow: false,
+    visitConfirmed: false,
+    pipelineQualified: false,
+    qualificationStarted: false,
   };
 }
 
@@ -692,6 +790,7 @@ function buildFallbackReply({
   }
 
   const isFirstReply = !conv.greeted;
+  const userGreeting = extractGreetingReply(text);
   const offerText = config.specialistOfferMessage || MALU_DEFAULT_SPECIALIST_OFFER;
 
   // Caso cliente chegue com imóvel específico do site na primeira mensagem
@@ -699,7 +798,8 @@ function buildFallbackReply({
     const tipo = (exactProperty.type || 'imóvel').toLowerCase();
     const bairro = exactProperty.neighborhood ? ` no bairro ${exactProperty.neighborhood}` : '';
     const valor = exactProperty.price ? ` (${formatBRL(exactProperty.price)})` : '';
-    return `Olá! Tudo bem? Meu nome é Malu, da Araújo Imóveis. Vi que você se interessou pelo ${tipo}${bairro}${valor} (cód. ${exactProperty.code}). Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
+    const greetPrefix = userGreeting ? `${userGreeting} ` : 'Olá! ';
+    return `${greetPrefix}Tudo bem? Meu nome é Malu, da Araújo Imóveis. Vi que você se interessou pelo ${tipo}${bairro}${valor} (cód. ${exactProperty.code}). Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
   }
 
   // Caso cliente já estava conversando e acabou de identificar o imóvel (código, link ou bairro)
@@ -734,7 +834,11 @@ function buildFallbackReply({
 
   // Nível 4 — Prioritário / Encaminhamento confirmado
   if (maturity.level === 4) {
-    const intro = isFirstReply ? 'Olá! Tudo bem? Meu nome é Malu, da Araújo Imóveis. ' : '';
+    const intro = isFirstReply
+    ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é Malu, da Araújo Imóveis. `
+    : userGreeting
+      ? `${userGreeting} `
+      : '';
     const brokerNote = conv.assignedBroker
       ? `Já avisei o(a) ${conv.assignedBroker}, que acompanha o seu atendimento, para continuar com você por aqui.`
       : 'Já encaminhei os detalhes do seu atendimento para um de nossos especialistas, que vai continuar com você por aqui mesmo neste WhatsApp.';
@@ -746,7 +850,11 @@ function buildFallbackReply({
     return config.greetingMessage || MALU_DEFAULT_GREETING;
   }
 
-  const intro = isFirstReply ? 'Olá! Tudo bem? Meu nome é Malu, da Araújo Imóveis. ' : '';
+  const intro = isFirstReply
+    ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é Malu, da Araújo Imóveis. `
+    : userGreeting
+      ? `${userGreeting} `
+      : '';
 
   // ALUGUEL — INQUILINO
   if (intentInfo.intent === 'aluguel_inquilino') {
@@ -827,9 +935,14 @@ function buildFallbackReply({
     if (maturity.shouldOfferSpecialist) {
       return `${intro}Perfeito, já registrei os dados iniciais do seu imóvel para venda (não precisa enviar nenhum documento agora). ${offerText}`;
     }
-    const ask = !profile.tipoImovel || !profile.bairro
-      ? 'qual é o tipo do imóvel e em qual bairro/cidade ele está localizado'
-      : 'as características principais e se você já tem um valor pretendido de venda';
+    let ask = 'as características principais, se você já tem um valor pretendido e qual seu prazo para venda';
+    if (!profile.tipoImovel && !profile.bairro) {
+      ask = 'qual é o tipo do imóvel e em qual bairro/cidade ele está localizado';
+    } else if (!profile.bairro) {
+      ask = `em qual bairro/cidade esse ${profile.tipoImovel.toLowerCase()} está localizado e se você já tem um valor pretendido`;
+    } else if (!profile.tipoImovel) {
+      ask = 'qual é o tipo do imóvel e as características principais';
+    }
     return `${intro}Será um prazer ajudar na venda do seu imóvel! Não precisa enviar documentos agora. Para começarmos, pode me dizer ${ask}?`;
   }
 
@@ -1029,6 +1142,11 @@ export async function processMaluTurn({
     }
     conv.updatedAt = new Date().toISOString();
 
+    // NÃO cria oportunidade comercial fictícia para pedido puramente de endereço ou retirada de chaves
+    if (!dryRun) {
+      upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: false });
+    }
+
     return {
       skipped: false,
       dryRun,
@@ -1066,6 +1184,250 @@ export async function processMaluTurn({
       },
       conversation: conv,
     };
+  }
+
+  // 0B. ORDEM DE DECISÃO: Saudação pura, Retomada de atendimento anterior e Pedido para falar com uma pessoa
+  const userGreeting = extractGreetingReply(text);
+  const pureGreeting = isPureGreeting(text);
+  const hasPreviousService =
+    (conv.messages || []).length > 0 &&
+    Boolean(conv.intent && conv.intent !== 'indefinido');
+  const currentRef = extractPropertyReference(text, Boolean(conv.awaitingPropertyCode));
+  const hasCurrentSiteSignal = Boolean(
+    siteContextOverride || currentRef.code || currentRef.propertyIdFromUrl || currentRef.refTag
+  );
+
+  // helper rápido para retornar resposta conversacional sem alterar card anterior indevidamente
+  const buildControlledReply = ({ replyText, createCommercialCard = false, stageKeyOverride = null, notifyNow = false, requestedTarget = '' }) => {
+    conv.greeted = true;
+    conv.messages.push({
+      id: `m_in_${Date.now()}`,
+      sender: 'contact',
+      text,
+      timestamp: new Date().toISOString(),
+    });
+    conv.messages.push({
+      id: `m_out_${Date.now() + 1}`,
+      sender: 'malu',
+      text: replyText,
+      timestamp: new Date().toISOString(),
+    });
+    if (conv.messages.length > 60) conv.messages = conv.messages.slice(-60);
+    conv.updatedAt = new Date().toISOString();
+
+    let persistedCard = null;
+    if (!dryRun && createCommercialCard) {
+      persistedCard = upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: true });
+    }
+
+    let specialistNotification = null;
+    if (notifyNow) {
+      const notifyTargetPhone = normalizePhone(conv.assignedBrokerPhone || config.specialistNotifyPhone || '');
+      const opportunityKey = `${conv.phone}:human_request:${requestedTarget || 'geral'}`;
+      if (!(conv.notifiedOpportunityKeys || []).includes(opportunityKey)) {
+        const notificationMessage = formatSpecialistNotification({
+          clienteNome: conv.name,
+          telefone: conv.phone,
+          tipoDemanda: requestedTarget ? `Atendimento Humano (${requestedTarget})` : 'Atendimento Humano Solicitado',
+          imovelInteresse: conv.extractedProfile?.tituloImovel || conv.extractedProfile?.tipoImovel || 'Em definição',
+          codigoImovel: conv.extractedProfile?.codigoImovel || 'N/A',
+          cidadeBairro: [conv.extractedProfile?.cidade || 'Caratinga', conv.extractedProfile?.bairro].filter(Boolean).join(' / '),
+          faixaInvestimento: conv.extractedProfile?.faixaValor || 'Não informada',
+          formaPagamento: conv.extractedProfile?.formaPagamento || 'Não informada',
+          prazo: conv.extractedProfile?.prazo || 'Não informado',
+          nivelInteresse: MATURITY_LEVELS[4].label,
+          resumoConversa: `Cliente pediu atendimento humano${requestedTarget ? ` (${requestedTarget})` : ''}: ${text}`,
+          proximaAcao: 'Assumir conversa no CRM e atender o cliente pelo WhatsApp oficial.',
+          crmUrl: config.crmBaseUrl,
+        });
+        specialistNotification = {
+          opportunityKey,
+          targetPhone: notifyTargetPhone,
+          targetName: conv.assignedBroker || config.specialistNotifyName || 'Marcelo',
+          message: notificationMessage,
+          willSend: Boolean(notifyTargetPhone) && !dryRun,
+        };
+        if (!dryRun) {
+          conv.notifiedOpportunityKeys = [...(conv.notifiedOpportunityKeys || []), opportunityKey];
+        }
+      }
+    }
+
+    return {
+      skipped: false,
+      dryRun,
+      replyText,
+      intent: {
+        intent: conv.intent || 'indefinido',
+        demandLabel: conv.pipelineName || 'Atendimento Inicial',
+        pipelineId: conv.pipelineId || 'pipe_novo_lead',
+        pipelineName: conv.pipelineName || 'Novo Lead / Qualificação',
+        columnId: conv.columnId || 'col_novo_lead',
+        columnName: conv.columnName || 'Novos Leads',
+        isAdministrative: false,
+      },
+      maturity: notifyNow
+        ? { ...MATURITY_LEVELS[4], reason: 'Atendimento humano encaminhado.', shouldOfferSpecialist: false, shouldNotifyNow: true }
+        : { ...MATURITY_LEVELS[1], reason: 'Saudação / triagem inicial.', shouldOfferSpecialist: false, shouldNotifyNow: false },
+      profile: conv.extractedProfile,
+      exactProperty: null,
+      compatibleProperties: [],
+      demandRegistered: false,
+      specialistNotification,
+      kanbanCard: persistedCard,
+      kanbanUpdate: {
+        phone: conv.phone,
+        pipelineId: conv.pipelineId || 'pipe_novo_lead',
+        pipelineName: conv.pipelineName || 'Novo Lead / Qualificação',
+        columnId: conv.columnId || 'col_novo_lead',
+        columnName: conv.columnName || 'Novos Leads',
+        stageKey: stageKeyOverride || conv.stageKey || 'NOVO_LEAD',
+        maturityLevel: conv.maturityLevel || 1,
+      },
+      conversation: conv,
+    };
+  };
+
+  // CASO 1: Mensagem é APENAS uma saudação (ex: "olá, boa noite")
+  if (pureGreeting && !hasCurrentSiteSignal) {
+    const greet = userGreeting || 'Olá!';
+    if (hasPreviousService) {
+      // Há atendimento anterior: NÃO lista imóveis, NÃO manda link, NÃO move o card anterior, NÃO apaga histórico!
+      conv.awaitingResumeChoice = true;
+      return buildControlledReply({
+        replyText: `${greet} Você quer retomar o atendimento anterior ou falar de outro assunto?`,
+        createCommercialCard: false,
+      });
+    }
+    // Primeiro contato direto sem intenção nem origem -> entra em Novos Leads com triagem clara
+    conv.pipelineId = 'pipe_novo_lead';
+    conv.pipelineName = 'Novo Lead / Qualificação';
+    conv.columnId = 'col_novo_lead';
+    conv.columnName = 'Novos Leads';
+    conv.stageKey = 'NOVO_LEAD';
+    conv.stageRank = 0;
+    return buildControlledReply({
+      replyText: `${greet} Meu nome é Malu, da Araújo Imóveis. Como posso te ajudar? Você quer comprar, alugar ou vender um imóvel, ou falar com alguém da Araújo Imóveis?`,
+      createCommercialCard: true,
+      stageKeyOverride: 'NOVO_LEAD',
+    });
+  }
+
+  // CASO 2: Cliente respondendo à pergunta "retomar atendimento anterior ou falar de outro assunto?"
+  if (conv.awaitingResumeChoice) {
+    const tChoice = norm(text);
+    const wantsResume = /(retomar|anterior|continuar|mesmo|aquele|sim\b|pode continuar|quero continuar)/.test(tChoice);
+    const wantsOther = /(outro assunto|outro\b|outra coisa|novo assunto|diferente|nao\b)/.test(tChoice);
+    const explicitNewIntent = detectCurrentMessageIntent(text, null, siteContextOverride);
+
+    conv.awaitingResumeChoice = false;
+
+    if (wantsOther && !explicitNewIntent) {
+      conv.inFreshTriage = true;
+      return buildControlledReply({
+        replyText: 'Perfeito! Como posso te ajudar? Você quer comprar, alugar ou vender um imóvel, ou falar com alguém da Araújo Imóveis?',
+        createCommercialCard: false,
+      });
+    }
+
+    if (wantsResume && !explicitNewIntent) {
+      const p = conv.extractedProfile || {};
+      const resumoAnterior = [
+        conv.pipelineName ? `seu atendimento de ${conv.pipelineName.toLowerCase()}` : 'seu atendimento anterior',
+        p.codigoImovel ? `(imóvel cód. ${p.codigoImovel}${p.bairro ? ` no bairro ${p.bairro}` : ''})` : p.bairro ? `(região: ${p.bairro})` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      return buildControlledReply({
+        replyText: `Combinado! Vamos continuar ${resumoAnterior}. Como você prefere avançar agora?`,
+        createCommercialCard: false,
+      });
+    }
+    // Se já veio uma nova intenção explícita (ex: "quero vender"), cai direto no fluxo normal abaixo!
+  }
+
+  // CASO 3: Cliente pediu para falar com alguém / uma pessoa da Araújo Imóveis
+  const askedPerson = isAskingToTalkToSomeone(text);
+  if (askedPerson || conv.awaitingPersonOrSector) {
+    const targetInfo = extractRequestedPersonOrSector(text);
+    if (askedPerson && !targetInfo.hasTarget && !conv.awaitingPersonOrSector) {
+      // Ainda não informou o nome nem o setor: pergunta antes de encaminhar (não diz que transferiu antes!)
+      conv.awaitingPersonOrSector = true;
+      const greetPrefix = userGreeting ? `${userGreeting} ` : '';
+      return buildControlledReply({
+        replyText: `${greetPrefix}Claro! Com quem você gostaria de falar ou sobre qual setor/assunto (aluguel, compra, venda, financeiro ou administração)? Se não souber o nome, pode me dizer que encaminho para o atendimento da equipe.`,
+        createCommercialCard: false,
+      });
+    }
+    if (conv.awaitingPersonOrSector || (askedPerson && targetInfo.hasTarget)) {
+      conv.awaitingPersonOrSector = false;
+      const greetPrefix = userGreeting ? `${userGreeting} ` : '';
+      const sectorKey = targetInfo.sector ? norm(targetInfo.sector).replace(/s$/, '') : '';
+      const personKey = targetInfo.person ? norm(targetInfo.person) : '';
+      const specificDest =
+        (sectorKey && config.sectorDestinations?.[sectorKey]) ||
+        (personKey && config.sectorDestinations?.[personKey]) ||
+        null;
+      const specificPhone = normalizePhone(specificDest?.phone || '');
+      const defaultPhone = normalizePhone(conv.assignedBrokerPhone || config.specialistNotifyPhone || '');
+      const targetPhone = specificPhone || defaultPhone;
+
+      const requestedLabel = targetInfo.person
+        ? targetInfo.person
+        : targetInfo.sector
+          ? `setor ${targetInfo.sector}`
+          : targetInfo.anyAttendant
+            ? 'nossa equipe'
+            : text.trim();
+
+      if (!targetPhone) {
+        // NUNCA afirmar que encaminhou se não houver destino configurado!
+        return buildControlledReply({
+          replyText: `${greetPrefix}Anotei seu pedido de atendimento humano, mas no momento não há um destino configurado para encaminhamento automático. Nossa equipe poderá verificar sua mensagem por aqui ou no horário comercial (${config.officeHours || '8h às 18h'}).`,
+          createCommercialCard: false,
+          notifyNow: false,
+          requestedTarget: requestedLabel,
+        });
+      }
+
+      // Se houver destino específico configurado para o setor/pessoa, informa-o;
+      // caso contrário (encaminhado para a equipe padrão), diz apenas "encaminhei para nossa equipe" sem afirmar que foi ao setor específico!
+      const replyConfirm = specificPhone
+        ? `${greetPrefix}Perfeito! Já encaminhei sua solicitação para ${specificDest?.name || requestedLabel}. Nossa equipe continuará com você por aqui mesmo neste WhatsApp.`
+        : `${greetPrefix}Perfeito! Já encaminhei para nossa equipe. Nossa equipe continuará com você por aqui mesmo neste WhatsApp.`;
+
+      return buildControlledReply({
+        replyText: replyConfirm,
+        createCommercialCard: false,
+        notifyNow: true,
+        requestedTarget: specificPhone ? (specificDest?.name || requestedLabel) : `equipe padrão (solicitou: ${requestedLabel})`,
+      });
+    }
+  }
+
+  // Se veio uma intenção explícita nova diferente da anterior (ex: histórico de aluguel, mas agora "Boa noite, quero vender meu apartamento"),
+  // limpa o perfil comercial do assunto anterior para não misturar com o novo pedido (sem apagar histórico de mensagens!)
+  const explicitCurrentIntent = detectCurrentMessageIntent(text, null, siteContextOverride);
+  if (explicitCurrentIntent && conv.intent && conv.intent !== 'indefinido' && explicitCurrentIntent.intent !== conv.intent) {
+    conv.inFreshTriage = false;
+    conv.offeredSpecialist = false;
+    conv.extractedProfile = {
+      tipoImovel: '',
+      cidade: '',
+      bairro: '',
+      faixaValor: '',
+      quartos: '',
+      garagem: '',
+      formaPagamento: '',
+      prazo: '',
+      finalidadeAvaliacao: '',
+      relacaoImovel: '',
+      codigoImovel: '',
+      tituloImovel: '',
+      linkImovel: '',
+    };
+  } else if (explicitCurrentIntent) {
+    conv.inFreshTriage = false;
   }
 
   // 1. Extrair referência de imóvel e atributos do perfil
@@ -1135,8 +1497,8 @@ export async function processMaluTurn({
     conv.askingForPropertyCode = true;
   }
 
-  // 3. Classificar intenção principal e pipeline/etapa do Kanban
-  const intentInfo = classifyIntentAndRoute(text, conv, exactProperty, config);
+  // 3. Classificar intenção principal e pipeline/etapa do Kanban (priorizando mensagem atual e contexto atual do site)
+  const intentInfo = classifyIntentAndRoute(text, conv, exactProperty, config, siteContextOverride);
 
   // Recalcula compatíveis agora com a intenção definitiva
   if (!exactProperty) {
@@ -1154,35 +1516,82 @@ export async function processMaluTurn({
     matchedProperty: exactProperty,
   });
 
-  // 5. Atualiza etapa no Kanban conforme evolução real (sem regredir para Novo Lead e sem inventar visita/proposta)
+  // 5. Determina coluna exata do Kanban (entrada -> em qualificação -> qualificado -> visita somente se confirmada)
+  const entryColumnByPipeline = {
+    pipe_novo_lead: { id: 'col_novo_lead', name: 'Novos Leads' },
+    pipe_aluguel: { id: 'col_aluguel_novo', name: 'Novo Lead (Aluguel)' },
+    pipe_compra: { id: 'col_compra_novo', name: 'Novo Lead (Compra)' },
+    pipe_venda: { id: 'col_venda_novo', name: 'Novo Proprietário' },
+    pipe_avaliacao: { id: 'col_avaliacao_novo', name: 'Nova Solicitação' },
+  };
+  const qualColumnByIntent = {
+    aluguel_inquilino: { id: 'col_aluguel_qualificacao', name: 'Qualificação (Inquilino)' },
+    aluguel_proprietario: { id: 'col_aluguel_proprietario', name: 'Captação (Proprietário)' },
+    compra: { id: 'col_compra_qualificacao', name: 'Em Qualificação' },
+    venda_proprietario: { id: 'col_venda_qualificacao', name: 'Levantamento do Imóvel' },
+    avaliacao: { id: 'col_avaliacao_triagem', name: 'Triagem (Comercial/Técnica/Judicial)' },
+    suporte_administrativo: { id: 'col_documentacao', name: 'Documentação & Análise' },
+  };
+
   let targetColumnId = intentInfo.columnId;
   let targetColumnName = intentInfo.columnName;
   let nextStageKey = 'NOVO_LEAD';
   let nextStageRank = 0;
 
   if (intentInfo.intent === 'indefinido') {
+    targetColumnId = 'col_novo_lead';
+    targetColumnName = 'Novos Leads';
     nextStageKey = 'NOVO_LEAD';
     nextStageRank = 0;
-  } else if (maturity.level >= 3 && !intentInfo.isAdministrative) {
+  } else if (intentInfo.intent === 'aluguel_proprietario') {
+    // Proprietário querendo disponibilizar imóvel para alugar vai para Captação (Proprietário), nunca para inquilino nem venda
+    targetColumnId = 'col_aluguel_proprietario';
+    targetColumnName = 'Captação (Proprietário)';
+    nextStageKey = maturity.pipelineQualified ? 'QUALIFICADO' : maturity.qualificationStarted ? 'EM_QUALIFICACAO' : 'NOVO_LEAD';
+    nextStageRank = maturity.pipelineQualified ? 2 : maturity.qualificationStarted ? 1 : 0;
+  } else if (maturity.visitConfirmed && !intentInfo.isAdministrative) {
+    // Visita SOMENTE quando efetivamente confirmada!
+    nextStageKey = 'VISITA_CONFIRMADA';
+    nextStageRank = 3;
+    const pipe = MALU_PIPELINES.find((p) => p.id === intentInfo.pipelineId);
+    const visitCol = pipe?.columns.find((c) => /visita|prioritario/i.test(c.name));
+    if (visitCol) {
+      targetColumnId = visitCol.id;
+      targetColumnName = visitCol.name;
+    }
+  } else if (maturity.pipelineQualified && !intentInfo.isAdministrative) {
+    // Qualificado SOMENTE quando cumpriu os critérios mínimos do pipeline
     nextStageKey = 'QUALIFICADO';
     nextStageRank = 2;
     const pipe = MALU_PIPELINES.find((p) => p.id === intentInfo.pipelineId);
-    if (pipe) {
-      const targetCol =
-        maturity.level === 4
-          ? pipe.columns.find((c) => /especialista|prioritario|visita|avaliador/i.test(c.name))
-          : pipe.columns.find((c) => /qualificado|selecao|especialista|triagem/i.test(c.name));
-      if (targetCol) {
-        targetColumnId = targetCol.id;
-        targetColumnName = targetCol.name;
-      }
+    const qualFinalCol =
+      pipe?.columns.find((c) => /qualificado|selecao|especialista|avaliador/i.test(c.name) && !/visita/i.test(c.name)) ||
+      qualColumnByIntent[intentInfo.intent];
+    if (qualFinalCol) {
+      targetColumnId = qualFinalCol.id;
+      targetColumnName = qualFinalCol.name;
+    }
+  } else if (maturity.qualificationStarted || (conv.greeted && !intentInfo.isAdministrative)) {
+    // Em Qualificação quando começou a levantar os dados do perfil
+    nextStageKey = 'EM_QUALIFICACAO';
+    nextStageRank = 1;
+    const qCol = qualColumnByIntent[intentInfo.intent];
+    if (qCol) {
+      targetColumnId = qCol.id;
+      targetColumnName = qCol.name;
     }
   } else {
-    nextStageKey = 'EM_ATENDIMENTO';
-    nextStageRank = 1;
+    // Primeira mensagem já com intenção clara -> coluna de entrada do pipeline correto
+    nextStageKey = 'NOVO_LEAD';
+    nextStageRank = 0;
+    const entryCol = entryColumnByPipeline[intentInfo.pipelineId];
+    if (entryCol) {
+      targetColumnId = entryCol.id;
+      targetColumnName = entryCol.name;
+    }
   }
 
-  // Preserva progressão: nunca retorna um card já avançado para Novo Lead na mesma demanda
+  // Preserva progressão: nunca retorna um card já avançado para Novo Lead no mesmo pipeline
   const prevStageRank = Number(conv.stageRank || 0);
   const samePipeline = conv.pipelineId === intentInfo.pipelineId;
   if (samePipeline && prevStageRank > nextStageRank && conv.columnId) {
@@ -1348,6 +1757,11 @@ export async function processMaluTurn({
   }
   conv.updatedAt = new Date().toISOString();
 
+  // Persiste o card do Kanban diretamente no backend (funciona mesmo com a aba do CRM fechada)
+  const persistedCard = !dryRun
+    ? upsertBackendKanbanCard(store, conv, { isCommercialOpportunity: true })
+    : null;
+
   return {
     skipped: false,
     dryRun,
@@ -1359,12 +1773,14 @@ export async function processMaluTurn({
     compatibleProperties,
     demandRegistered,
     specialistNotification,
+    kanbanCard: persistedCard,
     kanbanUpdate: {
       phone: conv.phone,
       pipelineId: conv.pipelineId,
       pipelineName: conv.pipelineName,
       columnId: conv.columnId,
       columnName: conv.columnName,
+      stageKey: conv.stageKey,
       maturityLevel: conv.maturityLevel,
     },
     conversation: conv,

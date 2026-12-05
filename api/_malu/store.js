@@ -81,6 +81,7 @@ function createEmptyStore() {
     updatedAt: new Date().toISOString(),
     config: getDefaultMaluConfig(),
     conversations: {}, // keyed by normalized phone
+    kanbanCards: [], // persistência real dos cards do Kanban no backend (funciona mesmo com aba fechada)
     siteLeads: {}, // keyed by normalized phone or refCode
     processedMessageIds: {}, // messageId -> timestampMs
     sentBotMessageIds: {}, // messageId -> timestampMs (prevenção de loops)
@@ -315,6 +316,150 @@ export function getOrCreateConversation(store, phone, initialData = {}) {
   }
   conv.updatedAt = new Date().toISOString();
   return conv;
+}
+
+export function upsertBackendKanbanCard(store, conv, { isCommercialOpportunity = true } = {}) {
+  if (!store || !conv || !conv.phone) return null;
+  store.kanbanCards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
+
+  const cleanPhone = normalizePhone(conv.phone);
+  const suffix = cleanPhone.slice(-8);
+  const clientId = `c_wa_${cleanPhone}`;
+  const demandKey = conv.intent || 'indefinido';
+
+  // Localiza card existente para o mesmo cliente (evita duplicidade para a mesma demanda)
+  const existingIdx = store.kanbanCards.findIndex(
+    (card) =>
+      card &&
+      (card.clientId === clientId ||
+        card.id === `k_wa_${suffix}` ||
+        (card.maluPhone && normalizePhone(card.maluPhone).endsWith(suffix)))
+  );
+
+  // Pedidos puramente informativos (só endereço ou retirada de chaves) NÃO criam oportunidade comercial fictícia
+  if (!isCommercialOpportunity && existingIdx === -1) {
+    return null;
+  }
+
+  const propLabel = conv.extractedProfile?.codigoImovel
+    ? `${conv.extractedProfile.codigoImovel}${conv.extractedProfile.tituloImovel ? ` (${conv.extractedProfile.tituloImovel})` : ''}`
+    : conv.extractedProfile?.tipoImovel || 'A definir';
+  const entryTime = conv.createdAt
+    ? new Date(conv.createdAt).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+    : new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  const lastHistory = (conv.messages || [])
+    .slice(-4)
+    .map((m) => `${m.sender === 'contact' ? 'Cliente' : 'Malu'}: ${m.text}`)
+    .join('\n');
+
+  const cardDesc = [
+    `WhatsApp: ${cleanPhone}`,
+    `Origem: ${conv.origin || 'whatsapp'}`,
+    `Entrada: ${entryTime}`,
+    `Pipeline: ${conv.pipelineName || 'Novo Lead / Qualificação'}`,
+    `Demanda: ${demandKey}`,
+    `Imóvel: ${propLabel}`,
+    conv.assignedBroker ? `Corretor: ${conv.assignedBroker}` : null,
+    `Maturidade: Nível ${conv.maturityLevel || 1}`,
+    '',
+    'Histórico recente:',
+    lastHistory,
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+
+  const cardTitle = `${conv.name && conv.name !== 'Cliente' ? conv.name : cleanPhone} - ${conv.pipelineName || 'Novo Lead'}`;
+  const priority = (conv.maturityLevel || 1) >= 4 ? 'Alta' : (conv.maturityLevel || 1) >= 3 ? 'Média' : 'Baixa';
+
+  if (existingIdx === -1) {
+    const newCard = {
+      id: `k_wa_${suffix}`,
+      clientId,
+      maluPhone: cleanPhone,
+      instanceName: store.config?.evolutionInstance || 'araujo-imoveis',
+      demandKey,
+      pipelineId: conv.pipelineId || 'pipe_novo_lead',
+      pipelineName: conv.pipelineName || 'Novo Lead / Qualificação',
+      column: conv.columnId || 'col_novo_lead',
+      columnName: conv.columnName || 'Novos Leads',
+      stageKey: conv.stageKey || 'NOVO_LEAD',
+      stageRank: Number(conv.stageRank || 0),
+      propertyCode: conv.extractedProfile?.codigoImovel || '',
+      assignedBroker: conv.assignedBroker || null,
+      title: cardTitle,
+      desc: cardDesc,
+      priority,
+      date: new Date().toISOString().split('T')[0],
+      manuallyMoved: false,
+      createdAt: conv.createdAt || new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    store.kanbanCards.unshift(newCard);
+    return newCard;
+  }
+
+  // Atualiza o MESMO card existente (preservando alterações manuais, histórico, imóvel e corretor)
+  const existing = store.kanbanCards[existingIdx];
+  const incomingRank = Number(conv.stageRank || 0);
+  const existingRank = Number(existing.stageRank || 0);
+  const movedFromGeneralToSpecific =
+    existing.pipelineId === 'pipe_novo_lead' &&
+    conv.pipelineId &&
+    conv.pipelineId !== 'pipe_novo_lead';
+  const switchedDemandPipeline =
+    isCommercialOpportunity &&
+    conv.pipelineId &&
+    conv.pipelineId !== 'pipe_novo_lead' &&
+    existing.pipelineId !== conv.pipelineId;
+
+  const canAutoMove =
+    !existing.manuallyMoved &&
+    isCommercialOpportunity &&
+    (movedFromGeneralToSpecific || switchedDemandPipeline || incomingRank > existingRank);
+
+  const updated = {
+    ...existing,
+    title: isCommercialOpportunity ? cardTitle : existing.title,
+    desc: cardDesc,
+    demandKey: isCommercialOpportunity && demandKey !== 'indefinido' ? demandKey : existing.demandKey,
+    pipelineId: canAutoMove ? conv.pipelineId : existing.pipelineId,
+    pipelineName: canAutoMove ? conv.pipelineName : existing.pipelineName,
+    column: canAutoMove ? conv.columnId : existing.column,
+    columnName: canAutoMove ? conv.columnName : existing.columnName,
+    stageKey: canAutoMove ? conv.stageKey : existing.stageKey,
+    stageRank: canAutoMove
+      ? (movedFromGeneralToSpecific || switchedDemandPipeline ? incomingRank : Math.max(existingRank, incomingRank))
+      : existingRank,
+    propertyCode: conv.extractedProfile?.codigoImovel || existing.propertyCode || '',
+    assignedBroker: existing.assignedBroker || conv.assignedBroker || null,
+    priority: isCommercialOpportunity ? priority : existing.priority,
+    updatedAt: new Date().toISOString(),
+  };
+
+  store.kanbanCards[existingIdx] = updated;
+  return updated;
+}
+
+export function applyManualKanbanMove(store, { cardId, phone, targetColumn, pipelineId, pipelineName }) {
+  store.kanbanCards = Array.isArray(store.kanbanCards) ? store.kanbanCards : [];
+  const normPhone = normalizePhone(phone || '');
+  const idx = store.kanbanCards.findIndex(
+    (c) =>
+      c &&
+      ((cardId && c.id === cardId) ||
+        (normPhone && c.maluPhone && normalizePhone(c.maluPhone).endsWith(normPhone.slice(-8))))
+  );
+  if (idx === -1) return null;
+  store.kanbanCards[idx] = {
+    ...store.kanbanCards[idx],
+    column: targetColumn || store.kanbanCards[idx].column,
+    pipelineId: pipelineId || store.kanbanCards[idx].pipelineId,
+    pipelineName: pipelineName || store.kanbanCards[idx].pipelineName,
+    manuallyMoved: true,
+    manuallyMovedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  return store.kanbanCards[idx];
 }
 
 export async function fetchLivePropertiesFromCloud() {
