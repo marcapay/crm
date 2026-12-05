@@ -30,7 +30,7 @@ function isSpecificQuestion(text) {
 export function detectKeyPickupOrOfficeQuery(text) {
   const t = norm(text);
   const keyPickup =
-    /(pegar a chave|pegar as chaves|retirar a chave|retirar as chaves|buscar a chave|buscar as chaves|onde pego a chave|posso pegar a chave|retirada de chave|chaves do imovel)/.test(
+    /((pegar|retirar|buscar|pego|retiro|busco)\s+(a\s+|as\s+)?chaves?|onde\s+(pego|pegar|retiro|retirar|busco|buscar)\s+(a\s+|as\s+)?chaves?|retirada\s+de\s+chaves?|chaves?\s+do\s+imovel)/.test(
       t
     );
   const address =

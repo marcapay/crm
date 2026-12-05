@@ -87,6 +87,17 @@ async function run() {
   assert.match(sentPayloads[4].mediaUrl, /escritorio-predio-amarelo\.jpg/);
   console.log('✅ PASS: 1. Retirada de chaves (3 mensagens separadas + pin de localização + foto do prédio, sem transferência)');
 
+  // 1B. "onde pego as chaves" (plural, sem acento/pontuação) -> mesmo fluxo completo
+  await setupMalu(true);
+  const r1b = mockRes();
+  await webhookHandler(evoMsg('5533900000306', 'onde pego as chaves', 'k1b'), r1b);
+  assert.equal(r1b.body.delivered, true);
+  assert.equal(r1b.body.notificationDelivery, null);
+  assert.equal(sentPayloads.length, 5);
+  assert.match(sentPayloads[0].text, /8h às 18h/i);
+  assert.equal(sentPayloads[3].type, 'location');
+  console.log('✅ PASS: 1B. "onde pego as chaves" (plural) aciona fluxo completo de chaves + localização + foto');
+
   // 2. "Qual o endereço?" -> endereço direto (1 mensagem, sem flood e sem transferência)
   await setupMalu(true);
   const r2 = mockRes();
