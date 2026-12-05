@@ -4201,7 +4201,7 @@ const styles = {
   },
   qrCodeWrapper: {
     padding: '0.75rem',
-    background: '#ffffff',
+    background: 'var(--bg-secondary)',
     borderRadius: '6px',
     display: 'flex',
     alignItems: 'center',

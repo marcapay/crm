@@ -3102,7 +3102,7 @@ export default function FichaVisitaTecnica() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
                 <div 
                   onClick={() => setSelectedQrImovel(formData)}
-                  style={{ padding: '0.4rem', backgroundColor: '#fff', borderRadius: '12px', border: '1px solid #cbd5e1', boxShadow: '0 2px 4px rgba(0,0,0,0.2)', cursor: 'pointer' }}
+                  style={{ padding: '0.4rem', backgroundColor: 'var(--bg-secondary)', borderRadius: '12px', border: '1px solid var(--glass-border)', boxShadow: '0 2px 4px rgba(0,0,0,0.2)', cursor: 'pointer' }}
                   title="Clique para ampliar o QR Code"
                 >
                   <img
@@ -3558,7 +3558,7 @@ export default function FichaVisitaTecnica() {
             {/* QR Code Container */}
             <div style={{
               padding: '1.25rem',
-              backgroundColor: '#ffffff',
+              backgroundColor: 'var(--bg-secondary)',
               borderRadius: '16px',
               display: 'inline-block',
               margin: '0 auto 1.25rem',

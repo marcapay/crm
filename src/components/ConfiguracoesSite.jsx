@@ -244,7 +244,7 @@ const getTemplatePreviewStyles = (template, overlayOpacity = 45) => {
           letterSpacing: '-0.02em'
         },
         ctaStyle: {
-          backgroundColor: '#ffffff',
+          backgroundColor: 'var(--bg-secondary)',
           color: '#0f172a',
           borderRadius: '2px',
           fontWeight: '700'
