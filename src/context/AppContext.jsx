@@ -1353,6 +1353,25 @@ export const AppProvider = ({ children }) => {
 
           data.forEach(p => {
             const pCode = (p.code || p.codigoImovel || p.id || '').toUpperCase();
+            if (pCode && existingCodes.has(pCode)) {
+              const cloudImgs = Array.isArray(p.images) ? p.images : [];
+              if (cloudImgs.length > 0 && cloudImgs[0].includes('/imoveis-wm/')) {
+                const idx = list.findIndex(f => (f.codigoImovel || f.code || f.id || '').toUpperCase() === pCode);
+                if (idx >= 0) {
+                  const localFirst = (list[idx].imagensImovel?.[0] || list[idx].fotos?.[0] || list[idx].photo || '');
+                  if (!localFirst.includes('/imoveis-wm/')) {
+                    list[idx] = {
+                      ...list[idx],
+                      imagensImovel: cloudImgs,
+                      fotos: cloudImgs,
+                      images: cloudImgs,
+                      photo: cloudImgs[0],
+                    };
+                    added = true;
+                  }
+                }
+              }
+            }
             if (pCode && !existingCodes.has(pCode)) {
               existingCodes.add(pCode);
               added = true;

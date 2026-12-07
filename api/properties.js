@@ -30,60 +30,60 @@ const CRM_HOST = process.env.NEXT_PUBLIC_CRM_URL || "https://crm.araujoimoveisca
 
 const KNOWN_IMOVEIS_PHOTOS = {
   "IM-0001": [
-    `${CRM_HOST}/imoveis/im-0001/foto_1.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_2.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_3.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_4.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_5.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_6.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_7.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_8.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_9.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_10.jpg`,
-    `${CRM_HOST}/imoveis/im-0001/foto_11.jpg`
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_1.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_2.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_3.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_4.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_5.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_6.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_7.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_8.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_9.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_10.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0001/foto_11.jpg`
   ],
   "IM-0002": [
-    `${CRM_HOST}/imoveis/im-0002/foto_1.jpg`,
-    `${CRM_HOST}/imoveis/im-0002/foto_2.jpg`,
-    `${CRM_HOST}/imoveis/im-0002/foto_3.jpg`,
-    `${CRM_HOST}/imoveis/im-0002/foto_4.jpg`,
-    `${CRM_HOST}/imoveis/im-0002/foto_5.jpg`,
-    `${CRM_HOST}/imoveis/im-0002/foto_6.jpg`,
-    `${CRM_HOST}/imoveis/im-0002/foto_7.jpg`,
-    `${CRM_HOST}/imoveis/im-0002/foto_8.jpg`
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_1.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_2.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_3.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_4.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_5.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_6.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_7.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0002/foto_8.jpg`
   ],
   "IM-0003": [
-    `${CRM_HOST}/imoveis/im-0003/foto_1.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_2.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_3.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_4.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_5.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_6.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_7.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_8.jpg`,
-    `${CRM_HOST}/imoveis/im-0003/foto_9.jpg`
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_1.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_2.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_3.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_4.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_5.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_6.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_7.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_8.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0003/foto_9.jpg`
   ],
   "IM-0004": [
-    `${CRM_HOST}/imoveis/im-0004/foto_1.jpg`,
-    `${CRM_HOST}/imoveis/im-0004/foto_2.jpg`,
-    `${CRM_HOST}/imoveis/im-0004/foto_3.jpg`,
-    `${CRM_HOST}/imoveis/im-0004/foto_4.jpg`,
-    `${CRM_HOST}/imoveis/im-0004/foto_5.jpg`,
-    `${CRM_HOST}/imoveis/im-0004/foto_6.jpg`,
-    `${CRM_HOST}/imoveis/im-0004/foto_7.jpg`
+    `${CRM_HOST}/imoveis-wm/im-0004/foto_1.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0004/foto_2.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0004/foto_3.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0004/foto_4.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0004/foto_5.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0004/foto_6.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0004/foto_7.jpg`
   ],
   "IM-0005": [
-    `${CRM_HOST}/imoveis/im-0005/foto_1.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_2.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_3.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_4.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_5.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_6.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_7.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_8.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_9.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_10.jpg`,
-    `${CRM_HOST}/imoveis/im-0005/foto_11.jpg`
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_1.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_2.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_3.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_4.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_5.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_6.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_7.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_8.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_9.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_10.jpg`,
+    `${CRM_HOST}/imoveis-wm/im-0005/foto_11.jpg`
   ]
 };
 
@@ -142,7 +142,7 @@ async function sanitizeImagesArray(rawImages, fallbackList = [], code = '') {
   const knownPhotos = KNOWN_IMOVEIS_PHOTOS[cleanCode];
 
   const arr = Array.isArray(rawImages) ? rawImages.filter(Boolean) : [];
-  
+
   // Se não tiver fotos ou se tiver apenas a imagem genérica de fallback, usa as fotos reais do imóvel
   const isOnlyGeneric = arr.length === 0 || arr.every(img => typeof img === 'string' && (img.includes('photo-1522708323590') || img.includes('photo-1560518883') || img.includes('photo-1600596542815')));
   if (isOnlyGeneric && knownPhotos && knownPhotos.length > 0) {
@@ -353,8 +353,17 @@ export default async function handler(req, res) {
         };
         if (known && known.length > 0) {
           const imgs = Array.isArray(p.images) ? p.images : [];
-          const hasOnlyGeneric = imgs.length === 0 || imgs.every(url => typeof url === 'string' && (url.includes('photo-1522708323590') || url.includes('photo-1560518883') || url.includes('photo-1600596542815')));
-          if (hasOnlyGeneric) {
+          const hasLegacyBlueOrGeneric =
+            imgs.length === 0 ||
+            imgs.every(url =>
+              typeof url === 'string' && (
+                url.includes('photo-1522708323590') ||
+                url.includes('photo-1560518883') ||
+                url.includes('photo-1600596542815') ||
+                url.includes('/imoveis/im-')
+              )
+            );
+          if (hasLegacyBlueOrGeneric) {
             return {
               ...normalizedProp,
               images: known
@@ -507,8 +516,8 @@ export default async function handler(req, res) {
         const isSearchLog = rawBody.action === 'log_site_search';
 
         const tipo = incoming.tipo || incoming.type || 'Todos';
-        const tiposArray = Array.isArray(incoming.tiposImovel) 
-          ? incoming.tiposImovel 
+        const tiposArray = Array.isArray(incoming.tiposImovel)
+          ? incoming.tiposImovel
           : (tipo && tipo !== 'Todos' ? [tipo] : []);
 
         const bairro = incoming.bairro || incoming.neighborhood || 'Todos';
@@ -555,7 +564,7 @@ export default async function handler(req, res) {
           caracteristicasDesejaveis: incoming.caracteristicasDesejaveis || [],
           urgencia: incoming.urgencia || (isSearchLog ? 'imediata' : '15_dias'),
           finalidade: transacao,
-          observacoes: incoming.observacoes || (isSearchLog 
+          observacoes: incoming.observacoes || (isSearchLog
             ? `Pesquisa no site www.araujoimoveiscaratinga.com.br: Finalidade: ${transacao.toUpperCase()} | Tipo: ${tipo} | Bairro: ${bairro} | Valor Máx: ${valorMax ? 'R$ ' + Number(valorMax).toLocaleString('pt-BR') : 'Sem teto'} | Quartos: ${quartos ? quartos + '+' : 'Indiferente'} | Vagas: ${vagas ? vagas + '+' : 'Indiferente'}`
             : 'Cliente solicitou contato e busca personalizada via site oficial www.araujoimoveiscaratinga.com.br'
           ),
@@ -603,11 +612,11 @@ export default async function handler(req, res) {
 
       // 4. Fluxo padrão de sincronização de imóveis publicados no site
       const isFullBatch = Array.isArray(rawBody) && rawBody.length > 1;
-      const rawList = Array.isArray(rawBody) 
-        ? rawBody 
-        : (rawBody?.properties && Array.isArray(rawBody.properties) 
-            ? rawBody.properties 
-            : (rawBody?.id ? [rawBody] : null));
+      const rawList = Array.isArray(rawBody)
+        ? rawBody
+        : (rawBody?.properties && Array.isArray(rawBody.properties)
+          ? rawBody.properties
+          : (rawBody?.id ? [rawBody] : null));
 
       if (!rawList) {
         return res.status(400).json({ error: 'Body must be a property object or an array of properties' });
@@ -615,7 +624,7 @@ export default async function handler(req, res) {
 
       const sanitizedIncoming = (await Promise.all(rawList.map(sanitizeProperty))).filter(Boolean);
       const cloudData = await fetchFullCloudData();
-      
+
       let mergedList = [];
       const currentList = cloudData.list || [];
       const map = new Map();
@@ -627,7 +636,7 @@ export default async function handler(req, res) {
         map.set(inc.id, inc);
         if (inc.code) map.set(inc.code, inc);
       }
-      
+
       const unique = [];
       const seenIds = new Set();
       for (const item of map.values()) {

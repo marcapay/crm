@@ -538,17 +538,26 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
     }
   };
 
-  // Reapply watermark to existing photos
+  // Reapply watermark to existing photos (uses clean originals when available to avoid double-stamping)
   const handleReapplyWatermarks = async () => {
     const currentPhotos = formData.fotos || [];
     if (currentPhotos.length === 0) return;
 
+    const code = String(formData.codigo || imovelToEdit?.codigoImovel || imovelToEdit?.code || '').trim().toUpperCase();
+    const cleanKnownOriginals = code
+      ? getKnownImovelPhotos(code, formData.tipo).map(u => String(u).replace('/imoveis-wm/', '/imoveis/'))
+      : [];
+    const sourcePhotos =
+      cleanKnownOriginals.length > 0 && cleanKnownOriginals[0].startsWith('/imoveis/')
+        ? cleanKnownOriginals
+        : currentPhotos;
+
     setIsWatermarking(true);
-    setWatermarkProgress({ current: 0, total: currentPhotos.length });
+    setWatermarkProgress({ current: 0, total: sourcePhotos.length });
 
     try {
       const reprocessed = await applyWatermarkToMultipleImages(
-        currentPhotos,
+        sourcePhotos,
         watermarkConfig,
         (curr, tot) => setWatermarkProgress({ current: curr, total: tot })
       );
@@ -2157,9 +2166,9 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
                   <span style={{ color: 'var(--text-tertiary)' }}>Intensidade:</span>
                   <div style={{ display: 'flex', gap: '0.25rem' }}>
                     {[
-                      { val: 0.30, label: 'Discreta' },
-                      { val: 0.45, label: 'Média (45%)' },
-                      { val: 0.65, label: 'Marcante' }
+                      { val: 0.20, label: 'Discreta' },
+                      { val: 0.34, label: 'Média' },
+                      { val: 0.50, label: 'Marcante' }
                     ].map(op => (
                       <button
                         key={op.label}
@@ -2170,10 +2179,10 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
                           borderRadius: '4px',
                           fontSize: '0.75rem',
                           cursor: 'pointer',
-                          background: Math.abs(watermarkConfig.opacity - op.val) < 0.05 ? 'var(--text-primary)' : 'var(--glass-highlight)',
-                          color: Math.abs(watermarkConfig.opacity - op.val) < 0.05 ? 'var(--bg-primary)' : 'var(--text-secondary)',
+                          background: Math.abs(watermarkConfig.opacity - op.val) < 0.04 ? 'var(--text-primary)' : 'var(--glass-highlight)',
+                          color: Math.abs(watermarkConfig.opacity - op.val) < 0.04 ? 'var(--bg-primary)' : 'var(--text-secondary)',
                           border: '1px solid var(--glass-border)',
-                          fontWeight: Math.abs(watermarkConfig.opacity - op.val) < 0.05 ? '600' : '400'
+                          fontWeight: Math.abs(watermarkConfig.opacity - op.val) < 0.04 ? '600' : '400'
                         }}
                       >
                         {op.label}

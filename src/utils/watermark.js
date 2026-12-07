@@ -6,10 +6,10 @@
 export const DEFAULT_WATERMARK_CONFIG = {
   enabled: true,
   position: 'center', // 'center' | 'bottom-right' | 'both'
-  opacity: 0.45,       // 0.2 a 0.8
+  opacity: 0.20,       // Discreta (0.20) | Média (0.34) | Marcante (0.50)
   includeText: true,
   footerText: 'Araújo Imóveis • araujoimoveiscaratinga.com.br',
-  quality: 0.78,
+  quality: 0.82,
   maxWidth: 1200
 };
 
@@ -59,7 +59,7 @@ export async function compressImageForStorage(imageSrc, maxDim = 850, quality = 
 
 export function getWatermarkSettings() {
   try {
-    const saved = localStorage.getItem('araujo_watermark_settings');
+    const saved = localStorage.getItem('araujo_watermark_settings_v2');
     if (saved) {
       return { ...DEFAULT_WATERMARK_CONFIG, ...JSON.parse(saved) };
     }
@@ -73,11 +73,34 @@ export function saveWatermarkSettings(newSettings) {
   try {
     const current = getWatermarkSettings();
     const updated = { ...current, ...newSettings };
-    localStorage.setItem('araujo_watermark_settings', JSON.stringify(updated));
+    localStorage.setItem('araujo_watermark_settings_v2', JSON.stringify(updated));
     return updated;
   } catch (err) {
     console.warn('Erro ao salvar configurações de marca dágua:', err);
     return newSettings;
+  }
+}
+
+/**
+ * Converte a logo azul da Araújo Imóveis em branco monocromático transparente
+ * (preservando exatamente a transparência/recorte do PNG original, sem cor azul)
+ */
+function createMonochromeWhiteLogo(logoImg) {
+  if (!logoImg || !logoImg.width || !logoImg.height) return null;
+  try {
+    const off = document.createElement('canvas');
+    off.width = logoImg.naturalWidth || logoImg.width;
+    off.height = logoImg.naturalHeight || logoImg.height;
+    const octx = off.getContext('2d');
+    if (!octx) return logoImg;
+    octx.drawImage(logoImg, 0, 0, off.width, off.height);
+    octx.globalCompositeOperation = 'source-in';
+    octx.fillStyle = '#ffffff';
+    octx.fillRect(0, 0, off.width, off.height);
+    octx.globalCompositeOperation = 'source-over';
+    return off;
+  } catch (err) {
+    return logoImg;
   }
 }
 
@@ -134,13 +157,15 @@ export async function applyWatermarkToImage(imageSrc, customOptions = {}) {
         logo.crossOrigin = 'anonymous';
 
         const renderWatermarks = (logoImg) => {
+          const whiteLogoCanvas = logoImg ? createMonochromeWhiteLogo(logoImg) : null;
           const logoAspect = (logoImg && logoImg.width && logoImg.height) 
             ? (logoImg.width / logoImg.height) 
             : (1024 / 679);
 
           const { position, opacity, includeText, footerText } = options;
+          const clampedOpacity = Math.min(Math.max(Number(opacity) || 0.20, 0.08), 0.70);
 
-          // Marca d'água Central (estilo portal imobiliário seguro)
+          // Marca d'água Central (branca translúcida/transparente, sem azul)
           if (position === 'center' || position === 'both') {
             ctx.save();
             const centerTargetWidth = Math.min(targetWidth * 0.48, (targetHeight * 0.48) * logoAspect);
@@ -148,67 +173,51 @@ export async function applyWatermarkToImage(imageSrc, customOptions = {}) {
             const x = (targetWidth - centerTargetWidth) / 2;
             const y = (targetHeight - centerTargetHeight) / 2;
 
-            ctx.globalAlpha = Math.min(Math.max(opacity, 0.15), 0.85);
-            ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-            ctx.shadowBlur = Math.max(6, targetWidth * 0.008);
+            ctx.globalAlpha = clampedOpacity;
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+            ctx.shadowBlur = Math.max(3, targetWidth * 0.003);
             ctx.shadowOffsetX = 0;
-            ctx.shadowOffsetY = 2;
+            ctx.shadowOffsetY = 1;
 
-            if (logoImg) {
-              ctx.drawImage(logoImg, x, y, centerTargetWidth, centerTargetHeight);
+            if (whiteLogoCanvas) {
+              ctx.drawImage(whiteLogoCanvas, x, y, centerTargetWidth, centerTargetHeight);
             } else {
               drawVectorLogoFallback(ctx, x, y, centerTargetWidth, centerTargetHeight);
             }
             ctx.restore();
           }
 
-          // Marca d'água Canto Inferior Direito (estilo assinatura de catálogo)
+          // Marca d'água Canto Inferior Direito (branca translúcida suave)
           if (position === 'bottom-right' || position === 'both') {
             ctx.save();
-            const cornerTargetWidth = Math.min(targetWidth * 0.26, 280);
+            const cornerTargetWidth = Math.min(targetWidth * 0.24, 260);
             const cornerTargetHeight = cornerTargetWidth / logoAspect;
             const margin = Math.max(16, targetWidth * 0.025);
             const x = targetWidth - cornerTargetWidth - margin;
             const y = targetHeight - cornerTargetHeight - margin;
 
-            // Fundo escuro sutil e arredondado para garantir contraste em qualquer parede/piso
-            const bgPad = Math.max(6, targetWidth * 0.008);
-            ctx.save();
-            ctx.fillStyle = 'rgba(8, 9, 13, 0.60)';
-            const rx = x - bgPad;
-            const ry = y - bgPad;
-            const rw = cornerTargetWidth + (bgPad * 2);
-            const rh = cornerTargetHeight + (bgPad * 2);
-            const radius = 6;
-            if (ctx.roundRect) {
-              ctx.beginPath();
-              ctx.roundRect(rx, ry, rw, rh, radius);
-              ctx.fill();
-            } else {
-              ctx.fillRect(rx, ry, rw, rh);
-            }
-            ctx.restore();
+            ctx.globalAlpha = Math.min(clampedOpacity + 0.14, 0.55);
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.25)';
+            ctx.shadowBlur = 3;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 1;
 
-            ctx.globalAlpha = position === 'both' ? 0.90 : Math.min(opacity + 0.35, 0.95);
-            ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-            ctx.shadowBlur = 6;
-
-            if (logoImg) {
-              ctx.drawImage(logoImg, x, y, cornerTargetWidth, cornerTargetHeight);
+            if (whiteLogoCanvas) {
+              ctx.drawImage(whiteLogoCanvas, x, y, cornerTargetWidth, cornerTargetHeight);
             } else {
               drawVectorLogoFallback(ctx, x, y, cornerTargetWidth, cornerTargetHeight);
             }
             ctx.restore();
           }
 
-          // Linha de rodapé opcional discreta
+          // Linha de rodapé opcional discreta e translúcida
           if (includeText && footerText) {
             ctx.save();
             const fontSize = Math.max(11, Math.round(targetWidth * 0.015));
             ctx.font = `600 ${fontSize}px Inter, sans-serif`;
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-            ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-            ctx.shadowBlur = 4;
+            ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(clampedOpacity + 0.25, 0.65).toFixed(2)})`;
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+            ctx.shadowBlur = 2;
             ctx.shadowOffsetX = 0;
             ctx.shadowOffsetY = 1;
             ctx.textAlign = 'left';
@@ -218,7 +227,7 @@ export async function applyWatermarkToImage(imageSrc, customOptions = {}) {
             ctx.restore();
           }
 
-          const outputQuality = options.quality || 0.92;
+          const outputQuality = options.quality || 0.88;
           resolve(canvas.toDataURL('image/jpeg', outputQuality));
         };
 
