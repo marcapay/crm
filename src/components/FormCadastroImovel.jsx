@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import ModalPreenchimentoIA from './ModalPreenchimentoIA';
 import { savePhotosToIndexedDB, getPhotosFromIndexedDB } from '../utils/imageStorage';
@@ -489,6 +489,9 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
     }
   };
 
+  // Mapa de fotos originais limpas (em memória) para evitar dupla marca d'água sem apagar fotos recém-enviadas
+  const rawOriginalsMapRef = useRef(new Map());
+
   // Photo upload with automatic Araújo Imóveis watermark
   const handlePhotoUpload = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -518,6 +521,12 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
         );
       }
 
+      processedUrls.forEach((proc, idx) => {
+        if (proc && rawDataUrls[idx]) {
+          rawOriginalsMapRef.current.set(proc, rawDataUrls[idx]);
+        }
+      });
+
       setFormData(prev => ({
         ...prev,
         fotos: [...(prev.fotos || []), ...processedUrls]
@@ -538,19 +547,21 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
     }
   };
 
-  // Reapply watermark to existing photos (uses clean originals when available to avoid double-stamping)
+  // Reapply watermark to existing photos PRESERVING todas as fotos da lista (inclusive recém-adicionadas)
   const handleReapplyWatermarks = async () => {
     const currentPhotos = formData.fotos || [];
     if (currentPhotos.length === 0) return;
 
-    const code = String(formData.codigo || imovelToEdit?.codigoImovel || imovelToEdit?.code || '').trim().toUpperCase();
-    const cleanKnownOriginals = code
-      ? getKnownImovelPhotos(code, formData.tipo).map(u => String(u).replace('/imoveis-wm/', '/imoveis/'))
-      : [];
-    const sourcePhotos =
-      cleanKnownOriginals.length > 0 && cleanKnownOriginals[0].startsWith('/imoveis/')
-        ? cleanKnownOriginals
-        : currentPhotos;
+    const sourcePhotos = currentPhotos.map(src => {
+      if (typeof src !== 'string') return src;
+      if (rawOriginalsMapRef.current.has(src)) {
+        return rawOriginalsMapRef.current.get(src);
+      }
+      if (src.includes('/imoveis-wm/')) {
+        return src.replace('/imoveis-wm/', '/imoveis/');
+      }
+      return src;
+    });
 
     setIsWatermarking(true);
     setWatermarkProgress({ current: 0, total: sourcePhotos.length });
@@ -561,6 +572,12 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
         watermarkConfig,
         (curr, tot) => setWatermarkProgress({ current: curr, total: tot })
       );
+
+      reprocessed.forEach((proc, idx) => {
+        if (proc && sourcePhotos[idx]) {
+          rawOriginalsMapRef.current.set(proc, sourcePhotos[idx]);
+        }
+      });
 
       setFormData(prev => ({
         ...prev,
@@ -795,16 +812,48 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       'Atendimento Exclusivo Araújo Imóveis'
     ].filter(Boolean);
 
-    // Comprime fotos para armazenamento seguro e leve no navegador sem estourar o LocalStorage
+    // Comprime e hospeda cada foto nova individualmente no CDN (/api/upload-image) para nunca exceder o limite da Vercel nem sumir no localStorage
+    const CRM_PUBLIC_HOST = 'https://crm.araujoimoveiscaratinga.com.br';
     let cleanFotos = [];
     if (Array.isArray(formData.fotos) && formData.fotos.length > 0) {
-      try {
-        cleanFotos = await Promise.all(
-          formData.fotos.slice(0, 8).map(photo => compressImageForStorage(photo, 1000, 0.75))
-        );
-      } catch (err) {
-        cleanFotos = formData.fotos.slice(0, 8);
-      }
+      const photosToProcess = formData.fotos.slice(0, 20).filter(Boolean);
+      cleanFotos = await Promise.all(
+        photosToProcess.map(async (photo) => {
+          if (typeof photo !== 'string') return null;
+          if (photo.startsWith('http://') || photo.startsWith('https://')) {
+            return photo;
+          }
+          if (photo.startsWith('/imoveis-wm/') || photo.startsWith('/imoveis/')) {
+            return `${CRM_PUBLIC_HOST}${photo}`;
+          }
+          if (photo.startsWith('data:image/')) {
+            let compressed = photo;
+            try {
+              compressed = await compressImageForStorage(photo, 1200, 0.80);
+            } catch (err) {
+              compressed = photo;
+            }
+            try {
+              const upRes = await fetch('/api/upload-image', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: compressed })
+              });
+              if (upRes.ok) {
+                const upJson = await upRes.json();
+                if (upJson?.url && (upJson.url.startsWith('http://') || upJson.url.startsWith('https://'))) {
+                  return upJson.url;
+                }
+              }
+            } catch (uploadErr) {
+              console.warn('Falha ao subir foto individual para CDN, mantendo comprimida:', uploadErr);
+            }
+            return compressed;
+          }
+          return photo;
+        })
+      );
+      cleanFotos = cleanFotos.filter(Boolean);
     }
     const mainPhoto = cleanFotos[0] || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&auto=format&fit=crop';
 
@@ -890,7 +939,20 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(propPayload)
         });
-        if (siteRes.ok) sitePublished = true;
+        if (siteRes.ok) {
+          sitePublished = true;
+          const siteJson = await siteRes.json().catch(() => null);
+          const savedFromCloud = Array.isArray(siteJson?.properties)
+            ? siteJson.properties.find(p => p && (p.id === propPayload.id || String(p.code || '').toUpperCase() === cleanCode))
+            : null;
+          if (savedFromCloud && Array.isArray(savedFromCloud.images) && savedFromCloud.images.length > 0) {
+            cleanFotos = savedFromCloud.images;
+            newProperty.photo = cleanFotos[0];
+            newProperty.images = cleanFotos;
+            newProperty.fotos = cleanFotos;
+            newProperty.details = { ...cleanDetails, fotos: cleanFotos.slice(0, 6) };
+          }
+        }
       } catch (err) {
         console.warn("Erro ao postar imóvel no site oficial:", err);
       }
@@ -979,13 +1041,13 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       imagensImovel: cleanFotos,
       fotos: cleanFotos,
       images: cleanFotos,
-      photo: mainPhoto,
+      photo: cleanFotos[0] || mainPhoto,
       publicarNoSite: formData.publicarNoSite !== false,
       chaveNaImobiliaria: Boolean(formData.chaveNaImobiliaria),
       corretorResponsavel: profile?.name || 'Araújo Imóveis',
       origemCadastroImovel: true,
       origemCaptacao: imovelToEdit?.origemCaptacao || 'Cadastro Completo de Imóvel',
-      details: cleanDetails,
+      details: { ...cleanDetails, fotos: cleanFotos.slice(0, 8) },
       createdAt: imovelToEdit?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };

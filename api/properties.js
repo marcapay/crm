@@ -158,7 +158,7 @@ async function sanitizeImagesArray(rawImages, fallbackList = [], code = '') {
         }
         return img;
       }
-      if (img.startsWith('/imoveis/') || img.startsWith('imoveis/')) {
+      if (img.startsWith('/imoveis/') || img.startsWith('imoveis/') || img.startsWith('/imoveis-wm/') || img.startsWith('imoveis-wm/')) {
         const cleanPath = img.startsWith('/') ? img : `/${img}`;
         return `${CRM_HOST}${cleanPath}`;
       }
@@ -220,7 +220,8 @@ async function sanitizeProperty(prop) {
     finalidadeImovel: prop.finalidadeImovel || (String(prop.transaction || '').toLowerCase() === 'comprar' ? 'Para venda' : 'Para locação'),
     origemCadastroImovel: Boolean(prop.origemCadastroImovel),
     details: prop.details || null,
-    createdAt: prop.createdAt || new Date().toISOString()
+    createdAt: prop.createdAt || new Date().toISOString(),
+    updatedAt: prop.updatedAt || new Date().toISOString()
   };
 }
 

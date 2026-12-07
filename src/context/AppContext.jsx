@@ -1345,36 +1345,51 @@ export const AppProvider = ({ children }) => {
           }
         });
 
-        // 3. Garante que fichasVisita receba os imóveis cadastrados para a Carteira de Imóveis
+        // 3. Garante que fichasVisita fique 100% sincronizado com os imóveis publicados na nuvem (mesmas fotos e ordem do site)
         setFichasVisita(prev => {
           const list = Array.isArray(prev) ? [...prev] : [];
           const existingCodes = new Set(list.map(f => (f.codigoImovel || f.code || f.id || '').toUpperCase()));
-          let added = false;
+          let changed = false;
 
           data.forEach(p => {
             const pCode = (p.code || p.codigoImovel || p.id || '').toUpperCase();
             if (pCode && existingCodes.has(pCode)) {
-              const cloudImgs = Array.isArray(p.images) ? p.images : [];
-              if (cloudImgs.length > 0 && cloudImgs[0].includes('/imoveis-wm/')) {
-                const idx = list.findIndex(f => (f.codigoImovel || f.code || f.id || '').toUpperCase() === pCode);
-                if (idx >= 0) {
-                  const localFirst = (list[idx].imagensImovel?.[0] || list[idx].fotos?.[0] || list[idx].photo || '');
-                  if (!localFirst.includes('/imoveis-wm/')) {
-                    list[idx] = {
-                      ...list[idx],
-                      imagensImovel: cloudImgs,
-                      fotos: cloudImgs,
-                      images: cloudImgs,
-                      photo: cloudImgs[0],
-                    };
-                    added = true;
-                  }
+              const cloudImgs = Array.isArray(p.images) ? p.images.filter(Boolean) : [];
+              const idx = list.findIndex(f => (f.codigoImovel || f.code || f.id || '').toUpperCase() === pCode);
+              if (idx >= 0 && cloudImgs.length > 0) {
+                const localItem = list[idx];
+                const localTs = localItem.updatedAt ? Date.parse(localItem.updatedAt) : 0;
+                const cloudTs = p.updatedAt ? Date.parse(p.updatedAt) : 0;
+                const localJustSaved = localTs > 0 && (Date.now() - localTs < 15000);
+                const localImgs = Array.isArray(localItem.imagensImovel) && localItem.imagensImovel.length > 0
+                  ? localItem.imagensImovel
+                  : (Array.isArray(localItem.fotos) ? localItem.fotos : []);
+                const imagesDiffer =
+                  localImgs.length !== cloudImgs.length ||
+                  localImgs.some((u, i) => u !== cloudImgs[i]);
+
+                // Sincroniza fotos/dados da nuvem sempre que a nuvem for mais recente ou igual (nunca atropelando um salvamento acabado de fazer)
+                if (!localJustSaved && imagesDiffer && (!localTs || !cloudTs || cloudTs >= localTs)) {
+                  list[idx] = {
+                    ...localItem,
+                    tituloImovel: p.title || localItem.tituloImovel,
+                    title: p.title || localItem.title,
+                    valorImovel: Number(p.price || localItem.valorImovel || 0),
+                    statusComercial: p.statusComercial || p.status || localItem.statusComercial,
+                    chaveNaImobiliaria: typeof p.chaveNaImobiliaria === 'boolean' ? p.chaveNaImobiliaria : localItem.chaveNaImobiliaria,
+                    imagensImovel: cloudImgs,
+                    fotos: cloudImgs,
+                    images: cloudImgs,
+                    photo: cloudImgs[0],
+                    updatedAt: p.updatedAt || localItem.updatedAt,
+                  };
+                  changed = true;
                 }
               }
             }
             if (pCode && !existingCodes.has(pCode)) {
               existingCodes.add(pCode);
-              added = true;
+              changed = true;
               list.push({
                 id: p.fichaId || `ficha_${pCode.toLowerCase()}`,
                 codigoImovel: p.code || pCode,
@@ -1410,19 +1425,22 @@ export const AppProvider = ({ children }) => {
                 descricaoGeral: p.description || '',
                 imagensImovel: Array.isArray(p.images) ? p.images : [],
                 fotos: Array.isArray(p.images) ? p.images : [],
+                images: Array.isArray(p.images) ? p.images : [],
                 photo: (Array.isArray(p.images) && p.images[0]) || '',
                 publicarNoSite: p.publicarNoSite !== false,
                 chaveNaImobiliaria: Boolean(p.chaveNaImobiliaria),
                 corretorResponsavel: p.corretorResponsavel || 'Marcelo',
                 origemCadastroImovel: true,
-                createdAt: p.createdAt || new Date().toISOString()
+                createdAt: p.createdAt || new Date().toISOString(),
+                updatedAt: p.updatedAt || p.createdAt || new Date().toISOString()
               });
             }
           });
 
-          if (added) {
+          if (changed) {
             try {
               localStorage.setItem('crmbase_fichas_visita', JSON.stringify(list));
+              localStorage.setItem('araujo_fichas_visita', JSON.stringify(list));
             } catch (e) {}
             return list;
           }
@@ -1443,31 +1461,8 @@ export const AppProvider = ({ children }) => {
     };
   }, []);
 
-  // Auto-sync properties from fichas de visita to cloud API for the official website
-  useEffect(() => {
-    const syncPropsToCloud = async () => {
-      try {
-        if (!hasLoadedCloudPropertiesRef.current) return;
-        if (!Array.isArray(fichasVisita) || fichasVisita.length === 0) return;
-        const activeProps = fichasVisita
-          .filter(f => f && f.publicarNoSite === true && f.status !== 'Cancelado')
-          .map(convertFichaToProperty)
-          .filter(Boolean);
-
-        if (activeProps.length > 0) {
-          await fetch('/api/properties', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(activeProps)
-          });
-        }
-      } catch (err) {
-        console.error("Cloud properties sync error:", err);
-      }
-    };
-
-    syncPropsToCloud();
-  }, [fichasVisita]);
+  // Nota: a sincronização com o site oficial ocorre explicitamente ao salvar/editar/excluir um imóvel
+  // (evitando que abas antigas sobrescrevam a nuvem automaticamente em segundo plano).
 
   // Fetch provisional/new fichas submitted by clients on the official website (www.araujoimoveiscaratinga.com.br/anunciar)
   useEffect(() => {
