@@ -2404,38 +2404,6 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                         style={styles.checkboxInput}
                       />
                     </div>
-
-                    {/* Destino de Notificações (Especialista / Marcelo) — Configurável sem fixar no código */}
-                    <div style={{ borderTop: '1px solid var(--glass-border)', paddingTop: '1rem', display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                      <span style={{ ...styles.inputLabel, display: 'block' }}>Notificação ao Especialista (WhatsApp)</span>
-                      <input
-                        type="text"
-                        className="input-field"
-                        value={maluSpecialistName}
-                        onChange={e => setMaluSpecialistName(e.target.value)}
-                        placeholder="Nome do responsável (Ex: Marcelo)"
-                        style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.8125rem' }}
-                      />
-                      <input
-                        type="text"
-                        className="input-field"
-                        value={maluSpecialistPhone}
-                        onChange={e => setMaluSpecialistPhone(e.target.value)}
-                        placeholder="5533999999999 (DDI+DDD+Número)"
-                        style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', fontSize: '0.8125rem' }}
-                      />
-                      <div style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', lineHeight: '1.35' }}>
-                        <strong>Webhook Evolution (Direto):</strong><br />
-                        <code style={{ wordBreak: 'break-all', color: 'var(--accent-cyan)' }}>{maluWebhookUrl}</code>
-                        {maluHealth && (
-                          <div style={{ marginTop: '0.35rem' }}>
-                            OpenAI Backend: <strong>{maluHealth.openaiConfigured ? 'Configurada' : 'Pendente'}</strong> ·
-                            Evolution: <strong>{maluHealth.evolution?.connected ? 'Conectada' : (maluHealth.evolution?.state || 'Offline')}</strong> ·
-                            Fila falhas: <strong>{maluHealth.queue?.failed || 0}</strong>
-                          </div>
-                        )}
-                      </div>
-                    </div>
                   </div>
                 </div>
               )}
