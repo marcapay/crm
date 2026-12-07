@@ -54,7 +54,17 @@ export default function Clientes() {
       c.origem === 'whatsapp'
     );
     const isGroup = Boolean(c.isGroup || (c.jid && String(c.jid).includes('@g.us')));
-    if (!isFromWhatsApp || isGroup) return false;
+    const phoneDigits = String(c.phone || '').replace(/\D/g, '');
+    const isSimulatorTest = Boolean(
+      c.isSimulator ||
+      c.id === 'client_teste_agente' ||
+      c.origem === 'simulador' ||
+      c.origem === 'site_simulador' ||
+      phoneDigits === '5533900000000' ||
+      phoneDigits === '5533900009999' ||
+      String(c.name || '').toLowerCase().includes('cliente teste (simulador)')
+    );
+    if (!isFromWhatsApp || isGroup || isSimulatorTest) return false;
     const q = searchQuery.toLowerCase();
     const matchesSearch = (c.name || '').toLowerCase().includes(q) ||
                           (c.email || '').toLowerCase().includes(q) ||

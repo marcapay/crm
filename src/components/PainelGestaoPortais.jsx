@@ -986,23 +986,11 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
     return Boolean(c.isGroup || jid.endsWith('@g.us') || (phoneDigits.startsWith('120363') && phoneDigits.length >= 15));
   };
 
+  // Clientes exibe exclusivamente Proprietários e Inquilinos cadastrados no Portal/Sistema
+  // (nunca importa automaticamente leads/contatos crus do WhatsApp ou testes do simulador)
   const allUsers = [
     ...(systemUsers || []),
-    ...(portalUsers || []),
-    ...(clients || [])
-      .filter(c => c && !c.removedFromClientes && !isWhatsappGroupClient(c))
-      .map(c => ({
-        id: c.id,
-        name: c.name || c.nome || 'Cliente CRM',
-        email: c.email || `${c.id}@portal.com`,
-        role: (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('inquilino') ? 'inquilino' : 
-              (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('proprietario') ? 'proprietario' : (c.role || 'proprietario'),
-        phone: c.phone || c.telefone || '',
-        cpf: c.cpf || '',
-        rg: c.rg || '',
-        address: c.address || '',
-        password: c.password || '123456'
-      }))
+    ...(portalUsers || [])
   ].filter(u => !isClientEntryDeleted(u));
   const uniqueUsers = [];
   const seenMap = new Map();

@@ -6263,13 +6263,27 @@ ${fullSearchContext.substring(0, 4000)}
           return { colId: entryCol.id, pipeName: entryPipe ? entryPipe.name : 'Novo Lead / Qualificação' };
         };
 
-        const realConvs = convs.filter(c => {
-          const p = String(c.phone || '').replace(/\D/g, '');
-          return p && p !== '5533900000000' && p !== '5533900000099';
-        });
-        const realBackendCards = backendCards.filter(card => {
-          const p = String(card.maluPhone || '').replace(/\D/g, '');
-          return p && p !== '5533900000000' && p !== '5533900000099';
+        const isSimPhoneOrOrigin = (phoneVal, origVal, isSimFlag) => {
+          const p = String(phoneVal || '').replace(/\D/g, '');
+          const orig = String(origVal || '').toLowerCase();
+          return Boolean(
+            isSimFlag ||
+            orig === 'simulador' ||
+            orig === 'site_simulador' ||
+            !p ||
+            p === '5533900000000' ||
+            p === '5533900000099' ||
+            p === '5533900009999'
+          );
+        };
+
+        const realConvs = convs.filter(c => !isSimPhoneOrOrigin(c.phone, c.origin, c.isSimulator));
+        const realBackendCards = backendCards.filter(card => !isSimPhoneOrOrigin(card.maluPhone, card.origin, card.isSimulator));
+
+        // Remove eventuais contatos residuais do simulador que tenham sido gravados em clients
+        setClients(prev => {
+          const filtered = (prev || []).filter(c => !c || !isSimPhoneOrOrigin(c.phone, c.origem || c.origin, c.isSimulator));
+          return filtered.length !== (prev || []).length ? filtered : prev;
         });
 
         // 1. Garantir cadastro imediato sem duplicidade em clients (com instanceName compatível com filtro do Kanban)

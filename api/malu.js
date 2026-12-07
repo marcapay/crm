@@ -59,9 +59,23 @@ export default async function handler(req, res) {
         if (movedWaiting.length > 0) {
           await saveMaluStore(store);
         }
-        const list = Object.values(store.conversations || {}).sort(
-          (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-        );
+        const isSimulatorConv = (c) => {
+          if (!c) return true;
+          const orig = String(c.origin || '').toLowerCase();
+          const phone = String(c.phone || '').replace(/\D/g, '');
+          return Boolean(
+            c.isSimulator ||
+            orig === 'simulador' ||
+            orig === 'site_simulador' ||
+            phone === '5533900000000' ||
+            phone === '5533900009999'
+          );
+        };
+        const list = Object.values(store.conversations || {})
+          .filter((c) => !isSimulatorConv(c))
+          .sort(
+            (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
+          );
         return res.status(200).json({
           success: true,
           conversations: list,
@@ -193,8 +207,11 @@ export default async function handler(req, res) {
           siteContextOverride: body.siteContext || null,
         });
 
-        // Persiste apenas a sessão isolada de teste (para manter memória durante a simulação)
+        // Persiste apenas a sessão isolada de teste (marcada como simulador para nunca vazar em Prospectos/Clientes)
         store.conversations = store.conversations || {};
+        if (simStore.conversations[simPhone]) {
+          simStore.conversations[simPhone].isSimulator = true;
+        }
         store.conversations[simPhone] = simStore.conversations[simPhone];
         await saveMaluStore(store);
 
