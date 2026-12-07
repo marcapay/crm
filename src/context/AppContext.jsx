@@ -1480,7 +1480,7 @@ export const AppProvider = ({ children }) => {
                     coverUpdatedAt: p.coverUpdatedAt || p.updatedAt || localItem.coverUpdatedAt || '',
                     photo: p.coverImage || localItem.photo
                   };
-                  added = true;
+                  changed = true;
                 }
               }
             }
