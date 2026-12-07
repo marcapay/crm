@@ -3406,9 +3406,18 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                 Nenhum aluguel ou repasse financeiro registrado no momento.
               </div>
             ) : (
-              financialRecords.map(rec => (
+              financialRecords.map(rec => {
+                const linkedContract = (contracts || []).find(
+                  c =>
+                    (rec.contractId && c.id === rec.contractId) ||
+                    (rec.propertyId && c.propertyId === rec.propertyId) ||
+                    (rec.tenantId && c.tenantId === rec.tenantId && rec.ownerId && c.ownerId === rec.ownerId)
+                );
+                const contractEndDate = linkedContract?.endDate || rec.contractEndDate || '';
+
+                return (
                 <div key={rec.id} style={styles.finRow}>
-                  <div>
+                  <div style={{ minWidth: '240px', flex: '1 1 260px' }}>
                     <strong style={{ color: 'var(--text-primary)', fontSize: '0.9375rem' }}>{rec.competence}</strong>
                     <div style={{ color: 'var(--text-tertiary)', fontSize: '0.75rem' }}>{rec.propertyName}</div>
                     <div style={{ color: 'var(--text-secondary)', fontSize: '0.75rem', marginTop: '0.25rem' }}>
@@ -3416,7 +3425,28 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    padding: '0.45rem 0.9rem',
+                    borderRadius: '10px',
+                    backgroundColor: 'var(--bg-tertiary)',
+                    border: '1px solid var(--glass-border)',
+                    flexShrink: 0
+                  }}>
+                    <Calendar size={15} style={{ color: 'var(--accent-cyan)', flexShrink: 0 }} />
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
+                      <span style={{ fontSize: '0.6875rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.4px', fontWeight: '600' }}>
+                        Data Final do Contrato
+                      </span>
+                      <strong style={{ fontSize: '0.875rem', color: 'var(--text-primary)' }}>
+                        {contractEndDate ? formatBrDate(contractEndDate) : 'Não informada'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexShrink: 0 }}>
                     <div style={{ textAlign: 'right' }}>
                       <div style={{ fontSize: '0.8125rem', color: 'var(--text-primary)' }}>
                         Inquilino: <strong style={{ color: rec.tenantStatus === 'Pago' ? '#34d399' : '#f59e0b' }}>{rec.tenantStatus}</strong>
@@ -3451,7 +3481,8 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                     </div>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -5078,6 +5109,8 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: '1rem',
     padding: '0.75rem 0',
     borderBottom: '1px solid var(--glass-border)',
   },
