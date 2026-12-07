@@ -41,7 +41,8 @@ import {
   QrCode,
   Printer,
   Download,
-  Copy
+  Copy,
+  KeyRound
 } from 'lucide-react';
 
 const DIFERENCIAIS_LIST = [
@@ -111,6 +112,7 @@ function getInitialFormData(item) {
       titulo: '',
       destaque: false,
       exclusividade: false,
+      chaveNaImobiliaria: false,
 
       // 3. Localização
       cep: '',
@@ -228,6 +230,7 @@ function getInitialFormData(item) {
     titulo: item.tituloImovel || item.title || item.titulo || d.titulo || '',
     destaque: item.featured !== undefined ? Boolean(item.featured) : (item.destaque !== undefined ? Boolean(item.destaque) : Boolean(d.destaque)),
     exclusividade: Boolean(item.exclusividade || d.exclusividade),
+    chaveNaImobiliaria: Boolean(item.chaveNaImobiliaria || d.chaveNaImobiliaria),
 
     cep: item.cep || d.cep || '',
     endereco: item.enderecoImovel || item.endereco || item.address || d.endereco || '',
@@ -823,6 +826,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       condominiumValue: condoNum,
       iptuValue: iptuNum,
       publicarNoSite: formData.publicarNoSite !== false,
+      chaveNaImobiliaria: Boolean(formData.chaveNaImobiliaria),
       createdAt: imovelToEdit?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       details: cleanDetails
@@ -862,6 +866,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       corretorResponsavel: profile?.name || 'Araújo Imóveis',
       linkWhatsappCorretor: profile?.whatsapp || 'https://wa.me/5533999000000',
       publicarNoSite: formData.publicarNoSite !== false,
+      chaveNaImobiliaria: Boolean(formData.chaveNaImobiliaria),
       origemCadastroImovel: true,
       details: cleanDetails,
       createdAt: imovelToEdit?.createdAt || new Date().toISOString(),
@@ -967,6 +972,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       images: cleanFotos,
       photo: mainPhoto,
       publicarNoSite: formData.publicarNoSite !== false,
+      chaveNaImobiliaria: Boolean(formData.chaveNaImobiliaria),
       corretorResponsavel: profile?.name || 'Araújo Imóveis',
       origemCadastroImovel: true,
       origemCaptacao: imovelToEdit?.origemCaptacao || 'Cadastro Completo de Imóvel',
@@ -1012,6 +1018,16 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
     } catch (e) {
       console.warn("Erro ao salvar ficha no localStorage:", e);
     }
+
+    // Sincroniza status da chave no mapa rápido de chaves
+    try {
+      const savedKeys = JSON.parse(localStorage.getItem('araujo_imoveis_chaves') || '{}');
+      const nextKeys = (savedKeys && typeof savedKeys === 'object') ? { ...savedKeys } : {};
+      if (cleanCode) nextKeys[String(cleanCode).trim().toUpperCase()] = Boolean(formData.chaveNaImobiliaria);
+      if (targetId) nextKeys[String(targetId).trim().toUpperCase()] = Boolean(formData.chaveNaImobiliaria);
+      if (targetFichaId) nextKeys[String(targetFichaId).trim().toUpperCase()] = Boolean(formData.chaveNaImobiliaria);
+      localStorage.setItem('araujo_imoveis_chaves', JSON.stringify(nextKeys));
+    } catch (e) {}
 
     // Save in standalone list for persistence
     try {
@@ -1427,6 +1443,18 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
                   onChange={e => handleChange('exclusividade', e.target.checked)} 
                 />
                 <span>Exclusividade</span>
+              </label>
+
+              <label style={checkboxLabelStyle}>
+                <input 
+                  type="checkbox" 
+                  checked={Boolean(formData.chaveNaImobiliaria)} 
+                  onChange={e => handleChange('chaveNaImobiliaria', e.target.checked)} 
+                />
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: formData.chaveNaImobiliaria ? '#f59e0b' : 'inherit', fontWeight: formData.chaveNaImobiliaria ? '600' : 'normal' }}>
+                  <KeyRound size={14} />
+                  Chave na Imobiliária
+                </span>
               </label>
             </div>
           </div>

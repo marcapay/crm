@@ -215,6 +215,9 @@ async function sanitizeProperty(prop) {
     linkTourVirtual: prop.linkTourVirtual || '',
     linkMaps: prop.linkMaps || '',
     publicarNoSite: prop.publicarNoSite !== undefined ? Boolean(prop.publicarNoSite) : true,
+    chaveNaImobiliaria: Boolean(prop.chaveNaImobiliaria),
+    statusComercial: prop.statusComercial || prop.status || 'Disponível para locação',
+    finalidadeImovel: prop.finalidadeImovel || (String(prop.transaction || '').toLowerCase() === 'comprar' ? 'Para venda' : 'Para locação'),
     origemCadastroImovel: Boolean(prop.origemCadastroImovel),
     details: prop.details || null,
     createdAt: prop.createdAt || new Date().toISOString()
@@ -412,6 +415,7 @@ export default async function handler(req, res) {
           vagas: incomingFicha.vagas || '',
           area: incomingFicha.area || '',
           publicarNoSite: incomingFicha.publicarNoSite !== undefined ? Boolean(incomingFicha.publicarNoSite) : false,
+          chaveNaImobiliaria: Boolean(incomingFicha.chaveNaImobiliaria),
           provisoria: incomingFicha.provisoria !== undefined ? Boolean(incomingFicha.provisoria) : true,
           dataVisita: incomingFicha.dataVisita || defaultToday,
           horarioVisita: incomingFicha.horarioVisita || '09:00',

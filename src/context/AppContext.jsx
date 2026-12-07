@@ -1289,6 +1289,7 @@ export const AppProvider = ({ children }) => {
       status: siteStatus,
       statusComercial: statusCom,
       finalidadeImovel: finalidade,
+      chaveNaImobiliaria: Boolean(ficha.chaveNaImobiliaria),
       fichaId: ficha.id,
       origemFicha: true,
       corretorResponsavel: ficha.corretorResponsavel || '',
@@ -1392,6 +1393,7 @@ export const AppProvider = ({ children }) => {
                 fotos: Array.isArray(p.images) ? p.images : [],
                 photo: (Array.isArray(p.images) && p.images[0]) || '',
                 publicarNoSite: p.publicarNoSite !== false,
+                chaveNaImobiliaria: Boolean(p.chaveNaImobiliaria),
                 corretorResponsavel: p.corretorResponsavel || 'Marcelo',
                 origemCadastroImovel: true,
                 createdAt: p.createdAt || new Date().toISOString()

@@ -62,7 +62,8 @@ import {
   AlertTriangle,
   Star,
   QrCode,
-  Download
+  Download,
+  KeyRound
 } from 'lucide-react';
 
 const formatLocationUrl = (urlOrCoords) => {
@@ -117,6 +118,16 @@ export default function FichaVisitaTecnica() {
   const [selectedLifecycleImovel, setSelectedLifecycleImovel] = useState(null);
   const [finalidadeFilter, setFinalidadeFilter] = useState('Todas');
   const [statusComercialFilter, setStatusComercialFilter] = useState('Todos');
+  const [chaveFilter, setChaveFilter] = useState('Todas');
+  const [keysMap, setKeysMap] = useState(() => {
+    try {
+      const raw = localStorage.getItem('araujo_imoveis_chaves');
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
   const [editingId, setEditingId] = useState(null);
   const [selectedPreviewImg, setSelectedPreviewImg] = useState(null);
   const [isWatermarking, setIsWatermarking] = useState(false);
@@ -233,6 +244,7 @@ export default function FichaVisitaTecnica() {
           fotos: Array.isArray(p.images) && p.images.length > 0 ? p.images : (Array.isArray(p.fotos) && p.fotos.length > 0 ? p.fotos : (p.photo ? [p.photo] : [])),
           photo: p.photo || (Array.isArray(p.images) && p.images[0]) || (Array.isArray(p.fotos) && p.fotos[0]) || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&auto=format&fit=crop',
           publicarNoSite: p.publicarNoSite !== false,
+          chaveNaImobiliaria: Boolean(p.chaveNaImobiliaria || p.details?.chaveNaImobiliaria),
           origemCadastroImovel: true,
           details: p.details || { ...p }
         });
@@ -286,6 +298,7 @@ export default function FichaVisitaTecnica() {
               fotos: Array.isArray(p.images) && p.images.length > 0 ? p.images : (Array.isArray(p.fotos) && p.fotos.length > 0 ? p.fotos : (p.photo ? [p.photo] : [])),
               photo: p.photo || (Array.isArray(p.images) && p.images[0]) || (Array.isArray(p.fotos) && p.fotos[0]) || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&auto=format&fit=crop',
               publicarNoSite: p.publicarNoSite !== false,
+              chaveNaImobiliaria: Boolean(p.chaveNaImobiliaria || p.details?.chaveNaImobiliaria),
               origemCadastroImovel: true,
               details: p.details || { ...p }
             });
@@ -340,15 +353,24 @@ export default function FichaVisitaTecnica() {
         ? imgs[0]
         : (knownPhotos[0] || (item.photo && !item.photo.includes('photo-1560518883-ce09059eeffa') ? item.photo : 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop'));
 
+      const codeKey = String(item.codigoImovel || item.code || '').trim().toUpperCase();
+      const idKey = String(item.id || '').trim().toUpperCase();
+      const chaveNaImobiliaria = (codeKey && Object.prototype.hasOwnProperty.call(keysMap, codeKey))
+        ? Boolean(keysMap[codeKey])
+        : (idKey && Object.prototype.hasOwnProperty.call(keysMap, idKey))
+          ? Boolean(keysMap[idKey])
+          : Boolean(item.chaveNaImobiliaria || item.details?.chaveNaImobiliaria);
+
       return {
         ...item,
+        chaveNaImobiliaria,
         imagensImovel: imgs,
         fotos: imgs,
         images: imgs,
         photo: mainPhoto
       };
     });
-  }, [fichasVisita, properties, deletedIds]);
+  }, [fichasVisita, properties, deletedIds, keysMap]);
 
   // Fichas de Visita Técnica (Ficha 01) — EXCLUI imóveis cadastrados da Carteira de Imóveis
   const fichasVisitaTecnicaOnly = useMemo(() => {
@@ -1128,6 +1150,119 @@ export default function FichaVisitaTecnica() {
     setTimeout(() => setSuccessMsg(''), 4000);
   };
 
+  // Alterna status "Chave na imobiliária" de um imóvel com 1 clique e persiste localmente + nuvem
+  const handleToggleChaveNaImobiliaria = (imovel, e) => {
+    if (e) e.stopPropagation();
+    if (!imovel) return;
+
+    const id = imovel.id;
+    const code = String(imovel.codigoImovel || imovel.code || '').trim().toUpperCase();
+    const idKey = String(id || '').trim().toUpperCase();
+    const nextValue = !Boolean(imovel.chaveNaImobiliaria);
+    const now = new Date().toISOString();
+
+    const matchesItem = (item) => {
+      if (!item) return false;
+      if (id && item.id === id) return true;
+      const itemCode = String(item.codigoImovel || item.code || '').trim().toUpperCase();
+      return Boolean(code && itemCode === code);
+    };
+
+    // 1. Atualiza mapa dedicado de chaves (garante persistência imediata entre recarregamentos)
+    setKeysMap(prev => {
+      const updated = { ...(prev || {}) };
+      if (code) updated[code] = nextValue;
+      if (idKey) updated[idKey] = nextValue;
+      try {
+        localStorage.setItem('araujo_imoveis_chaves', JSON.stringify(updated));
+      } catch (err) {}
+      return updated;
+    });
+
+    // 2. Atualiza fichasVisita no estado
+    if (typeof setFichasVisita === 'function') {
+      setFichasVisita(prev => (prev || []).map(f =>
+        matchesItem(f)
+          ? {
+              ...f,
+              chaveNaImobiliaria: nextValue,
+              details: f.details ? { ...f.details, chaveNaImobiliaria: nextValue } : f.details,
+              updatedAt: now
+            }
+          : f
+      ));
+    }
+
+    // 3. Atualiza properties no estado
+    if (typeof setProperties === 'function') {
+      setProperties(prev => (prev || []).map(p =>
+        matchesItem(p)
+          ? {
+              ...p,
+              chaveNaImobiliaria: nextValue,
+              details: p.details ? { ...p.details, chaveNaImobiliaria: nextValue } : p.details,
+              updatedAt: now
+            }
+          : p
+      ));
+    }
+
+    // 4. Sincroniza caches do localStorage
+    ['araujo_imoveis_cadastrados', 'araujo_fichas_visita', 'araujo_portal_properties', 'crmbase_fichas_visita'].forEach(storageKey => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return;
+        const list = JSON.parse(raw);
+        if (!Array.isArray(list)) return;
+        let changed = false;
+        const updated = list.map(item => {
+          if (matchesItem(item)) {
+            changed = true;
+            return {
+              ...item,
+              chaveNaImobiliaria: nextValue,
+              details: item.details ? { ...item.details, chaveNaImobiliaria: nextValue } : item.details,
+              updatedAt: now
+            };
+          }
+          return item;
+        });
+        if (changed) {
+          localStorage.setItem(storageKey, JSON.stringify(updated));
+        }
+      } catch (err) {}
+    });
+
+    // 5. Persiste na nuvem (/api/properties) para sincronizar entre dispositivos
+    try {
+      const updatedPayload = { ...imovel, chaveNaImobiliaria: nextValue, updatedAt: now };
+      fetch('/api/properties', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update_ficha', ficha: updatedPayload })
+      }).catch(() => {});
+
+      if (imovel.publicarNoSite !== false && typeof convertFichaToProperty === 'function') {
+        const propToSync = convertFichaToProperty(updatedPayload);
+        if (propToSync) {
+          fetch('/api/properties', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...propToSync, chaveNaImobiliaria: nextValue })
+          }).catch(() => {});
+        }
+      }
+    } catch (err) {}
+
+    const label = code || imovel.tituloImovel || 'Imóvel';
+    setSuccessMsg(
+      nextValue
+        ? `Chave de "${label}" marcada como NA IMOBILIÁRIA.`
+        : `Chave de "${label}" marcada como FORA DA IMOBILIÁRIA.`
+    );
+    setTimeout(() => setSuccessMsg(''), 3500);
+  };
+
   // Pipeline Movement Handler (Seções 4 & 5)
   const handleMovePipelineStage = (imovelId, newStageId, newStageLabel, pipelineTipo) => {
     const imovel = internalFichas.find(f => f.id === imovelId) || { id: imovelId };
@@ -1166,8 +1301,12 @@ export default function FichaVisitaTecnica() {
 
     const matchesFinalidade = finalidadeFilter === 'Todas' || (f.finalidadeImovel || 'Para locação') === finalidadeFilter;
     const matchesStatusComercial = statusComercialFilter === 'Todos' || (f.statusComercial || 'Disponível para locação') === statusComercialFilter;
+    const matchesChave =
+      chaveFilter === 'Todas' ||
+      (chaveFilter === 'na_imobiliaria' && Boolean(f.chaveNaImobiliaria)) ||
+      (chaveFilter === 'sem_chave' && !Boolean(f.chaveNaImobiliaria));
 
-    return matchesSearch && matchesFinalidade && matchesStatusComercial;
+    return matchesSearch && matchesFinalidade && matchesStatusComercial && matchesChave;
   });
 
   // List filtering para a Ficha 01 de Visita Técnica (apenas fichas, sem imóveis já cadastrados)
@@ -1206,6 +1345,13 @@ export default function FichaVisitaTecnica() {
             setViewMode('list');
           }}
           onSaved={() => {
+            try {
+              const rawKeys = localStorage.getItem('araujo_imoveis_chaves');
+              if (rawKeys) {
+                const parsed = JSON.parse(rawKeys);
+                if (parsed && typeof parsed === 'object') setKeysMap(parsed);
+              }
+            } catch (e) {}
             setEditingImovel(null);
             setViewMode('list');
             setSuccessMsg(editingImovel ? 'Imóvel atualizado com sucesso!' : 'Imóvel cadastrado com sucesso!');
@@ -1527,6 +1673,26 @@ export default function FichaVisitaTecnica() {
                       ))}
                     </select>
                   </div>
+
+                  <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-tertiary)' }}>Chave:</span>
+                    <select
+                      value={chaveFilter}
+                      onChange={e => setChaveFilter(e.target.value)}
+                      style={{
+                        padding: '0.5rem 0.85rem',
+                        backgroundColor: 'var(--bg-secondary)',
+                        border: '1px solid var(--glass-border)',
+                        borderRadius: 'var(--border-radius-sm)',
+                        color: 'var(--text-primary)',
+                        fontSize: '0.825rem'
+                      }}
+                    >
+                      <option value="Todas">Todas</option>
+                      <option value="na_imobiliaria">Chave na imobiliária</option>
+                      <option value="sem_chave">Fora da imobiliária</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -1668,14 +1834,40 @@ export default function FichaVisitaTecnica() {
                             </div>
                           )}
 
-                          {/* Site Status */}
-                          <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: 'auto' }}>
-                            <Globe size={13} style={{ color: imovel.publicarNoSite !== false ? '#10b981' : '#94a3b8' }} />
-                            <span>
-                              {imovel.publicarNoSite !== false 
-                                ? (statusCom.label === 'Reservado' ? 'Publicado no site (Selo Reservado)' : 'Ativo e publicado no site')
-                                : 'Não publicado no site'}
-                            </span>
+                          {/* Site Status & Controle de Chave */}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', marginTop: 'auto' }}>
+                            <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                              <Globe size={13} style={{ color: imovel.publicarNoSite !== false ? '#10b981' : '#94a3b8' }} />
+                              <span>
+                                {imovel.publicarNoSite !== false 
+                                  ? (statusCom.label === 'Reservado' ? 'Publicado no site (Selo Reservado)' : 'Ativo e publicado no site')
+                                  : 'Não publicado no site'}
+                              </span>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleChaveNaImobiliaria(imovel, e)}
+                              title={imovel.chaveNaImobiliaria ? 'Chave na imobiliária — clique para marcar como fora da imobiliária' : 'Chave não está na imobiliária — clique para marcar como na imobiliária'}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.4rem',
+                                alignSelf: 'flex-start',
+                                padding: '0.26rem 0.65rem',
+                                borderRadius: '999px',
+                                fontSize: '0.73rem',
+                                fontWeight: '600',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s ease',
+                                backgroundColor: imovel.chaveNaImobiliaria ? 'rgba(245, 158, 11, 0.16)' : 'rgba(148, 163, 184, 0.08)',
+                                color: imovel.chaveNaImobiliaria ? '#f59e0b' : 'var(--text-tertiary)',
+                                border: `1px solid ${imovel.chaveNaImobiliaria ? 'rgba(245, 158, 11, 0.45)' : 'var(--glass-border)'}`
+                              }}
+                            >
+                              <KeyRound size={13} style={{ flexShrink: 0 }} />
+                              <span>{imovel.chaveNaImobiliaria ? 'Chave na imobiliária' : 'Sem chave na imobiliária'}</span>
+                            </button>
                           </div>
 
                           {/* Card Actions */}
@@ -1688,6 +1880,22 @@ export default function FichaVisitaTecnica() {
                             >
                               <Layers size={14} />
                               <span>Ciclo de Vida</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleChaveNaImobiliaria(imovel, e)}
+                              className="btn btn-secondary"
+                              style={{
+                                padding: '0.45rem 0.75rem',
+                                fontSize: '0.8rem',
+                                color: imovel.chaveNaImobiliaria ? '#f59e0b' : 'var(--text-tertiary)',
+                                borderColor: imovel.chaveNaImobiliaria ? 'rgba(245, 158, 11, 0.5)' : undefined,
+                                backgroundColor: imovel.chaveNaImobiliaria ? 'rgba(245, 158, 11, 0.16)' : undefined
+                              }}
+                              title={imovel.chaveNaImobiliaria ? 'Chave na imobiliária (clique para alterar)' : 'Chave não está na imobiliária (clique para marcar)'}
+                            >
+                              <KeyRound size={14} />
                             </button>
 
                             <button
