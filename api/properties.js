@@ -1,8 +1,10 @@
 // Serverless endpoint to manage properties/fichas globally for Araújo Imóveis
 // Synchronizes CRM (crm.araujoimoveiscaratinga.com.br) with the official Site (www.araujoimoveiscaratinga.com.br)
+import { resolvePropertyCover, stripCacheParam } from './_lib/propertyCover.js';
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const POINTER_KEY = "araujo_properties_store_ptr";
+const MEMORY_CACHE_TTL_MS = 4000;
 
 function encodeBase64Url(str) {
   return Buffer.from(str, 'utf-8').toString('base64')
@@ -18,11 +20,13 @@ function decodeBase64Url(safeStr) {
   return Buffer.from(padded, 'base64').toString('utf-8');
 }
 
-// In-memory cache for fast serverless responses
+// In-memory cache for fast serverless responses (short TTL to prevent stale covers across instances)
 let memoryCache = null;
 let memoryFichasCache = null;
 let memoryDemandasCache = null;
 let memoryDeletedDemandaIdsCache = null;
+let memoryDeletedFichaIdsCache = null;
+let memoryCacheLoadedAt = 0;
 
 const FAKE_DEMANDA_IDS = new Set(['demanda_1', 'demanda_2', 'demanda_3', 'DL-1040', 'DL-1041', 'DL-1042']);
 
@@ -178,11 +182,59 @@ async function sanitizeImagesArray(rawImages, fallbackList = [], code = '') {
   return clean.length > 0 ? clean : (knownPhotos || fallbackList);
 }
 
+async function sanitizeCoverMetadata(prop, rawImages, cleanImages) {
+  const rawArr = Array.isArray(rawImages) ? rawImages.filter(Boolean) : [];
+  const rawCoverCandidate =
+    (typeof prop?.coverImage === 'string' && prop.coverImage.trim()) ||
+    (typeof prop?.capaUrl === 'string' && prop.capaUrl.trim()) ||
+    (typeof prop?.coverPhotoUrl === 'string' && prop.coverPhotoUrl.trim()) ||
+    '';
+
+  let coverPhotoIndex =
+    Number.isInteger(prop?.coverPhotoIndex) && prop.coverPhotoIndex >= 0 && prop.coverPhotoIndex < cleanImages.length
+      ? prop.coverPhotoIndex
+      : null;
+
+  let coverImage = '';
+
+  if (rawCoverCandidate) {
+    const cleanCandidate = stripCacheParam(rawCoverCandidate);
+    const idxInRaw = rawArr.findIndex((img) => stripCacheParam(img) === cleanCandidate);
+    if (idxInRaw >= 0 && cleanImages[idxInRaw]) {
+      coverPhotoIndex = idxInRaw;
+      coverImage = stripCacheParam(cleanImages[idxInRaw]);
+    } else {
+      const idxInClean = cleanImages.findIndex((img) => stripCacheParam(img) === cleanCandidate);
+      if (idxInClean >= 0) {
+        coverPhotoIndex = idxInClean;
+        coverImage = stripCacheParam(cleanImages[idxInClean]);
+      } else if (rawCoverCandidate.startsWith('data:image/')) {
+        const uploaded = await uploadBase64ToCdn(rawCoverCandidate);
+        coverImage = uploaded || rawCoverCandidate;
+      } else if (rawCoverCandidate.startsWith('/imoveis/') || rawCoverCandidate.startsWith('imoveis/')) {
+        const cleanPath = rawCoverCandidate.startsWith('/') ? rawCoverCandidate : `/${rawCoverCandidate}`;
+        coverImage = `${CRM_HOST}${cleanPath}`;
+      } else {
+        coverImage = cleanCandidate;
+      }
+    }
+  } else if (coverPhotoIndex !== null && cleanImages[coverPhotoIndex]) {
+    coverImage = stripCacheParam(cleanImages[coverPhotoIndex]);
+  } else if (cleanImages.length > 0) {
+    coverImage = stripCacheParam(cleanImages[0]);
+    coverPhotoIndex = 0;
+  }
+
+  const coverUpdatedAt = prop?.coverUpdatedAt || prop?.updatedAt || new Date().toISOString();
+  return { coverImage, coverPhotoIndex, coverUpdatedAt };
+}
+
 async function sanitizeProperty(prop) {
   if (!prop) return null;
   const tipoKey = (prop.type || 'casa').toLowerCase();
   const fallbackList = FALLBACK_IMAGES_BY_TYPE[tipoKey] || FALLBACK_IMAGES_BY_TYPE.casa;
   const cleanImages = await sanitizeImagesArray(prop.images, fallbackList, prop.code || prop.id);
+  const { coverImage, coverPhotoIndex, coverUpdatedAt } = await sanitizeCoverMetadata(prop, prop.images, cleanImages);
 
   return {
     id: String(prop.id || `prop_${Date.now()}`),
@@ -204,6 +256,9 @@ async function sanitizeProperty(prop) {
     description: prop.description || '',
     features: Array.isArray(prop.features) ? prop.features : [],
     images: cleanImages,
+    coverImage,
+    coverPhotoIndex,
+    coverUpdatedAt,
     featured: prop.featured !== undefined ? Boolean(prop.featured) : true,
     status: prop.status || 'Disponível',
     fichaId: prop.fichaId || null,
@@ -225,13 +280,20 @@ async function sanitizeProperty(prop) {
   };
 }
 
-async function fetchFullCloudData() {
-  if (memoryCache && memoryFichasCache && memoryDemandasCache) {
+export async function fetchFullCloudData({ bypassCache = false } = {}) {
+  const isCacheFresh =
+    !bypassCache &&
+    memoryCache &&
+    memoryFichasCache &&
+    memoryDemandasCache &&
+    (Date.now() - memoryCacheLoadedAt) < MEMORY_CACHE_TTL_MS;
+
+  if (isCacheFresh) {
     return {
       list: memoryCache,
       fichas: memoryFichasCache,
       demandas: memoryDemandasCache,
-      deletedFichaIds: [],
+      deletedFichaIds: memoryDeletedFichaIdsCache || [],
       deletedDemandaIds: memoryDeletedDemandaIdsCache || []
     };
   }
@@ -255,7 +317,9 @@ async function fetchFullCloudData() {
             memoryCache = list;
             memoryFichasCache = fichas;
             memoryDemandasCache = cleanDemandas;
+            memoryDeletedFichaIdsCache = deleted;
             memoryDeletedDemandaIdsCache = deletedDemandas;
+            memoryCacheLoadedAt = Date.now();
             return { list, fichas, deletedFichaIds: deleted, demandas: cleanDemandas, deletedDemandaIds: deletedDemandas };
           }
         }
@@ -268,7 +332,7 @@ async function fetchFullCloudData() {
   return {
     list: memoryCache || [],
     fichas: memoryFichasCache || [],
-    deletedFichaIds: [],
+    deletedFichaIds: memoryDeletedFichaIdsCache || [],
     demandas: memoryDemandasCache || [],
     deletedDemandaIds: memoryDeletedDemandaIdsCache || []
   };
@@ -276,7 +340,7 @@ async function fetchFullCloudData() {
 
 async function saveFullCloudData({ list, fichas, deletedFichaIds, demandas, deletedDemandaIds }) {
   try {
-    const current = await fetchFullCloudData();
+    const current = await fetchFullCloudData({ bypassCache: true });
     const nextList = list !== undefined ? list : current.list;
     const nextFichas = fichas !== undefined ? fichas : current.fichas;
     const nextDeleted = deletedFichaIds !== undefined ? deletedFichaIds : current.deletedFichaIds;
@@ -286,7 +350,9 @@ async function saveFullCloudData({ list, fichas, deletedFichaIds, demandas, dele
     memoryCache = nextList;
     memoryFichasCache = nextFichas;
     memoryDemandasCache = nextDemandas;
+    memoryDeletedFichaIdsCache = nextDeleted;
     memoryDeletedDemandaIdsCache = nextDeletedDemandas;
+    memoryCacheLoadedAt = Date.now();
 
     const payload = {
       updatedAt: new Date().toISOString(),
@@ -319,10 +385,11 @@ async function saveFullCloudData({ list, fichas, deletedFichaIds, demandas, dele
 }
 
 export default async function handler(req, res) {
-  // CORS Headers
+  // CORS & No-Cache Headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -352,6 +419,7 @@ export default async function handler(req, res) {
           ...p,
           chaveNaImobiliaria: Boolean(p.chaveNaImobiliaria)
         };
+        let hydrated = normalizedProp;
         if (known && known.length > 0) {
           const imgs = Array.isArray(p.images) ? p.images : [];
           const hasLegacyBlueOrGeneric =
@@ -365,13 +433,19 @@ export default async function handler(req, res) {
               )
             );
           if (hasLegacyBlueOrGeneric) {
-            return {
+            hydrated = {
               ...normalizedProp,
               images: known
             };
           }
         }
-        return normalizedProp;
+        const cover = resolvePropertyCover(hydrated);
+        return {
+          ...hydrated,
+          coverImage: cover.coverImage || hydrated.coverImage || '',
+          coverPhotoIndex: cover.coverPhotoIndex,
+          coverUpdatedAt: cover.coverUpdatedAt || hydrated.updatedAt || ''
+        };
       });
 
       if (req.query?.includeAll === '1') {
@@ -429,9 +503,10 @@ export default async function handler(req, res) {
           return res.status(400).json({ error: 'Missing ficha object' });
         }
 
-        const cloudData = await fetchFullCloudData();
+        const cloudData = await fetchFullCloudData({ bypassCache: true });
         const currentFichas = Array.isArray(cloudData.fichas) ? cloudData.fichas : [];
-        const uploadedImages = await sanitizeImagesArray(incomingFicha.imagensImovel, []);
+        const uploadedImages = await sanitizeImagesArray(incomingFicha.imagensImovel, [], incomingFicha.codigoImovel || incomingFicha.id);
+        const fichaCoverMeta = await sanitizeCoverMetadata(incomingFicha, incomingFicha.imagensImovel, uploadedImages);
 
         const nowIso = new Date().toISOString();
         const defaultToday = nowIso.split('T')[0];
@@ -462,6 +537,9 @@ export default async function handler(req, res) {
           animaisImovel: incomingFicha.animaisImovel || 'Não',
           observacoesImovel: incomingFicha.observacoesImovel || '',
           imagensImovel: uploadedImages,
+          coverImage: fichaCoverMeta.coverImage,
+          coverPhotoIndex: fichaCoverMeta.coverPhotoIndex,
+          coverUpdatedAt: fichaCoverMeta.coverUpdatedAt,
           finalidadeImovel: incomingFicha.finalidadeImovel || 'comprar',
           valorImovel: incomingFicha.valorImovel || '',
           precoPretendido: incomingFicha.precoPretendido || '',
@@ -624,8 +702,7 @@ export default async function handler(req, res) {
       }
 
       const sanitizedIncoming = (await Promise.all(rawList.map(sanitizeProperty))).filter(Boolean);
-      const cloudData = await fetchFullCloudData();
-
+      const cloudData = await fetchFullCloudData({ bypassCache: true });
       let mergedList = [];
       const currentList = cloudData.list || [];
       const map = new Map();
@@ -634,8 +711,22 @@ export default async function handler(req, res) {
         if (p && p.code) map.set(p.code, p);
       }
       for (const inc of sanitizedIncoming) {
-        map.set(inc.id, inc);
-        if (inc.code) map.set(inc.code, inc);
+        const existing = map.get(inc.id) || (inc.code ? map.get(inc.code) : null);
+        let finalItem = inc;
+        if (isFullBatch && existing?.coverImage && existing?.coverUpdatedAt) {
+          const existingTs = Date.parse(existing.coverUpdatedAt) || 0;
+          const incTs = Date.parse(inc.coverUpdatedAt || '') || 0;
+          if (existingTs > incTs) {
+            finalItem = {
+              ...inc,
+              coverImage: existing.coverImage,
+              coverPhotoIndex: existing.coverPhotoIndex ?? inc.coverPhotoIndex,
+              coverUpdatedAt: existing.coverUpdatedAt
+            };
+          }
+        }
+        map.set(finalItem.id, finalItem);
+        if (finalItem.code) map.set(finalItem.code, finalItem);
       }
 
       const unique = [];

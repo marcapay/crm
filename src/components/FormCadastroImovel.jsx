@@ -173,6 +173,9 @@ function getInitialFormData(item) {
 
       // 9. Fotos e Mídias
       fotos: [],
+      coverImage: '',
+      coverPhotoIndex: null,
+      coverUpdatedAt: '',
       linkYoutube: '',
       linkTourVirtual: '',
 
@@ -284,6 +287,23 @@ function getInitialFormData(item) {
     documentacaoOutro: item.documentacaoOutro || d.documentacaoOutro || '',
 
     fotos: photos,
+    coverImage: item.coverImage || item.capaUrl || d.coverImage || '',
+    coverPhotoIndex: (() => {
+      const explicitUrl = item.coverImage || item.capaUrl || d.coverImage || '';
+      if (explicitUrl) {
+        const cleanUrl = String(explicitUrl).split('?')[0];
+        const foundIdx = photos.findIndex((p) => typeof p === 'string' && p.split('?')[0] === cleanUrl);
+        if (foundIdx >= 0) return foundIdx;
+      }
+      if (Number.isInteger(item.coverPhotoIndex) && item.coverPhotoIndex >= 0 && item.coverPhotoIndex < photos.length) {
+        return item.coverPhotoIndex;
+      }
+      if (Number.isInteger(d.coverPhotoIndex) && d.coverPhotoIndex >= 0 && d.coverPhotoIndex < photos.length) {
+        return d.coverPhotoIndex;
+      }
+      return null;
+    })(),
+    coverUpdatedAt: item.coverUpdatedAt || d.coverUpdatedAt || '',
     linkYoutube: item.linkYoutube || d.linkYoutube || '',
     linkTourVirtual: item.linkTourVirtual || d.linkTourVirtual || '',
 
@@ -595,19 +615,61 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
   };
 
   const handleRemovePhoto = (idxToRemove) => {
-    setFormData(prev => ({
-      ...prev,
-      fotos: (prev.fotos || []).filter((_, idx) => idx !== idxToRemove)
-    }));
+    setFormData(prev => {
+      const current = [...(prev.fotos || [])];
+      const removedUrl = current[idxToRemove];
+      const nextFotos = current.filter((_, idx) => idx !== idxToRemove);
+      let nextCoverImage = prev.coverImage || '';
+      let nextCoverIndex = prev.coverPhotoIndex;
+      if (prev.coverPhotoIndex === idxToRemove || (nextCoverImage && removedUrl && nextCoverImage === removedUrl)) {
+        nextCoverImage = '';
+        nextCoverIndex = null;
+      } else if (nextCoverImage) {
+        const idx = nextFotos.findIndex((p) => p === nextCoverImage);
+        nextCoverIndex = idx >= 0 ? idx : null;
+      } else if (Number.isInteger(nextCoverIndex) && nextCoverIndex > idxToRemove) {
+        nextCoverIndex = nextCoverIndex - 1;
+      }
+      return {
+        ...prev,
+        fotos: nextFotos,
+        coverImage: nextCoverImage,
+        coverPhotoIndex: nextCoverIndex
+      };
+    });
   };
 
+  // Define "Foto principal" (posição 1 da galeria) sem confundir com "Definir Capa"
   const handleSetMainPhoto = (idxToMain) => {
     setFormData(prev => {
       const current = [...(prev.fotos || [])];
+      if (idxToMain <= 0 || idxToMain >= current.length) return prev;
+      const existingCoverUrl =
+        prev.coverImage ||
+        (Number.isInteger(prev.coverPhotoIndex) ? current[prev.coverPhotoIndex] : '');
       const [chosen] = current.splice(idxToMain, 1);
+      const nextFotos = [chosen, ...current];
+      const nextCoverIndex = existingCoverUrl
+        ? nextFotos.findIndex((p) => p === existingCoverUrl)
+        : prev.coverPhotoIndex;
       return {
         ...prev,
-        fotos: [chosen, ...current]
+        fotos: nextFotos,
+        coverPhotoIndex: nextCoverIndex >= 0 ? nextCoverIndex : prev.coverPhotoIndex
+      };
+    });
+  };
+
+  // Define explicitamente a "Capa" do imóvel (usada no banner do site e nos cards)
+  const handleSetCoverPhoto = (idxToCover) => {
+    setFormData(prev => {
+      const current = [...(prev.fotos || [])];
+      if (idxToCover < 0 || idxToCover >= current.length) return prev;
+      return {
+        ...prev,
+        coverImage: current[idxToCover],
+        coverPhotoIndex: idxToCover,
+        coverUpdatedAt: new Date().toISOString()
       };
     });
   };
@@ -856,9 +918,29 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       cleanFotos = cleanFotos.filter(Boolean);
     }
     const mainPhoto = cleanFotos[0] || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&auto=format&fit=crop';
+    const rawFotos = Array.isArray(formData.fotos) ? formData.fotos.slice(0, 8) : [];
+    let resolvedCoverIndex = null;
+    if (Number.isInteger(formData.coverPhotoIndex) && formData.coverPhotoIndex >= 0 && formData.coverPhotoIndex < cleanFotos.length) {
+      resolvedCoverIndex = formData.coverPhotoIndex;
+    } else if (formData.coverImage) {
+      const cleanCandidate = String(formData.coverImage).split('?')[0];
+      const idxRaw = rawFotos.findIndex((p) => typeof p === 'string' && p.split('?')[0] === cleanCandidate);
+      if (idxRaw >= 0 && idxRaw < cleanFotos.length) resolvedCoverIndex = idxRaw;
+    }
+    const resolvedCoverImage =
+      resolvedCoverIndex !== null && cleanFotos[resolvedCoverIndex]
+        ? cleanFotos[resolvedCoverIndex]
+        : (formData.coverImage || cleanFotos[0] || mainPhoto);
+    const resolvedCoverUpdatedAt = formData.coverUpdatedAt || new Date().toISOString();
 
     // Detalhes higienizados sem duplicação de dados brutos
-    const cleanDetails = { ...formData, fotos: cleanFotos.slice(0, 4) };
+    const cleanDetails = {
+      ...formData,
+      fotos: cleanFotos.slice(0, 4),
+      coverImage: resolvedCoverImage,
+      coverPhotoIndex: resolvedCoverIndex,
+      coverUpdatedAt: resolvedCoverUpdatedAt
+    };
     delete cleanDetails.uploadedDocument;
     delete cleanDetails.rawDocumentText;
 
@@ -873,7 +955,10 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       codigoImovel: cleanCode,
       address: cleanAddress,
       shortAddress: `${cleanNeighborhood}, ${cleanCity}`,
-      photo: mainPhoto,
+      photo: resolvedCoverImage || mainPhoto,
+      coverImage: resolvedCoverImage,
+      coverPhotoIndex: resolvedCoverIndex,
+      coverUpdatedAt: resolvedCoverUpdatedAt,
       status: formData.statusComercial || formData.status || 'Disponível',
       statusComercial: formData.statusComercial || 'Disponível para locação',
       finalidadeImovel: formData.finalidadeImovel || 'Para locação',
@@ -914,6 +999,9 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       description: desc,
       features: features,
       images: cleanFotos,
+      coverImage: resolvedCoverImage,
+      coverPhotoIndex: resolvedCoverIndex,
+      coverUpdatedAt: resolvedCoverUpdatedAt,
       featured: formData.destaque !== undefined ? Boolean(formData.destaque) : true,
       status: formData.status || 'Disponível',
       linkYoutube: formData.linkYoutube || '',
@@ -1041,7 +1129,10 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       imagensImovel: cleanFotos,
       fotos: cleanFotos,
       images: cleanFotos,
-      photo: cleanFotos[0] || mainPhoto,
+      photo: resolvedCoverImage || cleanFotos[0] || mainPhoto,
+      coverImage: resolvedCoverImage,
+      coverPhotoIndex: resolvedCoverIndex,
+      coverUpdatedAt: resolvedCoverUpdatedAt,
       publicarNoSite: formData.publicarNoSite !== false,
       chaveNaImobiliaria: Boolean(formData.chaveNaImobiliaria),
       corretorResponsavel: profile?.name || 'Araújo Imóveis',
@@ -2360,84 +2451,126 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
                       <ShieldCheck size={10} /> Marca
                     </span>
 
-                    {idx === 0 && (
-                      <span style={{
-                        position: 'absolute',
-                        bottom: '4px',
-                        left: '4px',
-                        backgroundColor: 'var(--text-primary)',
-                        color: 'var(--bg-primary)',
-                        fontSize: '0.65rem',
-                        fontWeight: '800',
-                        padding: '1px 5px',
-                        borderRadius: '4px'
-                      }}>
-                        PRINCIPAL
-                      </span>
-                    )}
+                    {(() => {
+                      const isCover =
+                        (Number.isInteger(formData.coverPhotoIndex) && formData.coverPhotoIndex === idx) ||
+                        (!Number.isInteger(formData.coverPhotoIndex) && Boolean(formData.coverImage) && String(formData.coverImage).split('?')[0] === String(photoUrl).split('?')[0]) ||
+                        (!Number.isInteger(formData.coverPhotoIndex) && !formData.coverImage && idx === 0);
 
-                    <div style={{ position: 'absolute', top: '4px', right: '4px', display: 'flex', gap: '3px' }} onClick={e => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => setPreviewPhoto(photoUrl)}
-                        style={{
-                          width: '22px',
-                          height: '22px',
-                          borderRadius: '50%',
-                          backgroundColor: 'rgba(0, 0, 0, 0.75)',
-                          color: '#ffffff',
-                          border: 'none',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer'
-                        }}
-                        title="Ver foto ampliada"
-                      >
-                        <Eye size={12} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePhoto(idx)}
-                        style={{
-                          width: '22px',
-                          height: '22px',
-                          borderRadius: '50%',
-                          backgroundColor: 'rgba(239, 68, 68, 0.9)',
-                          color: '#ffffff',
-                          border: 'none',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          cursor: 'pointer'
-                        }}
-                        title="Remover foto"
-                      >
-                        <X size={13} />
-                      </button>
-                    </div>
+                      return (
+                        <>
+                          <div style={{ position: 'absolute', bottom: '4px', left: '4px', display: 'flex', gap: '3px', flexWrap: 'wrap', maxWidth: '58%' }}>
+                            {isCover && (
+                              <span style={{
+                                backgroundColor: '#125DD2',
+                                color: '#ffffff',
+                                fontSize: '0.62rem',
+                                fontWeight: '800',
+                                padding: '2px 5px',
+                                borderRadius: '4px',
+                                letterSpacing: '0.3px',
+                                boxShadow: '0 1px 4px rgba(0,0,0,0.45)'
+                              }}>
+                                CAPA
+                              </span>
+                            )}
+                            {idx === 0 && (
+                              <span style={{
+                                backgroundColor: 'rgba(15, 23, 42, 0.85)',
+                                color: '#ffffff',
+                                fontSize: '0.6rem',
+                                fontWeight: '700',
+                                padding: '2px 5px',
+                                borderRadius: '4px'
+                              }}>
+                                PRINCIPAL
+                              </span>
+                            )}
+                          </div>
 
-                    {idx > 0 && (
-                      <button
-                        type="button"
-                        onClick={(e) => { e.stopPropagation(); handleSetMainPhoto(idx); }}
-                        style={{
-                          position: 'absolute',
-                          bottom: '4px',
-                          right: '4px',
-                          fontSize: '0.65rem',
-                          backgroundColor: 'rgba(0,0,0,0.7)',
-                          color: '#ffffff',
-                          border: 'none',
-                          padding: '1px 5px',
-                          borderRadius: '3px',
-                          cursor: 'pointer'
-                        }}
-                        title="Tornar foto principal"
-                      >
-                        Definir Capa
-                      </button>
-                    )}
+                          <div style={{ position: 'absolute', top: '4px', right: '4px', display: 'flex', gap: '3px' }} onClick={e => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewPhoto(photoUrl)}
+                              style={{
+                                width: '22px',
+                                height: '22px',
+                                borderRadius: '50%',
+                                backgroundColor: 'rgba(0, 0, 0, 0.75)',
+                                color: '#ffffff',
+                                border: 'none',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer'
+                              }}
+                              title="Ver foto ampliada"
+                            >
+                              <Eye size={12} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemovePhoto(idx)}
+                              style={{
+                                width: '22px',
+                                height: '22px',
+                                borderRadius: '50%',
+                                backgroundColor: 'rgba(239, 68, 68, 0.9)',
+                                color: '#ffffff',
+                                border: 'none',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer'
+                              }}
+                              title="Remover foto"
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+
+                          <div style={{ position: 'absolute', bottom: '4px', right: '4px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px' }} onClick={e => e.stopPropagation()}>
+                            {!isCover && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleSetCoverPhoto(idx); }}
+                                style={{
+                                  fontSize: '0.63rem',
+                                  fontWeight: '700',
+                                  backgroundColor: '#125DD2',
+                                  color: '#ffffff',
+                                  border: '1px solid rgba(255,255,255,0.3)',
+                                  padding: '2px 6px',
+                                  borderRadius: '4px',
+                                  cursor: 'pointer'
+                                }}
+                                title="Definir esta foto como Capa do banner e dos cards do site"
+                              >
+                                Definir Capa
+                              </button>
+                            )}
+                            {idx > 0 && (
+                              <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); handleSetMainPhoto(idx); }}
+                                style={{
+                                  fontSize: '0.6rem',
+                                  backgroundColor: 'rgba(0,0,0,0.72)',
+                                  color: '#ffffff',
+                                  border: 'none',
+                                  padding: '1px 5px',
+                                  borderRadius: '3px',
+                                  cursor: 'pointer'
+                                }}
+                                title="Mover para a 1ª posição da galeria (Foto principal)"
+                              >
+                                Foto principal
+                              </button>
+                            )}
+                          </div>
+                        </>
+                      );
+                    })()}
                   </div>
                 ))}
               </div>

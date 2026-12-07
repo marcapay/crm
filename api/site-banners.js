@@ -1,8 +1,11 @@
 // Serverless endpoint to manage smart site carousel banners and news automation for Araújo Imóveis
 // Syncs between CRM (crm.araujoimoveiscaratinga.com.br) and Site (www.araujoimoveiscaratinga.com.br)
+import { resolveBannerWithLiveProperty } from './_lib/propertyCover.js';
+import { fetchFullCloudData } from './properties.js';
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const BANNERS_KEY = "araujo_site_banners_v1";
+const BANNERS_CACHE_TTL_MS = 4000;
 
 function encodeBase64Url(str) {
   return Buffer.from(str, 'utf-8').toString('base64')
@@ -226,9 +229,12 @@ const DEFAULT_BANNER_DATA = {
 };
 
 let memoryBannersCache = null;
+let memoryBannersLoadedAt = 0;
 
-async function readBannersData() {
-  if (memoryBannersCache) return memoryBannersCache;
+async function readBannersData({ bypassCache = false } = {}) {
+  if (!bypassCache && memoryBannersCache && (Date.now() - memoryBannersLoadedAt) < BANNERS_CACHE_TTL_MS) {
+    return memoryBannersCache;
+  }
 
   try {
     const res = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${BANNERS_KEY}`, { cache: 'no-store' });
@@ -243,6 +249,7 @@ async function readBannersData() {
             if (!parsed.positions.pos_1) parsed.positions.pos_1 = DEFAULT_BANNER_DATA.positions.pos_1;
             if (!parsed.positions.pos_4) parsed.positions.pos_4 = DEFAULT_BANNER_DATA.positions.pos_4;
             memoryBannersCache = parsed;
+            memoryBannersLoadedAt = Date.now();
             return parsed;
           }
         }
@@ -253,11 +260,13 @@ async function readBannersData() {
   }
 
   memoryBannersCache = DEFAULT_BANNER_DATA;
+  memoryBannersLoadedAt = Date.now();
   return DEFAULT_BANNER_DATA;
 }
 
 async function writeBannersData(data) {
   memoryBannersCache = data;
+  memoryBannersLoadedAt = Date.now();
   try {
     const encoded = encodeBase64Url(JSON.stringify(data));
     await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${BANNERS_KEY}/${encoded}`, {
@@ -268,36 +277,56 @@ async function writeBannersData(data) {
   }
 }
 
+async function loadLivePropertiesSafe() {
+  try {
+    const cloud = await fetchFullCloudData();
+    return Array.isArray(cloud?.list) ? cloud.list : [];
+  } catch (err) {
+    console.warn("loadLivePropertiesSafe error:", err.message);
+    return [];
+  }
+}
+
 export default async function handler(req, res) {
-  // CORS Headers
+  // CORS & No-Cache Headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
-  const currentData = await readBannersData();
+  const currentData = await readBannersData({ bypassCache: req.method === 'POST' });
 
   if (req.method === 'GET') {
-    // Return array of ALL ordered positions (01..06 + any custom created banners 07, 08...)
-    const orderedBanners = Object.entries(currentData.positions || {})
-      .filter(([, b]) => Boolean(b))
-      .map(([key, b]) => {
-        const posNum = Number(b.position) || parseInt(String(key).replace(/\D/g, ''), 10) || 99;
-        return {
+    const liveProperties = await loadLivePropertiesSafe();
+
+    // Hydrate every property-linked banner with the exact live "Capa" photo & aligned property metadata
+    const resolvedPositions = {};
+    for (const [key, b] of Object.entries(currentData.positions || {})) {
+      if (!b) continue;
+      const posNum = Number(b.position) || parseInt(String(key).replace(/\D/g, ''), 10) || 99;
+      const hydrated = resolveBannerWithLiveProperty(
+        {
           ...b,
           id: b.id || key,
           position: posNum
-        };
-      })
+        },
+        liveProperties
+      );
+      resolvedPositions[key] = hydrated;
+    }
+
+    // Return array of ALL ordered positions (01..06 + any custom created banners 07, 08...)
+    const orderedBanners = Object.values(resolvedPositions)
       .sort((a, b) => a.position - b.position);
 
     return res.status(200).json({
       success: true,
       settings: currentData.settings || DEFAULT_BANNER_DATA.settings,
-      positions: currentData.positions,
+      positions: resolvedPositions,
       banners: orderedBanners,
       sources: currentData.sources || DEFAULT_BANNER_DATA.sources,
       curatedNewsFeed: currentData.curatedNewsFeed || [],
@@ -320,8 +349,9 @@ export default async function handler(req, res) {
 
       const posNum = parseInt(String(targetPosition).replace('pos_', ''), 10) || 1;
       const posLabel = String(posNum).padStart(2, '0');
+      const liveProperties = (bannerData?.propertyCode || bannerData?.propertyId) ? await loadLivePropertiesSafe() : [];
 
-      currentData.positions[targetPosition] = {
+      const draftBanner = {
         ...(currentData.positions[targetPosition] || {}),
         ...bannerData,
         id: targetPosition,
@@ -331,6 +361,10 @@ export default async function handler(req, res) {
         updatedAt: new Date().toISOString(),
         author: user || "Administração Araújo"
       };
+
+      currentData.positions[targetPosition] = liveProperties.length > 0
+        ? resolveBannerWithLiveProperty(draftBanner, liveProperties)
+        : draftBanner;
 
       currentData.logs = currentData.logs || [];
       currentData.logs.push({
@@ -359,7 +393,8 @@ export default async function handler(req, res) {
       const newKey = `pos_${nextNum}`;
       const posLabel = String(nextNum).padStart(2, '0');
 
-      currentData.positions[newKey] = {
+      const liveProperties = (bannerData?.propertyCode || bannerData?.propertyId) ? await loadLivePropertiesSafe() : [];
+      const draftNewBanner = {
         category: "personalizado",
         ctaText: "Saiba Mais",
         ctaLink: "/imoveis",
@@ -379,6 +414,9 @@ export default async function handler(req, res) {
         updatedAt: new Date().toISOString(),
         author: user || "Administração Araújo"
       };
+      currentData.positions[newKey] = liveProperties.length > 0
+        ? resolveBannerWithLiveProperty(draftNewBanner, liveProperties)
+        : draftNewBanner;
 
       currentData.logs = currentData.logs || [];
       currentData.logs.push({

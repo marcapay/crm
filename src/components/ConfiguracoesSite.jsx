@@ -618,21 +618,28 @@ export default function ConfiguracoesSite() {
     });
   };
 
-  // Selecionar imóvel da carteira
+  // Selecionar imóvel da carteira (sempre usa a foto marcada como "Capa")
   const handleSelectProperty = (prop) => {
     setSelectedProperty(prop);
-    const mainImg = (prop.images && prop.images[0]) || 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop';
+    const coverImg =
+      prop.coverImage ||
+      (Number.isInteger(prop.coverPhotoIndex) && Array.isArray(prop.images) ? prop.images[prop.coverPhotoIndex] : '') ||
+      (prop.images && prop.images[0]) ||
+      'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop';
+    const propId = prop.id || `imovel-${(prop.code || '').toLowerCase()}`;
     
     setBannerForm(prev => ({
       ...prev,
-      title: `${prop.type || 'Imóvel'} ${prop.neighborhood ? 'no ' + prop.neighborhood : 'em Caratinga'}`,
+      title: prop.title || `${prop.type || 'Imóvel'} ${prop.neighborhood ? 'no ' + prop.neighborhood : 'em Caratinga'}`,
       subtitle: `${prop.bedrooms ? prop.bedrooms + ' quartos • ' : ''}${prop.area ? prop.area + 'm² • ' : ''}${prop.description ? prop.description.slice(0, 100) + '...' : 'Excelente oportunidade imobiliária com toda segurança.'}`,
       badge: prop.transaction === 'alugar' ? 'Locação Disponível' : 'Venda Exclusiva',
+      category: prop.transaction === 'alugar' ? 'locacoes_oportunidades' : 'vendas',
       ctaText: 'Ver Detalhes do Imóvel',
-      ctaLink: `/imoveis/imovel-${(prop.code || prop.id || '').toLowerCase()}`,
-      imageUrl: mainImg,
+      ctaLink: `/imoveis/${propId}`,
+      imageUrl: coverImg,
       showPrice: true,
       price: prop.price || 0,
+      propertyId: propId,
       propertyCode: prop.code || ''
     }));
   };

@@ -1263,6 +1263,32 @@ export const AppProvider = ({ children }) => {
     const publicUrl = `https://www.araujoimoveiscaratinga.com.br/imoveis/${id}`;
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=8&data=${encodeURIComponent(publicUrl)}`;
 
+    const rawCover =
+      (typeof ficha.coverImage === 'string' && ficha.coverImage.trim()) ||
+      (typeof ficha.capaUrl === 'string' && ficha.capaUrl.trim()) ||
+      (typeof ficha.details?.coverImage === 'string' && ficha.details.coverImage.trim()) ||
+      '';
+    const normalizedCover = rawCover
+      ? (rawCover.startsWith('/imoveis/') || rawCover.startsWith('imoveis/')
+          ? `${CRM_HOST}${rawCover.startsWith('/') ? rawCover : `/${rawCover}`}`
+          : rawCover)
+      : '';
+    const coverPhotoIndex = Number.isInteger(ficha.coverPhotoIndex) && ficha.coverPhotoIndex >= 0 && ficha.coverPhotoIndex < images.length
+      ? ficha.coverPhotoIndex
+      : (normalizedCover
+          ? (() => {
+              const clean = normalizedCover.split('?')[0];
+              const idx = images.findIndex((img) => typeof img === 'string' && img.split('?')[0] === clean);
+              return idx >= 0 ? idx : null;
+            })()
+          : (images.length > 0 ? 0 : null));
+    const coverImage =
+      (coverPhotoIndex !== null && images[coverPhotoIndex]) ||
+      normalizedCover ||
+      images[0] ||
+      '';
+    const coverUpdatedAt = ficha.coverUpdatedAt || ficha.updatedAt || ficha.createdAt || new Date().toISOString();
+
     return {
       id,
       code: rawCode,
@@ -1285,6 +1311,9 @@ export const AppProvider = ({ children }) => {
       description: desc,
       features,
       images,
+      coverImage,
+      coverPhotoIndex,
+      coverUpdatedAt,
       featured: true, // Aparece em 'Imóveis em Destaque' no site
       status: siteStatus,
       statusComercial: statusCom,
@@ -1426,7 +1455,10 @@ export const AppProvider = ({ children }) => {
                 imagensImovel: Array.isArray(p.images) ? p.images : [],
                 fotos: Array.isArray(p.images) ? p.images : [],
                 images: Array.isArray(p.images) ? p.images : [],
-                photo: (Array.isArray(p.images) && p.images[0]) || '',
+                photo: p.coverImage || (Array.isArray(p.images) && p.images[0]) || '',
+                coverImage: p.coverImage || '',
+                coverPhotoIndex: Number.isInteger(p.coverPhotoIndex) ? p.coverPhotoIndex : null,
+                coverUpdatedAt: p.coverUpdatedAt || p.updatedAt || '',
                 publicarNoSite: p.publicarNoSite !== false,
                 chaveNaImobiliaria: Boolean(p.chaveNaImobiliaria),
                 corretorResponsavel: p.corretorResponsavel || 'Marcelo',
@@ -1434,6 +1466,23 @@ export const AppProvider = ({ children }) => {
                 createdAt: p.createdAt || new Date().toISOString(),
                 updatedAt: p.updatedAt || p.createdAt || new Date().toISOString()
               });
+            } else if (pCode && p.coverImage) {
+              const idx = list.findIndex(f => (f.codigoImovel || f.code || f.id || '').toUpperCase() === pCode);
+              if (idx >= 0) {
+                const localItem = list[idx];
+                const cloudTs = Date.parse(p.coverUpdatedAt || p.updatedAt || '') || 0;
+                const localTs = Date.parse(localItem.coverUpdatedAt || '') || 0;
+                if (!localItem.coverImage || cloudTs > localTs) {
+                  list[idx] = {
+                    ...localItem,
+                    coverImage: p.coverImage,
+                    coverPhotoIndex: Number.isInteger(p.coverPhotoIndex) ? p.coverPhotoIndex : localItem.coverPhotoIndex,
+                    coverUpdatedAt: p.coverUpdatedAt || p.updatedAt || localItem.coverUpdatedAt || '',
+                    photo: p.coverImage || localItem.photo
+                  };
+                  added = true;
+                }
+              }
             }
           });
 
@@ -4533,7 +4582,10 @@ export const AppProvider = ({ children }) => {
       createdBy: profile?.name || 'Usuário Sistema',
       updatedBy: profile?.name || 'Usuário Sistema',
       ...fichaData,
-      photo: fichaData.photo || imgs[0] || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&auto=format&fit=crop',
+      photo: fichaData.coverImage || fichaData.photo || imgs[0] || 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=600&auto=format&fit=crop',
+      coverImage: fichaData.coverImage || '',
+      coverPhotoIndex: Number.isInteger(fichaData.coverPhotoIndex) ? fichaData.coverPhotoIndex : null,
+      coverUpdatedAt: fichaData.coverUpdatedAt || now,
       fotos: imgs,
       images: imgs,
       imagensImovel: imgs
@@ -4626,7 +4678,10 @@ export const AppProvider = ({ children }) => {
           imagensImovel: mergedImgs,
           fotos: mergedImgs,
           images: mergedImgs,
-          photo: updatedFields.photo || f.photo || mergedImgs[0] || '',
+          coverImage: updatedFields.coverImage !== undefined ? updatedFields.coverImage : (f.coverImage || ''),
+          coverPhotoIndex: updatedFields.coverPhotoIndex !== undefined ? updatedFields.coverPhotoIndex : (Number.isInteger(f.coverPhotoIndex) ? f.coverPhotoIndex : null),
+          coverUpdatedAt: updatedFields.coverUpdatedAt || (updatedFields.coverImage && updatedFields.coverImage !== f.coverImage ? now : (f.coverUpdatedAt || now)),
+          photo: updatedFields.coverImage || updatedFields.photo || f.coverImage || f.photo || mergedImgs[0] || '',
           updatedAt: now,
           updatedBy: profile?.name || 'Usuário Sistema'
         };

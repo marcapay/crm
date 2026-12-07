@@ -843,19 +843,14 @@ export default function FichaVisitaTecnica() {
   };
 
   const handleSetCoverImage = (indexToCover) => {
-    if (indexToCover === 0) return;
     setFormData(prev => {
       const currentList = [...(prev.imagensImovel || [])];
       if (indexToCover < 0 || indexToCover >= currentList.length) return prev;
-      const [coverPhoto] = currentList.splice(indexToCover, 1);
-      const nextList = [coverPhoto, ...currentList];
-      if (editingId) {
-        savePhotosToIndexedDB(editingId, nextList);
-        if (prev.codigoImovel) savePhotosToIndexedDB(prev.codigoImovel, nextList);
-      }
       return {
         ...prev,
-        imagensImovel: nextList
+        coverImage: currentList[indexToCover],
+        coverPhotoIndex: indexToCover,
+        coverUpdatedAt: new Date().toISOString()
       };
     });
   };
@@ -864,15 +859,22 @@ export default function FichaVisitaTecnica() {
     setFormData(prev => {
       const currentList = [...(prev.imagensImovel || [])];
       if (toIndex < 0 || toIndex >= currentList.length) return prev;
+      const existingCoverUrl =
+        prev.coverImage ||
+        (Number.isInteger(prev.coverPhotoIndex) ? currentList[prev.coverPhotoIndex] : '');
       const [movedPhoto] = currentList.splice(fromIndex, 1);
       currentList.splice(toIndex, 0, movedPhoto);
       if (editingId) {
         savePhotosToIndexedDB(editingId, currentList);
         if (prev.codigoImovel) savePhotosToIndexedDB(prev.codigoImovel, currentList);
       }
+      const nextCoverIdx = existingCoverUrl
+        ? currentList.findIndex((p) => p === existingCoverUrl)
+        : prev.coverPhotoIndex;
       return {
         ...prev,
-        imagensImovel: currentList
+        imagensImovel: currentList,
+        coverPhotoIndex: nextCoverIdx >= 0 ? nextCoverIdx : prev.coverPhotoIndex
       };
     });
   };
@@ -3224,7 +3226,10 @@ export default function FichaVisitaTecnica() {
                     marginTop: '0.875rem'
                   }}>
                     {(formData.imagensImovel || []).map((imgUrl, idx) => {
-                      const isCover = idx === 0;
+                      const isCover =
+                        (Number.isInteger(formData.coverPhotoIndex) && formData.coverPhotoIndex === idx) ||
+                        (!Number.isInteger(formData.coverPhotoIndex) && Boolean(formData.coverImage) && String(formData.coverImage).split('?')[0] === String(imgUrl).split('?')[0]) ||
+                        (!Number.isInteger(formData.coverPhotoIndex) && !formData.coverImage && idx === 0);
 
                       return (
                         <div 
