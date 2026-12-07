@@ -956,22 +956,53 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
     recordOwnerPayout
   } = useApp();
 
+  const [deletedClientKeys, setDeletedClientKeys] = useState(() => {
+    try {
+      const raw = localStorage.getItem('crmbase_deleted_users');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.map(x => String(x || '').trim().toLowerCase()).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  const isClientEntryDeleted = (entry) => {
+    if (!entry) return true;
+    const idKey = String(entry.id || '').trim().toLowerCase();
+    const emailKey = String(entry.email || '').trim().toLowerCase();
+    const syntheticEmail = idKey ? `${idKey}@portal.com` : '';
+    return deletedClientKeys.some(k =>
+      (idKey && k === idKey) ||
+      (emailKey && k === emailKey) ||
+      (syntheticEmail && k === syntheticEmail)
+    );
+  };
+
+  const isWhatsappGroupClient = (c) => {
+    if (!c) return true;
+    const jid = String(c.jid || c.remoteJid || '').toLowerCase();
+    const phoneDigits = String(c.phone || c.telefone || '').replace(/\D/g, '');
+    return Boolean(c.isGroup || jid.endsWith('@g.us') || (phoneDigits.startsWith('120363') && phoneDigits.length >= 15));
+  };
+
   const allUsers = [
     ...(systemUsers || []),
     ...(portalUsers || []),
-    ...(clients || []).map(c => ({
-      id: c.id,
-      name: c.name || c.nome || 'Cliente CRM',
-      email: c.email || `${c.id}@portal.com`,
-      role: (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('inquilino') ? 'inquilino' : 
-            (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('proprietario') ? 'proprietario' : (c.role || 'proprietario'),
-      phone: c.phone || c.telefone || '',
-      cpf: c.cpf || '',
-      rg: c.rg || '',
-      address: c.address || '',
-      password: c.password || '123456'
-    }))
-  ];
+    ...(clients || [])
+      .filter(c => c && !c.removedFromClientes && !isWhatsappGroupClient(c))
+      .map(c => ({
+        id: c.id,
+        name: c.name || c.nome || 'Cliente CRM',
+        email: c.email || `${c.id}@portal.com`,
+        role: (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('inquilino') ? 'inquilino' : 
+              (c.role || c.tipo || c.situacaoComercial || '').toLowerCase().includes('proprietario') ? 'proprietario' : (c.role || 'proprietario'),
+        phone: c.phone || c.telefone || '',
+        cpf: c.cpf || '',
+        rg: c.rg || '',
+        address: c.address || '',
+        password: c.password || '123456'
+      }))
+  ].filter(u => !isClientEntryDeleted(u));
   const uniqueUsers = [];
   const seenMap = new Map();
   allUsers.forEach(u => {
@@ -2320,16 +2351,36 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                                 type="button"
                                 className="btn btn-danger"
                                 style={{ padding: '0.4rem 0.55rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                                onClick={() => {
-                                  if (confirm(`Deseja remover o acesso de "${u.name}"?`)) {
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (window.confirm(`Deseja remover "${u.name}" da lista de clientes?`)) {
+                                    const keysToAdd = [
+                                      String(u.id || '').trim().toLowerCase(),
+                                      String(u.email || '').trim().toLowerCase(),
+                                      u.id ? `${String(u.id).trim().toLowerCase()}@portal.com` : ''
+                                    ].filter(Boolean);
+
+                                    setDeletedClientKeys(prev => {
+                                      const next = Array.from(new Set([...(prev || []), ...keysToAdd]));
+                                      try {
+                                        localStorage.setItem('crmbase_deleted_users', JSON.stringify(next));
+                                      } catch (err) {}
+                                      return next;
+                                    });
+
                                     if (typeof deleteUser === 'function') {
                                       deleteUser(u.id, u.email);
                                     } else if (typeof deletePortalUser === 'function') {
                                       deletePortalUser(u.id, u.email);
                                     } else {
-                                      setSystemUsers(prev => (prev || []).filter(x => x.id !== u.id && x.email !== u.email));
+                                      if (typeof setSystemUsers === 'function') {
+                                        setSystemUsers(prev => (prev || []).filter(x => x.id !== u.id && x.email !== u.email));
+                                      }
+                                      if (typeof setPortalUsers === 'function') {
+                                        setPortalUsers(prev => (prev || []).filter(x => x.id !== u.id && x.email !== u.email));
+                                      }
                                     }
-                                    setActionNotice(`Acesso de ${u.name} removido.`);
+                                    setActionNotice(`"${u.name}" removido com sucesso.`);
                                     setTimeout(() => setActionNotice(''), 3000);
                                   }
                                 }}

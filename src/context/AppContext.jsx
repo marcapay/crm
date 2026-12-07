@@ -1967,11 +1967,17 @@ export const AppProvider = ({ children }) => {
       localStorage.setItem('araujo_portal_users', JSON.stringify(nextPortal));
     } catch (e) {}
 
-    // 5. If this email belonged to a client, clear its credentials
-    if (targetEmail) {
+    // 5. If this id or email belonged to a client, clear portal credentials and hide from Clientes list
+    if (targetId || targetEmail) {
       setClients(prev => (prev || []).map(c => {
-        if ((c.email || '').trim().toLowerCase() === targetEmail) {
-          return { ...c, email: '', role: '', password: '' };
+        const cId = String(c?.id || '').toLowerCase();
+        const cEmail = (c?.email || '').trim().toLowerCase();
+        const syntheticEmail = cId ? `${cId}@portal.com` : '';
+        const matchesClient =
+          (targetId && cId === targetId) ||
+          (targetEmail && (cEmail === targetEmail || syntheticEmail === targetEmail));
+        if (matchesClient) {
+          return { ...c, email: '', role: '', password: '', removedFromClientes: true };
         }
         return c;
       }));
