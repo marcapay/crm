@@ -5431,7 +5431,8 @@ ${fullSearchContext.substring(0, 4000)}
     // Fallback seguro caso /api/malu não esteja disponível em dev local puro do Vite
     dispatchAiReply(
       'client_teste_agente',
-      'Olá! Seja bem-vindo à Araújo Imóveis! Meu nome é Malu. É um prazer atender você! Como posso ajudar hoje?'
+      localStorage.getItem('crmbase_sdr_welcome') ||
+        'Olá! Seja bem-vindo à Araújo Imóveis! Meu nome é Malu. É um prazer atender você! Como posso ajudar hoje?'
     );
   };
 

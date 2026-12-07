@@ -20,6 +20,22 @@ import {
 const SITE_URL_ALUGAR = 'https://www.araujoimoveiscaratinga.com.br/alugar';
 const SITE_URL_COMPRAR = 'https://www.araujoimoveiscaratinga.com.br/comprar';
 
+export function resolveAgentName(config = {}) {
+  const prompt = String(config?.behaviorPrompt || '');
+  const greeting = String(config?.greetingMessage || '');
+
+  const mLine = prompt.match(/^\s*[-*]?\s*Nome\s*:\s*([^|\n\r.,;]+)/im);
+  if (mLine && mLine[1].trim()) return mLine[1].trim();
+
+  const mIntro = prompt.match(/Voc[êe]\s+[ée]\s+(?:o|a)?\s*([^,\n\r.;]+)/i);
+  if (mIntro && mIntro[1].trim()) return mIntro[1].trim();
+
+  const mGreet = greeting.match(/Meu\s+nome\s+[ée]\s+([^.,!\n\r]+)/i);
+  if (mGreet && mGreet[1].trim()) return mGreet[1].trim();
+
+  return String(config?.agentName || '').trim() || 'Malu';
+}
+
 function isSpecificQuestion(text) {
   const t = norm(text);
   return (
@@ -1088,6 +1104,7 @@ function buildFallbackReply({
   const isFirstReply = !conv.greeted;
   const userGreeting = extractGreetingReply(text);
   const offerText = config.specialistOfferMessage || MALU_DEFAULT_SPECIALIST_OFFER;
+  const agentName = resolveAgentName(config);
 
   const keyNotInAgencyNote =
     exactProperty && exactProperty.chaveNaImobiliaria === false
@@ -1100,7 +1117,7 @@ function buildFallbackReply({
     const bairro = exactProperty.neighborhood ? ` no bairro ${exactProperty.neighborhood}` : '';
     const valor = exactProperty.price ? ` (${formatBRL(exactProperty.price)})` : '';
     const greetPrefix = userGreeting ? `${userGreeting} ` : 'Olá! ';
-    return `${greetPrefix}Tudo bem? Meu nome é Malu, da Araújo Imóveis. Vi que você se interessou pelo ${tipo}${bairro}${valor} (cód. ${exactProperty.code}).${keyNotInAgencyNote} Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
+    return `${greetPrefix}Tudo bem? Meu nome é ${agentName}, da Araújo Imóveis. Vi que você se interessou pelo ${tipo}${bairro}${valor} (cód. ${exactProperty.code}).${keyNotInAgencyNote} Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
   }
 
   // Caso cliente já estava conversando e acabou de identificar o imóvel (código, link ou bairro)
@@ -1123,13 +1140,13 @@ function buildFallbackReply({
     const tipoTexto = profile.tipoImovel ? profile.tipoImovel.toLowerCase() : 'imóvel';
     const art = tipoTexto === 'casa' || tipoTexto === 'cobertura' ? 'da' : 'do';
     const pron = tipoTexto === 'casa' || tipoTexto === 'cobertura' ? 'ela' : 'ele';
-    const introSite = isFirstReply ? 'Olá! Tudo bem? Meu nome é Malu, da Araújo Imóveis. ' : '';
+    const introSite = isFirstReply ? `Olá! Tudo bem? Meu nome é ${agentName}, da Araújo Imóveis. ` : '';
     return `${introSite}Claro! Você consegue me informar o código ${art} ${tipoTexto} que viu em nosso site? Se preferir, pode me enviar o link ou informar o bairro onde ${pron} fica, para que eu possa localizar o imóvel e ajudar você.`;
   }
 
   // Demanda administrativa / manutenção / financeiro
   if (intentInfo.isAdministrative) {
-    const intro = isFirstReply ? 'Olá! Meu nome é Malu, da Araújo Imóveis. ' : '';
+    const intro = isFirstReply ? `Olá! Meu nome é ${agentName}, da Araújo Imóveis. ` : '';
     return `${intro}Entendi sua solicitação e já estou direcionando com prioridade para a nossa equipe responsável cuidar disso com você por aqui mesmo.`;
   }
 
@@ -1137,7 +1154,7 @@ function buildFallbackReply({
   // Envia o contato do Marcelo Marques em linha separada (linkPreview: true), SEM dizer "já encaminhei"
   if (maturity.level === 4) {
     const intro = isFirstReply
-      ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é Malu, da Araújo Imóveis. `
+      ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é ${agentName}, da Araújo Imóveis. `
       : userGreeting
         ? `${userGreeting} `
         : '';
@@ -1158,7 +1175,7 @@ function buildFallbackReply({
   }
 
   const intro = isFirstReply
-    ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é Malu, da Araújo Imóveis. `
+    ? `${userGreeting || 'Olá!'} Tudo bem? Meu nome é ${agentName}, da Araújo Imóveis. `
     : userGreeting
       ? `${userGreeting} `
       : '';
@@ -1742,6 +1759,7 @@ export async function processMaluTurn({
     }
     // Primeiro contato direto sem intenção nem origem -> pede apenas o nome e cria 1 único card em Novos Leads
     const greet = resolveFirstContactGreeting(text);
+    const agentName = resolveAgentName(config);
     conv.awaitingName = true;
     conv.pipelineId = 'pipe_novo_lead';
     conv.pipelineName = 'Novo Lead / Qualificação';
@@ -1750,7 +1768,7 @@ export async function processMaluTurn({
     conv.stageKey = 'NOVO_LEAD';
     conv.stageRank = 0;
     return buildControlledReply({
-      replyText: `${greet} Meu nome é Malu. Qual é o seu nome, por favor?`,
+      replyText: `${greet} Meu nome é ${agentName}. Qual é o seu nome, por favor?`,
       createCommercialCard: true,
       stageKeyOverride: 'NOVO_LEAD',
     });

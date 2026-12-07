@@ -1,6 +1,6 @@
 // API Unificada da MALU | Configurações, Simulador (dryRun), Controle de Atendimento Humano e Fila
 import { checkEvolutionConnection, sendWhatsAppText } from './_malu/evolution.js';
-import { processMaluTurn } from './_malu/engine.js';
+import { processMaluTurn, resolveAgentName } from './_malu/engine.js';
 import { MALU_KEY_CONTROL_RULE, MALU_PIPELINES } from './_malu/prompt.js';
 import {
   applyManualKanbanMove,
@@ -134,13 +134,15 @@ export default async function handler(req, res) {
           ...safeIncoming
         } = incoming;
 
-        store.config = {
+        const nextConfig = {
           ...getDefaultMaluConfig(),
           ...(store.config || {}),
           ...safeIncoming,
           isDefault: false,
           updatedAt: safeIncoming.updatedAt || new Date().toISOString(),
         };
+        nextConfig.agentName = resolveAgentName(nextConfig);
+        store.config = nextConfig;
 
         const directSaved = await saveMaluConfigDirect(store.config);
         await saveMaluStore(store, { force: true });
