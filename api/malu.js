@@ -108,7 +108,7 @@ export default async function handler(req, res) {
 
       // Default: config (nunca retorna segredos)
       const activeConfig = { ...getDefaultMaluConfig(), ...(store.config || {}) };
-      if (activeConfig.behaviorPrompt && !/CONTROLE DE CHAVES/i.test(activeConfig.behaviorPrompt)) {
+      if (activeConfig.isDefault && activeConfig.behaviorPrompt && !/CONTROLE DE CHAVES/i.test(activeConfig.behaviorPrompt)) {
         activeConfig.behaviorPrompt = `${activeConfig.behaviorPrompt.trim()}\n\n${MALU_KEY_CONTROL_RULE}`;
       }
       return res.status(200).json({
@@ -138,11 +138,12 @@ export default async function handler(req, res) {
           ...getDefaultMaluConfig(),
           ...(store.config || {}),
           ...safeIncoming,
+          isDefault: false,
           updatedAt: safeIncoming.updatedAt || new Date().toISOString(),
         };
 
         const directSaved = await saveMaluConfigDirect(store.config);
-        await saveMaluStore(store);
+        await saveMaluStore(store, { force: true });
         return res.status(200).json({
           success: true,
           cloudSynced: Boolean(directSaved || !store._isTransientFallback),

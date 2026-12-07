@@ -417,9 +417,11 @@ export default function Configuracoes() {
         const cloudUpdatedTs = cfg.updatedAt ? Date.parse(cfg.updatedAt) : 0;
         const hasLocalBehavior = Boolean((localStorage.getItem('crmbase_sdr_behavior') || '').trim());
 
-        // Só sobrescreve os campos locais se NÃO houver salvamento local mais recente que a nuvem
+        // Só sobrescreve os campos locais se a nuvem tiver uma configuração salva real (não default)
+        // E mais recente que o salvamento local (ou se não houver nada salvo localmente ainda)
         const shouldHydrateFromCloud =
-          !localSavedTs || (cloudUpdatedTs > 0 && cloudUpdatedTs >= localSavedTs);
+          (!hasLocalBehavior && !localSavedTs) ||
+          (!cfg.isDefault && cloudUpdatedTs > 0 && cloudUpdatedTs > localSavedTs);
 
         if (shouldHydrateFromCloud) {
           if (typeof cfg.enabled === 'boolean') setSdrEnabled(cfg.enabled);

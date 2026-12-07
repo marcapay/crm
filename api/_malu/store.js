@@ -9,9 +9,43 @@ import {
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || 'araujo_imoveis_crm_users_v2';
 const MALU_STORE_PTR_KEY = 'araujo_malu_store_ptr_v1';
-const MALU_CONFIG_META_KEY = 'araujo_malu_cfg_meta_v1';
-const MALU_CONFIG_CHUNK_PREFIX = 'araujo_malu_cfg_c_';
-const MALU_CONFIG_CHUNK_SIZE = 1200;
+const MALU_CONFIG_PTR_KEY = 'araujo_malu_cfg_ptr_v1';
+
+async function uploadJsonToDpaste(obj) {
+  const dpRes = await fetch('https://dpaste.org/api/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      content: JSON.stringify(obj),
+      expiry_days: '365',
+      format: 'url',
+    }),
+  });
+  if (!dpRes.ok) {
+    console.warn('[MALU STORE] dpaste upload failed:', dpRes.status);
+    return null;
+  }
+  const dpUrl = (await dpRes.text()).trim();
+  if (!dpUrl.startsWith('http://') && !dpUrl.startsWith('https://')) return null;
+  return `${dpUrl.replace(/\/+$/, '')}/raw`;
+}
+
+async function updateKvPointer(key, rawUrl) {
+  const encoded = encodeBase64Url(rawUrl);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const res = await fetch(
+        `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${key}/${encoded}`,
+        { method: 'POST' }
+      );
+      if (res.ok) return true;
+    } catch (err) {
+      console.warn(`[MALU STORE] updateKvPointer ${key} attempt ${attempt} failed:`, err.message);
+    }
+    if (attempt < 3) await new Promise((r) => setTimeout(r, 250 * attempt));
+  }
+  return false;
+}
 
 export async function saveMaluConfigDirect(config) {
   if (!config || typeof config !== 'object') return false;
@@ -19,35 +53,12 @@ export async function saveMaluConfigDirect(config) {
   try {
     const payload = {
       ...config,
+      isDefault: false,
       updatedAt: config.updatedAt || new Date().toISOString(),
     };
-    const encoded = encodeBase64Url(JSON.stringify(payload));
-    const chunks = [];
-    for (let i = 0; i < encoded.length; i += MALU_CONFIG_CHUNK_SIZE) {
-      chunks.push(encoded.slice(i, i + MALU_CONFIG_CHUNK_SIZE));
-    }
-
-    const chunkResults = await Promise.all(
-      chunks.map((chunk, idx) =>
-        fetch(
-          `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${MALU_CONFIG_CHUNK_PREFIX}${idx}/${chunk}`,
-          { method: 'POST' }
-        ).then((r) => r.ok)
-      )
-    );
-    if (!chunkResults.every(Boolean)) {
-      console.warn('[MALU STORE] saveMaluConfigDirect: some chunks failed');
-      return false;
-    }
-
-    const metaEncoded = encodeBase64Url(
-      JSON.stringify({ chunks: chunks.length, updatedAt: payload.updatedAt })
-    );
-    const metaRes = await fetch(
-      `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${MALU_CONFIG_META_KEY}/${metaEncoded}`,
-      { method: 'POST' }
-    );
-    return metaRes.ok;
+    const rawUrl = await uploadJsonToDpaste(payload);
+    if (!rawUrl) return false;
+    return await updateKvPointer(MALU_CONFIG_PTR_KEY, rawUrl);
   } catch (err) {
     console.warn('[MALU STORE] saveMaluConfigDirect error:', err.message);
     return false;
@@ -57,28 +68,18 @@ export async function saveMaluConfigDirect(config) {
 export async function loadMaluConfigDirect() {
   if (isMemoryOnlyMode()) return null;
   try {
-    const metaRes = await fetch(
-      `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_CONFIG_META_KEY}`,
+    const ptrRes = await fetch(
+      `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_CONFIG_PTR_KEY}`,
       { cache: 'no-store' }
     );
-    if (!metaRes.ok) return null;
-    const rawMeta = (await metaRes.text()).trim();
-    if (!rawMeta || rawMeta === '""' || rawMeta === '"null"' || rawMeta === 'null') return null;
-    const meta = JSON.parse(decodeBase64Url(rawMeta));
-    const count = Number(meta?.chunks || 0);
-    if (!count || count < 1 || count > 40) return null;
-
-    const parts = await Promise.all(
-      Array.from({ length: count }, (_, idx) =>
-        fetch(
-          `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_CONFIG_CHUNK_PREFIX}${idx}`,
-          { cache: 'no-store' }
-        ).then(async (r) => (r.ok ? (await r.text()).trim().replace(/^"|"$/g, '') : null))
-      )
-    );
-    if (parts.some((p) => !p || p === 'null')) return null;
-    const decoded = decodeBase64Url(parts.join(''));
-    const parsed = JSON.parse(decoded);
+    if (!ptrRes.ok) return null;
+    const rawPtr = (await ptrRes.text()).trim();
+    if (!rawPtr || rawPtr === '""' || rawPtr === '"null"' || rawPtr === 'null') return null;
+    const url = decodeBase64Url(rawPtr);
+    if (!url || (!url.startsWith('http://') && !url.startsWith('https://'))) return null;
+    const dataRes = await fetch(url, { cache: 'no-store' });
+    if (!dataRes.ok) return null;
+    const parsed = await dataRes.json();
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch (err) {
     console.warn('[MALU STORE] loadMaluConfigDirect error:', err.message);
@@ -164,7 +165,8 @@ export function getDefaultMaluConfig() {
     pipelineResponsibles: {},
     // Prazo configurável (em horas) para mover card de "Em Qualificação" sem resposta para "Aguardando lead"
     waitingLeadTimeoutHours: 24,
-    updatedAt: new Date().toISOString(),
+    isDefault: true,
+    updatedAt: null,
   };
 }
 
@@ -222,6 +224,7 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
 
   let loadedFromCloud = false;
   let pointerFound = false;
+  let pointerExpired = false;
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -252,12 +255,18 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
                   config: {
                     ...getDefaultMaluConfig(),
                     ...(parsed.config || {}),
+                    isDefault: false,
                   },
                 },
                 await directConfigPromise
               );
               return memoryStore;
             }
+          } else if (dataRes.status === 404 || dataRes.status === 410) {
+            // Paste antigo expirou permanentemente no dpaste -> libera gravação limpa para curar o ponteiro
+            pointerExpired = true;
+            loadedFromCloud = true;
+            break;
           }
         }
       }
@@ -271,8 +280,8 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
 
   const directCfg = await directConfigPromise;
 
-  if (loadedFromCloud && !pointerFound) {
-    if (!memoryStore) memoryStore = createEmptyStore();
+  if (loadedFromCloud && (!pointerFound || pointerExpired)) {
+    if (!memoryStore || pointerExpired) memoryStore = createEmptyStore();
     memoryStore._isTransientFallback = false;
     mergeDirectConfig(memoryStore, directCfg);
     return memoryStore;
@@ -290,7 +299,7 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
   return memoryStore;
 }
 
-export async function saveMaluStore(store) {
+export async function saveMaluStore(store, { force = false } = {}) {
   store.updatedAt = new Date().toISOString();
 
   // Compactação segura para evitar crescimento ilimitado
@@ -309,6 +318,10 @@ export async function saveMaluStore(store) {
     store.messageQueue = store.messageQueue.slice(-300);
   }
 
+  if (force) {
+    store._isTransientFallback = false;
+  }
+
   memoryStore = store;
 
   if (isMemoryOnlyMode()) {
@@ -322,24 +335,9 @@ export async function saveMaluStore(store) {
   }
 
   try {
-    const dpRes = await fetch('https://dpaste.org/api/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        content: JSON.stringify(store),
-        expiry_days: '365',
-        format: 'url',
-      }),
-    });
-
-    if (dpRes.ok) {
-      const dpUrl = (await dpRes.text()).trim();
-      const rawUrl = `${dpUrl}/raw`;
-      const encoded = encodeBase64Url(rawUrl);
-      await fetch(
-        `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${MALU_STORE_PTR_KEY}/${encoded}`,
-        { method: 'POST' }
-      );
+    const rawUrl = await uploadJsonToDpaste(store);
+    if (rawUrl) {
+      await updateKvPointer(MALU_STORE_PTR_KEY, rawUrl);
     }
   } catch (err) {
     console.error('[MALU STORE] saveMaluStore error:', err.message);
