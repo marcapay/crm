@@ -1232,7 +1232,7 @@ export async function fetchLivePropertiesFromCloud() {
 
   const crmHost = (process.env.NEXT_PUBLIC_CRM_URL || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '');
   try {
-    const res = await fetch(`${crmHost}/api/properties`, { cache: 'no-store' });
+    const res = await fetch(`${crmHost}/api/properties?includeAll=1`, { cache: 'no-store' });
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data)) return data;

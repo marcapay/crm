@@ -130,6 +130,78 @@ async function run() {
   await webhookHandler(evoMsg('5533900000305', 'A chave não está disponível, preciso falar com uma pessoa', 'k5'), r5);
   assert.ok(r5.body.notificationDelivery?.ok, 'Deve transferir quando há problema ou pedido de atendimento humano');
   console.log('✅ PASS: 5. Problema ou pedido explícito de pessoa aciona atendimento humano');
+
+  // 6. Imóvel com chaveNaImobiliaria = false -> Malu identifica e avisa que a chave NÃO está na imobiliária
+  globalThis.__MALU_TEST_PROPERTIES__ = [
+    {
+      id: 'imovel-im-0004',
+      code: 'IM-0004',
+      title: 'Apartamento no Centro - Caratinga',
+      type: 'Apartamento',
+      transaction: 'alugar',
+      price: 800,
+      city: 'Caratinga',
+      neighborhood: 'Centro',
+      status: 'Disponível para locação',
+      chaveNaImobiliaria: false,
+    },
+    {
+      id: 'imovel-im-0005',
+      code: 'IM-0005',
+      title: 'Apartamento no Esplanada - Caratinga',
+      type: 'Apartamento',
+      transaction: 'alugar',
+      price: 1200,
+      city: 'Caratinga',
+      neighborhood: 'Esplanada',
+      status: 'Disponível para locação',
+      chaveNaImobiliaria: true,
+    },
+  ];
+
+  await setupMalu(true);
+  const r6 = mockRes();
+  await webhookHandler(evoMsg('5533900000307', 'Posso pegar a chave do imóvel IM-0004?', 'k6'), r6);
+  assert.equal(r6.body.delivered, true);
+  assert.equal(sentPayloads.length, 1, 'Quando chave não está na imobiliária, envia aviso claro sem pin de retirada');
+  assert.match(sentPayloads[0].text, /n[aã]o est[aá] na imobili[aá]ria/i);
+  assert.match(sentPayloads[0].text, /IM-0004/i);
+  console.log('✅ PASS: 6. Imóvel sem chave (IM-0004) -> Malu identifica e informa que a chave NÃO está na imobiliária');
+
+  // 7. Pergunta por bairro ("A chave do apartamento no Centro está na imobiliária?") -> identifica IM-0004 sem chave
+  await setupMalu(true);
+  const r7 = mockRes();
+  await webhookHandler(evoMsg('5533900000308', 'A chave do apartamento no Centro está na imobiliária?', 'k7'), r7);
+  assert.equal(r7.body.delivered, true);
+  assert.equal(sentPayloads.length, 1);
+  assert.match(sentPayloads[0].text, /n[aã]o est[aá] na imobili[aá]ria/i);
+  console.log('✅ PASS: 7. Consulta por bairro identifica imóvel sem chave e avisa que não está na imobiliária');
+
+  // 8. Imóvel COM chave na imobiliária (IM-0005) -> confirma que está na imobiliária + envia endereço/pin/foto
+  await setupMalu(true);
+  const r8 = mockRes();
+  await webhookHandler(evoMsg('5533900000309', 'Posso pegar a chave do IM-0005?', 'k8'), r8);
+  assert.equal(r8.body.delivered, true);
+  assert.equal(sentPayloads.length, 4);
+  assert.match(sentPayloads[0].text, /est[aá] na imobili[aá]ria/i);
+  assert.equal(sentPayloads[2].type, 'location');
+  console.log('✅ PASS: 8. Imóvel COM chave na imobiliária (IM-0005) confirma presença da chave + envia endereço/pin/foto');
+
+  // 9. Multi-turno: cliente se interessa pelo IM-0004 (sem chave) -> Malu já avisa, e se perguntar "posso pegar a chave?" depois, mantém o aviso
+  await setupMalu(true);
+  const r9a = mockRes();
+  await webhookHandler(evoMsg('5533900000310', 'Oi, tenho interesse no imóvel IM-0004', 'k9a'), r9a);
+  assert.equal(r9a.body.delivered, true);
+  assert.match(sentPayloads[0].text, /n[aã]o est[aá] na imobili[aá]ria/i);
+  sentPayloads = [];
+  const r9b = mockRes();
+  await webhookHandler(evoMsg('5533900000310', 'Posso pegar a chave?', 'k9b'), r9b);
+  assert.equal(r9b.body.delivered, true);
+  assert.equal(sentPayloads.length, 1);
+  assert.match(sentPayloads[0].text, /n[aã]o est[aá] na imobili[aá]ria/i);
+  console.log('✅ PASS: 9. Multi-turno com IM-0004 sem chave avisa no 1º contato e ao perguntar pela chave');
+
+  delete globalThis.__MALU_TEST_PROPERTIES__;
 }
 
 run().catch((err) => {

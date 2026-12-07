@@ -347,18 +347,64 @@ export default async function handler(req, res) {
       const activeList = (cloudData.list || []).map(p => {
         const codeUpper = String(p.code || p.id || '').toUpperCase().replace(/^#+/, '').trim();
         const known = KNOWN_IMOVEIS_PHOTOS[codeUpper];
+        const normalizedProp = {
+          ...p,
+          chaveNaImobiliaria: Boolean(p.chaveNaImobiliaria)
+        };
         if (known && known.length > 0) {
           const imgs = Array.isArray(p.images) ? p.images : [];
           const hasOnlyGeneric = imgs.length === 0 || imgs.every(url => typeof url === 'string' && (url.includes('photo-1522708323590') || url.includes('photo-1560518883') || url.includes('photo-1600596542815')));
           if (hasOnlyGeneric) {
             return {
-              ...p,
+              ...normalizedProp,
               images: known
             };
           }
         }
-        return p;
+        return normalizedProp;
       });
+
+      if (req.query?.includeAll === '1') {
+        const deletedSet = new Set(cloudData.deletedFichaIds || []);
+        const byCode = new Map();
+        activeList.forEach(p => {
+          const key = String(p.code || p.id || '').toUpperCase().replace(/^#+/, '').trim();
+          if (key) byCode.set(key, p);
+        });
+        (cloudData.fichas || []).forEach(f => {
+          if (!f || !f.id || deletedSet.has(f.id)) return;
+          const code = String(f.codigoImovel || f.code || f.id || '').toUpperCase().replace(/^#+/, '').trim();
+          if (!code) return;
+          const existing = byCode.get(code);
+          if (existing) {
+            if (typeof f.chaveNaImobiliaria === 'boolean') {
+              byCode.set(code, { ...existing, chaveNaImobiliaria: f.chaveNaImobiliaria });
+            }
+          } else {
+            const isVenda = String(f.finalidadeImovel || '').toLowerCase().includes('vend') || String(f.finalidadeImovel || '').toLowerCase().includes('compr');
+            byCode.set(code, {
+              id: f.id,
+              code,
+              title: f.tituloImovel || f.title || `${f.tipoImovel || 'Imóvel'} no ${f.bairroImovel || 'Centro'}`,
+              type: f.tipoImovel || f.type || 'Casa',
+              transaction: isVenda ? 'comprar' : 'alugar',
+              price: Number(f.valorImovel || f.valorPretendidoAluguel || f.valorPretendidoVenda || 0),
+              city: f.cidadeImovel || 'Caratinga',
+              neighborhood: f.bairroImovel || 'Centro',
+              address: f.enderecoImovel || '',
+              bedrooms: Number(f.quartos || 0),
+              bathrooms: Number(f.banheiros || 0),
+              parkingSpots: Number(f.vagas || 0),
+              area: Number(f.areaConstruida || f.areaTotal || f.area || 0),
+              status: f.statusComercial || f.status || 'Disponível',
+              publicarNoSite: Boolean(f.publicarNoSite),
+              chaveNaImobiliaria: Boolean(f.chaveNaImobiliaria),
+              fichaId: f.id
+            });
+          }
+        });
+        return res.status(200).json(Array.from(byCode.values()));
+      }
 
       return res.status(200).json(activeList);
     }
@@ -436,7 +482,17 @@ export default async function handler(req, res) {
         const filteredFichas = currentFichas.filter(f => f && f.id !== fichaToSave.id);
         const updatedFichas = [fichaToSave, ...filteredFichas];
 
-        await saveFullCloudData({ fichas: updatedFichas });
+        // Mantém chaveNaImobiliaria sincronizado também na lista principal de imóveis
+        const cleanFichaCode = String(fichaToSave.codigoImovel || '').toUpperCase().replace(/^#+/, '').trim();
+        const updatedList = (cloudData.list || []).map(p => {
+          const pCode = String(p?.code || '').toUpperCase().replace(/^#+/, '').trim();
+          if ((cleanFichaCode && pCode === cleanFichaCode) || (p?.fichaId && p.fichaId === fichaToSave.id)) {
+            return { ...p, chaveNaImobiliaria: Boolean(fichaToSave.chaveNaImobiliaria) };
+          }
+          return p;
+        });
+
+        await saveFullCloudData({ fichas: updatedFichas, list: updatedList });
         return res.status(200).json({ success: true, ficha: fichaToSave, count: updatedFichas.length });
       }
 

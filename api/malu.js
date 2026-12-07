@@ -1,7 +1,7 @@
 // API Unificada da MALU | Configurações, Simulador (dryRun), Controle de Atendimento Humano e Fila
 import { checkEvolutionConnection, sendWhatsAppText } from './_malu/evolution.js';
 import { processMaluTurn } from './_malu/engine.js';
-import { MALU_PIPELINES } from './_malu/prompt.js';
+import { MALU_KEY_CONTROL_RULE, MALU_PIPELINES } from './_malu/prompt.js';
 import {
   applyManualKanbanMove,
   assignKanbanCardResponsible,
@@ -106,11 +106,15 @@ export default async function handler(req, res) {
       }
 
       // Default: config (nunca retorna segredos)
+      const activeConfig = { ...getDefaultMaluConfig(), ...(store.config || {}) };
+      if (activeConfig.behaviorPrompt && !/CONTROLE DE CHAVES/i.test(activeConfig.behaviorPrompt)) {
+        activeConfig.behaviorPrompt = `${activeConfig.behaviorPrompt.trim()}\n\n${MALU_KEY_CONTROL_RULE}`;
+      }
       return res.status(200).json({
         success: true,
-        config: store.config || getDefaultMaluConfig(),
+        config: activeConfig,
         pipelines: MALU_PIPELINES,
-        webhookUrl: `${(store.config?.crmBaseUrl || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '')}/api/evolution-webhook`,
+        webhookUrl: `${(activeConfig.crmBaseUrl || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '')}/api/evolution-webhook`,
       });
     }
 

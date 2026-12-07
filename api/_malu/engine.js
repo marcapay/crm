@@ -34,7 +34,7 @@ function isSpecificQuestion(text) {
 export function detectKeyPickupOrOfficeQuery(text) {
   const t = norm(text);
   const keyPickup =
-    /((pegar|retirar|buscar|pego|retiro|busco)\s+(a\s+|as\s+)?chaves?|onde\s+(pego|pegar|retiro|retirar|busco|buscar)\s+(a\s+|as\s+)?chaves?|retirada\s+de\s+chaves?|chaves?\s+do\s+imovel)/.test(
+    /((pegar|retirar|buscar|pego|retiro|busco)\s+(a\s+|as\s+)?chaves?|onde\s+(pego|pegar|retiro|retirar|busco|buscar)\s+(a\s+|as\s+)?chaves?|retirada\s+de\s+chaves?|chaves?\s+d[oa]\s+(imovel|casa|apartamento|apto|sala|loja|kitnet|cobertura|im[\s-]?\d+|ai[\s-]?\d+|loc[\s-]?\d+)|(a\s+|as\s+)?chaves?\s+(esta|estao|ta|tao|fica|ficam)\s+(na\s+imobiliaria|ai|com\s+voces|no\s+escritorio|disponive[il]s?)|(voces|vcs)\s+(estao|tao|tem)\s+(com\s+)?(a\s+|as\s+)?chaves?|tem\s+(a\s+|as\s+)?chaves?\s+(ai|na\s+imobiliaria|d[oa]))/.test(
       t
     );
   const whereIs = /\b(onde fica|onde voces ficam|onde e o escritorio|onde e a imobiliaria)\b/.test(t);
@@ -61,7 +61,52 @@ export function detectKeyPickupOrOfficeQuery(text) {
   return { matched, keyPickup, address, whereIs, location, reference, hasKeyIssue, hasIssueOrAuthNeeded };
 }
 
-function buildOfficeReplyActions(query, config, conv) {
+function buildKeyNotInAgencyMessage(prop) {
+  const codePart = prop?.code ? ` (cód. ${prop.code})` : '';
+  const propName = prop?.title
+    ? `"${prop.title}"${codePart}`
+    : `imóvel${codePart}`;
+  return `Verifiquei aqui no nosso sistema e a chave do imóvel ${propName} não está na imobiliária no momento.\n\nPor isso, ela não está disponível para retirada imediata no escritório — nossa equipe precisa alinhar o acesso com o proprietário ou responsável para agendar a visita. Gostaria que eu verificasse a disponibilidade de horário com a equipe?`;
+}
+
+function resolvePropertyForKeyQuery(liveProperties, text, conv) {
+  const list = Array.isArray(liveProperties) ? liveProperties.filter(Boolean) : [];
+  if (list.length === 0) return null;
+
+  const ref = extractPropertyReference(text, true);
+  const candidateCodes = [
+    ref.code,
+    ref.propertyIdFromUrl,
+    conv?.siteContext?.codigoImovel,
+    conv?.extractedProfile?.codigoImovel,
+  ]
+    .map((c) => String(c || '').trim().toUpperCase().replace(/^#+/, ''))
+    .filter(Boolean);
+
+  for (const cand of candidateCodes) {
+    const exact = list.find((p) => {
+      const pCode = String(p.code || p.codigoImovel || '').trim().toUpperCase().replace(/^#+/, '');
+      const pId = String(p.id || '').trim().toUpperCase();
+      return (pCode && pCode === cand) || (pId && pId === cand);
+    });
+    if (exact) return exact;
+  }
+
+  // Fallback por bairro + tipo mencionados na pergunta sobre a chave (ex: "chave do apartamento no Centro")
+  const extracted = extractProfileFromText(text, {});
+  if (extracted.bairro) {
+    const matches = list.filter((p) => {
+      const bairroOk = norm(p.neighborhood).includes(norm(extracted.bairro));
+      const tipoOk = !extracted.tipoImovel || norm(p.type).includes(norm(extracted.tipoImovel));
+      return bairroOk && tipoOk;
+    });
+    if (matches.length === 1) return matches[0];
+  }
+
+  return null;
+}
+
+function buildOfficeReplyActions(query, config, conv, matchedKeyProp = null) {
   const hours = config.officeHours || '8h às 18h';
   const address = config.officeAddress || 'Rua Raul Soares, nº 171, Centro, Caratinga';
   const reference = config.officeReference || 'ao lado da Prefeitura de Caratinga';
@@ -80,11 +125,24 @@ function buildOfficeReplyActions(query, config, conv) {
   const actions = [];
   const shouldAttachPhoto = Boolean(photoUrl && !conv.officePhotoSent);
 
-  // 1. Retirada de chaves — NÃO confirma retirada sem verificar disponibilidade e autorização!
+  // 1. Retirada/consulta de chaves — verifica primeiro no CRM se a chave está na imobiliária!
   if (query.keyPickup) {
+    if (matchedKeyProp && matchedKeyProp.chaveNaImobiliaria === false) {
+      actions.push({
+        type: 'text',
+        text: buildKeyNotInAgencyMessage(matchedKeyProp),
+      });
+      return actions;
+    }
+
+    const keyIntro =
+      matchedKeyProp && matchedKeyProp.chaveNaImobiliaria === true
+        ? `Verifiquei aqui e a chave do imóvel "${matchedKeyProp.title}" (cód. ${matchedKeyProp.code}) está na imobiliária! Para a retirada de chaves, precisamos apenas confirmar a disponibilidade no momento e a autorização com a nossa equipe.\n\nNosso atendimento no escritório é de ${hours}.`
+        : `Para a retirada de chaves, precisamos primeiro confirmar a disponibilidade da chave e a autorização com a nossa equipe.\n\nNosso atendimento no escritório é de ${hours}.`;
+
     actions.push({
       type: 'text',
-      text: `Para a retirada de chaves, precisamos primeiro confirmar a disponibilidade da chave e a autorização com a nossa equipe.\n\nNosso atendimento no escritório é de ${hours}.`,
+      text: keyIntro,
     });
     actions.push({
       type: 'text',
@@ -624,7 +682,7 @@ function isRequestingHuman(text) {
 // 4. Extração de código de referência do imóvel / site
 export function extractPropertyReference(text, awaitingPropertyCode = false) {
   const raw = String(text || '');
-  const codeMatch = raw.match(/(?:\[Ref:\s*#?|#|\b)((?:IM|AI)[\s-]?\d{3,5})\b/i);
+  const codeMatch = raw.match(/(?:\[Ref:\s*#?|#|\b)((?:IM|AI|LOC|VEN)[\s-]?\d{3,5})\b/i);
   const linkMatch = raw.match(/https?:\/\/[^\s]*araujoimoveiscaratinga\.com\.br\/imoveis\/([^\s?#]+)/i);
   const refTagMatch = raw.match(/\[Ref:\s*([A-Z0-9_-]+)\]/i);
 
@@ -958,15 +1016,21 @@ export function evaluateCommercialMaturity({ text, conv, intentInfo, profile, ma
 
 // 8. Busca de Imóveis Compatíveis no Catálogo Real do CRM
 export function findCompatibleProperties(properties, intent, profile, referencedCode = '') {
-  const available = (properties || []).filter(
-    (p) => p && String(p.status || 'Disponível').toLowerCase() === 'disponível'
-  );
+  const allProps = (properties || []).filter(Boolean);
+  const available = allProps.filter((p) => {
+    const st = norm(p.status || 'Disponível');
+    return st === 'disponivel' || st.startsWith('disponivel');
+  });
 
   if (referencedCode) {
     const cleanRef = referencedCode.toUpperCase().replace(/^#+/, '');
-    const exact = available.find(
-      (p) => String(p.code || '').toUpperCase().replace(/^#+/, '') === cleanRef || String(p.id) === referencedCode
-    );
+    const exact =
+      available.find(
+        (p) => String(p.code || '').toUpperCase().replace(/^#+/, '') === cleanRef || String(p.id) === referencedCode
+      ) ||
+      allProps.find(
+        (p) => String(p.code || '').toUpperCase().replace(/^#+/, '') === cleanRef || String(p.id) === referencedCode
+      );
     if (exact) return { exact, compatible: [exact] };
   }
 
@@ -1025,13 +1089,18 @@ function buildFallbackReply({
   const userGreeting = extractGreetingReply(text);
   const offerText = config.specialistOfferMessage || MALU_DEFAULT_SPECIALIST_OFFER;
 
+  const keyNotInAgencyNote =
+    exactProperty && exactProperty.chaveNaImobiliaria === false
+      ? ` Vale informar que, no momento, a chave deste imóvel (cód. ${exactProperty.code}) não está na imobiliária, então nossa equipe precisará alinhar o acesso antes da visita.`
+      : '';
+
   // Caso cliente chegue com imóvel específico do site na primeira mensagem
   if (isFirstReply && exactProperty) {
     const tipo = (exactProperty.type || 'imóvel').toLowerCase();
     const bairro = exactProperty.neighborhood ? ` no bairro ${exactProperty.neighborhood}` : '';
     const valor = exactProperty.price ? ` (${formatBRL(exactProperty.price)})` : '';
     const greetPrefix = userGreeting ? `${userGreeting} ` : 'Olá! ';
-    return `${greetPrefix}Tudo bem? Meu nome é Malu, da Araújo Imóveis. Vi que você se interessou pelo ${tipo}${bairro}${valor} (cód. ${exactProperty.code}). Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
+    return `${greetPrefix}Tudo bem? Meu nome é Malu, da Araújo Imóveis. Vi que você se interessou pelo ${tipo}${bairro}${valor} (cód. ${exactProperty.code}).${keyNotInAgencyNote} Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
   }
 
   // Caso cliente já estava conversando e acabou de identificar o imóvel (código, link ou bairro)
@@ -1046,7 +1115,7 @@ function buildFallbackReply({
     ]
       .filter(Boolean)
       .join(', ');
-    return `Localizei aqui! É o ${tipo} "${exactProperty.title}"${bairro}${valor} (cód. ${exactProperty.code})${specs ? `, com ${specs}` : ''}. Ele está ${exactProperty.status || 'Disponível'}. Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
+    return `Localizei aqui! É o ${tipo} "${exactProperty.title}"${bairro}${valor} (cód. ${exactProperty.code})${specs ? `, com ${specs}` : ''}. Ele está ${exactProperty.status || 'Disponível'}.${keyNotInAgencyNote} Gostaria de saber mais detalhes ou verificar a possibilidade de uma visita?`;
   }
 
   // Cliente mencionou que viu um imóvel no site sem informar código nem link
@@ -1073,8 +1142,12 @@ function buildFallbackReply({
         ? `${userGreeting} `
         : '';
     const marcelo = config.destinations?.comercial || DEFAULT_MARCELO_CONTACT;
+    const keyLeadNote =
+      exactProperty && exactProperty.chaveNaImobiliaria === false
+        ? ` Vale informar que a chave deste imóvel (cód. ${exactProperty.code}) não está na imobiliária no momento, então será necessário alinhar o acesso com a nossa equipe.`
+        : '';
     return formatDirectContactMessage(
-      `${intro}Perfeito! Como sua demanda está clara e você quer avançar, você pode falar diretamente com nosso especialista comercial pelo link abaixo:`,
+      `${intro}Perfeito!${keyLeadNote} Como sua demanda está clara e você quer avançar, você pode falar diretamente com nosso especialista comercial pelo link abaixo:`,
       marcelo
     );
   }
@@ -1239,24 +1312,34 @@ async function generateReplyWithLLM({
     return null;
   }
 
+  const formatKeyStatus = (p) =>
+    p.chaveNaImobiliaria === true
+      ? 'SIM (chave está na imobiliária)'
+      : 'NÃO (a chave NÃO está na imobiliária)';
+
   const catalogSnippet =
     compatibleProperties.length > 0
       ? compatibleProperties
           .map(
             (p) =>
-              `- [${p.code}] ${p.title} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Local: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Vagas: ${p.parkingSpots || 0} | Área: ${p.area || 0}m² | Status: ${p.status}`
+              `- [${p.code}] ${p.title} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Local: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Vagas: ${p.parkingSpots || 0} | Área: ${p.area || 0}m² | Status: ${p.status} | Chave na imobiliária: ${formatKeyStatus(p)}`
           )
           .join('\n')
       : 'Nenhum imóvel compatível encontrado no catálogo com os filtros atuais.';
 
   const exactSnippet = exactProperty
-    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Vagas: ${exactProperty.parkingSpots || 0} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}`
+    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Vagas: ${exactProperty.parkingSpots || 0} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}\n- Chave na imobiliária: ${formatKeyStatus(exactProperty)}`
     : 'Nenhum imóvel específico referenciado ainda.';
 
   const systemContent = `${config.behaviorPrompt}
 
 === CONHECIMENTO AUTORIZADO ===
 ${config.knowledgeText}
+
+=== CONTROLE DE CHAVES (REGRA OBRIGATÓRIA) ===
+- Consulte SEMPRE o campo "Chave na imobiliária" dos imóveis listados abaixo.
+- Quando a chave NÃO estiver na imobiliária ("NÃO (a chave NÃO está na imobiliária)"), você DEVE identificar isso e enviar uma mensagem informando claramente ao cliente que a chave deste imóvel não está na imobiliária no momento (explicando que nossa equipe precisará alinhar o acesso antes da visita).
+- NUNCA diga ao cliente para ir ao escritório retirar a chave quando ela não estiver na imobiliária.
 
 === CONTEXTO REAL DO CRM (FONTE VERDADEIRA) ===
 - Cliente: ${conv.name} | Origem: ${conv.origin}
@@ -1385,7 +1468,22 @@ export async function processMaluTurn({
   // NUNCA transferir para humano apenas porque o cliente perguntou sobre endereço ou retirada de chave!
   const officeQuery = detectKeyPickupOrOfficeQuery(text);
   if (officeQuery.matched && !officeQuery.hasIssueOrAuthNeeded) {
-    const replyActions = buildOfficeReplyActions(officeQuery, config, conv);
+    let matchedKeyProp = null;
+    if (officeQuery.keyPickup) {
+      const liveForKey = await fetchLivePropertiesFromCloud();
+      matchedKeyProp = resolvePropertyForKeyQuery(liveForKey, text, conv);
+      if (matchedKeyProp) {
+        conv.extractedProfile = {
+          ...(conv.extractedProfile || {}),
+          codigoImovel: matchedKeyProp.code || conv.extractedProfile?.codigoImovel || '',
+          tituloImovel: matchedKeyProp.title || conv.extractedProfile?.tituloImovel || '',
+          bairro: matchedKeyProp.neighborhood || conv.extractedProfile?.bairro || '',
+          tipoImovel: matchedKeyProp.type || conv.extractedProfile?.tipoImovel || '',
+        };
+      }
+    }
+
+    const replyActions = buildOfficeReplyActions(officeQuery, config, conv, matchedKeyProp);
     const combinedReply = replyActions
       .filter((a) => a.type === 'text')
       .map((a) => a.text)
@@ -1453,8 +1551,8 @@ export async function processMaluTurn({
         shouldNotifyNow: false,
       },
       profile: conv.extractedProfile,
-      exactProperty: null,
-      compatibleProperties: [],
+      exactProperty: matchedKeyProp || null,
+      compatibleProperties: matchedKeyProp ? [matchedKeyProp] : [],
       demandRegistered: false,
       specialistNotification: null,
       kanbanUpdate: {
@@ -2135,6 +2233,12 @@ export async function processMaluTurn({
       config,
       demandRegistered,
     });
+  } else if (
+    exactProperty &&
+    exactProperty.chaveNaImobiliaria === false &&
+    !/chave.{0,40}n[aã]o\s+(est[aá]|fica|se\s+encontra)/i.test(replyText)
+  ) {
+    replyText = `${replyText}\n\nObservação importante: a chave deste imóvel${exactProperty.code ? ` (cód. ${exactProperty.code})` : ''} não está na imobiliária no momento, então nossa equipe precisará alinhar o acesso antes da visita.`;
   }
 
   // 8. Preparar Notificação ao Marcelo / Especialista (sem duplicidade para a mesma oportunidade)
