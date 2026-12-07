@@ -349,9 +349,15 @@ export default function FichaVisitaTecnica() {
         }
       }
 
-      const mainPhoto = (imgs.length > 0 && !imgs[0].includes('photo-1560518883-ce09059eeffa'))
+      const explicitCover = (item.coverImage && !item.coverImage.includes('photo-1560518883-ce09059eeffa'))
+        ? item.coverImage
+        : (Number.isInteger(item.coverPhotoIndex) && imgs[item.coverPhotoIndex] && !imgs[item.coverPhotoIndex].includes('photo-1560518883-ce09059eeffa'))
+          ? imgs[item.coverPhotoIndex]
+          : '';
+
+      const mainPhoto = explicitCover || ((imgs.length > 0 && !imgs[0].includes('photo-1560518883-ce09059eeffa'))
         ? imgs[0]
-        : (knownPhotos[0] || (item.photo && !item.photo.includes('photo-1560518883-ce09059eeffa') ? item.photo : 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop'));
+        : (knownPhotos[0] || (item.photo && !item.photo.includes('photo-1560518883-ce09059eeffa') ? item.photo : 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop')));
 
       const codeKey = String(item.codigoImovel || item.code || '').trim().toUpperCase();
       const idKey = String(item.id || '').trim().toUpperCase();
@@ -1716,11 +1722,17 @@ export default function FichaVisitaTecnica() {
                   {filteredCarteira.map(imovel => {
                     const statusCom = getStatusComercialInfo(imovel.statusComercial || 'Disponível para locação');
                     const preco = Number(imovel.valorImovel || imovel.price || imovel.valorPretendidoAluguel || 0);
-                    const photo = (Array.isArray(imovel.imagensImovel) && imovel.imagensImovel.length > 0 && !imovel.imagensImovel[0].includes('photo-1560518883-ce09059eeffa'))
-                      ? imovel.imagensImovel[0] 
-                      : (imovel.photo && !imovel.photo.includes('photo-1560518883-ce09059eeffa')
-                          ? imovel.photo 
-                          : (getKnownImovelPhotos(imovel.codigoImovel || imovel.code || imovel.id, imovel.tipoImovel || imovel.tipo)[0] || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop'));
+                    const explicitCardCover = (imovel.coverImage && !imovel.coverImage.includes('photo-1560518883-ce09059eeffa'))
+                      ? imovel.coverImage
+                      : (Number.isInteger(imovel.coverPhotoIndex) && Array.isArray(imovel.imagensImovel) && imovel.imagensImovel[imovel.coverPhotoIndex] && !imovel.imagensImovel[imovel.coverPhotoIndex].includes('photo-1560518883-ce09059eeffa'))
+                        ? imovel.imagensImovel[imovel.coverPhotoIndex]
+                        : '';
+                    const photo = explicitCardCover
+                      || ((imovel.photo && !imovel.photo.includes('photo-1560518883-ce09059eeffa'))
+                          ? imovel.photo
+                          : ((Array.isArray(imovel.imagensImovel) && imovel.imagensImovel.length > 0 && !imovel.imagensImovel[0].includes('photo-1560518883-ce09059eeffa'))
+                              ? imovel.imagensImovel[0]
+                              : (getKnownImovelPhotos(imovel.codigoImovel || imovel.code || imovel.id, imovel.tipoImovel || imovel.tipo)[0] || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&auto=format&fit=crop')));
 
                     return (
                       <div 
