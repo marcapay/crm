@@ -15,6 +15,7 @@ import {
   processWaitingLeadTimeouts,
   resetMaluContactState,
   restoreMaluContactState,
+  saveMaluConfigDirect,
   saveMaluStore,
 } from './_malu/store.js';
 
@@ -137,12 +138,14 @@ export default async function handler(req, res) {
           ...getDefaultMaluConfig(),
           ...(store.config || {}),
           ...safeIncoming,
-          updatedAt: new Date().toISOString(),
+          updatedAt: safeIncoming.updatedAt || new Date().toISOString(),
         };
 
+        const directSaved = await saveMaluConfigDirect(store.config);
         await saveMaluStore(store);
         return res.status(200).json({
           success: true,
+          cloudSynced: Boolean(directSaved || !store._isTransientFallback),
           message: 'Configurações da Malu salvas com sucesso.',
           config: store.config,
         });

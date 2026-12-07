@@ -935,6 +935,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
     systemUsers = [],
     setSystemUsers,
     clients = [],
+    updateClient,
     profile,
     properties = [],
     contracts = [],
@@ -1637,10 +1638,34 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
       u && ((targetEmail && (u.email || '').toLowerCase() === targetEmail) || (targetId && u.id === targetId));
 
     if (typeof setSystemUsers === 'function') {
-      setSystemUsers(prev => (prev || []).map(u => matchesTarget(u) ? { ...u, ...patch } : u));
+      setSystemUsers(prev => {
+        const next = (prev || []).map(u => matchesTarget(u) ? { ...u, ...patch } : u);
+        try { localStorage.setItem('crmbase_system_users', JSON.stringify(next)); } catch (err) {}
+        fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(next)
+        }).catch(() => {});
+        return next;
+      });
     }
     if (typeof setPortalUsers === 'function') {
-      setPortalUsers(prev => (prev || []).map(u => matchesTarget(u) ? { ...u, ...patch } : u));
+      setPortalUsers(prev => {
+        const next = (prev || []).map(u => matchesTarget(u) ? { ...u, ...patch } : u);
+        try { localStorage.setItem('araujo_portal_users', JSON.stringify(next)); } catch (err) {}
+        return next;
+      });
+    }
+    if (typeof updateClient === 'function') {
+      const matchedClient = (clients || []).find(c =>
+        c && (
+          (targetId && c.id === targetId) ||
+          (targetEmail && ((c.email || '').toLowerCase() === targetEmail || `${String(c.id || '').toLowerCase()}@portal.com` === targetEmail))
+        )
+      );
+      if (matchedClient) {
+        updateClient({ ...matchedClient, ...patch });
+      }
     }
 
     setIsEditingClientDetail(false);

@@ -1197,6 +1197,9 @@ export default function ConfiguracoesSite() {
         setSuccessMsg("Configurações salvas com sucesso!");
         await loadSiteBanners();
         setTimeout(() => setSuccessMsg(''), 3000);
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        setErrorMsg(errData.error || "Não foi possível salvar as configurações no servidor.");
       }
     } catch (err) {
       setErrorMsg(err.message);

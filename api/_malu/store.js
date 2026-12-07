@@ -9,6 +9,82 @@ import {
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || 'araujo_imoveis_crm_users_v2';
 const MALU_STORE_PTR_KEY = 'araujo_malu_store_ptr_v1';
+const MALU_CONFIG_META_KEY = 'araujo_malu_cfg_meta_v1';
+const MALU_CONFIG_CHUNK_PREFIX = 'araujo_malu_cfg_c_';
+const MALU_CONFIG_CHUNK_SIZE = 1200;
+
+export async function saveMaluConfigDirect(config) {
+  if (!config || typeof config !== 'object') return false;
+  if (isMemoryOnlyMode()) return true;
+  try {
+    const payload = {
+      ...config,
+      updatedAt: config.updatedAt || new Date().toISOString(),
+    };
+    const encoded = encodeBase64Url(JSON.stringify(payload));
+    const chunks = [];
+    for (let i = 0; i < encoded.length; i += MALU_CONFIG_CHUNK_SIZE) {
+      chunks.push(encoded.slice(i, i + MALU_CONFIG_CHUNK_SIZE));
+    }
+
+    const chunkResults = await Promise.all(
+      chunks.map((chunk, idx) =>
+        fetch(
+          `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${MALU_CONFIG_CHUNK_PREFIX}${idx}/${chunk}`,
+          { method: 'POST' }
+        ).then((r) => r.ok)
+      )
+    );
+    if (!chunkResults.every(Boolean)) {
+      console.warn('[MALU STORE] saveMaluConfigDirect: some chunks failed');
+      return false;
+    }
+
+    const metaEncoded = encodeBase64Url(
+      JSON.stringify({ chunks: chunks.length, updatedAt: payload.updatedAt })
+    );
+    const metaRes = await fetch(
+      `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${MALU_CONFIG_META_KEY}/${metaEncoded}`,
+      { method: 'POST' }
+    );
+    return metaRes.ok;
+  } catch (err) {
+    console.warn('[MALU STORE] saveMaluConfigDirect error:', err.message);
+    return false;
+  }
+}
+
+export async function loadMaluConfigDirect() {
+  if (isMemoryOnlyMode()) return null;
+  try {
+    const metaRes = await fetch(
+      `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_CONFIG_META_KEY}`,
+      { cache: 'no-store' }
+    );
+    if (!metaRes.ok) return null;
+    const rawMeta = (await metaRes.text()).trim();
+    if (!rawMeta || rawMeta === '""' || rawMeta === '"null"' || rawMeta === 'null') return null;
+    const meta = JSON.parse(decodeBase64Url(rawMeta));
+    const count = Number(meta?.chunks || 0);
+    if (!count || count < 1 || count > 40) return null;
+
+    const parts = await Promise.all(
+      Array.from({ length: count }, (_, idx) =>
+        fetch(
+          `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_CONFIG_CHUNK_PREFIX}${idx}`,
+          { cache: 'no-store' }
+        ).then(async (r) => (r.ok ? (await r.text()).trim().replace(/^"|"$/g, '') : null))
+      )
+    );
+    if (parts.some((p) => !p || p === 'null')) return null;
+    const decoded = decodeBase64Url(parts.join(''));
+    const parsed = JSON.parse(decoded);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch (err) {
+    console.warn('[MALU STORE] loadMaluConfigDirect error:', err.message);
+    return null;
+  }
+}
 
 function encodeBase64Url(str) {
   return Buffer.from(str, 'utf-8')
@@ -128,6 +204,22 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
     return memoryStore;
   }
 
+  const mergeDirectConfig = (targetStore, directCfg) => {
+    if (!directCfg || typeof directCfg !== 'object') return targetStore;
+    const storeTs = targetStore?.config?.updatedAt ? Date.parse(targetStore.config.updatedAt) : 0;
+    const directTs = directCfg.updatedAt ? Date.parse(directCfg.updatedAt) : 0;
+    if (!storeTs || directTs >= storeTs || targetStore._isTransientFallback) {
+      targetStore.config = {
+        ...getDefaultMaluConfig(),
+        ...(targetStore.config || {}),
+        ...directCfg,
+      };
+    }
+    return targetStore;
+  };
+
+  const directConfigPromise = loadMaluConfigDirect();
+
   let loadedFromCloud = false;
   let pointerFound = false;
 
@@ -152,15 +244,18 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
           if (dataRes.ok) {
             const parsed = await dataRes.json();
             if (parsed && typeof parsed === 'object') {
-              memoryStore = {
-                ...createEmptyStore(),
-                ...parsed,
-                _isTransientFallback: false,
-                config: {
-                  ...getDefaultMaluConfig(),
-                  ...(parsed.config || {}),
+              memoryStore = mergeDirectConfig(
+                {
+                  ...createEmptyStore(),
+                  ...parsed,
+                  _isTransientFallback: false,
+                  config: {
+                    ...getDefaultMaluConfig(),
+                    ...(parsed.config || {}),
+                  },
                 },
-              };
+                await directConfigPromise
+              );
               return memoryStore;
             }
           }
@@ -174,18 +269,23 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
     }
   }
 
+  const directCfg = await directConfigPromise;
+
   if (loadedFromCloud && !pointerFound) {
     if (!memoryStore) memoryStore = createEmptyStore();
     memoryStore._isTransientFallback = false;
+    mergeDirectConfig(memoryStore, directCfg);
     return memoryStore;
   }
 
   // Falha transitória de rede ao ler KV/dpaste: preserva último memoryStore válido ou marca fallback para NUNCA sobrescrever a nuvem!
   if (memoryStore && !memoryStore._isTransientFallback) {
+    mergeDirectConfig(memoryStore, directCfg);
     return memoryStore;
   }
   const fallback = createEmptyStore();
   fallback._isTransientFallback = true;
+  mergeDirectConfig(fallback, directCfg);
   memoryStore = fallback;
   return memoryStore;
 }

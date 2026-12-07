@@ -407,38 +407,70 @@ export default function Configuracoes() {
   });
 
   useEffect(() => {
-    fetch('/api/malu?action=config')
+    fetch('/api/malu?action=config', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(data => {
         if (!data?.config) return;
         const cfg = data.config;
-        if (typeof cfg.enabled === 'boolean') setSdrEnabled(cfg.enabled);
-        if (cfg.behaviorPrompt) setSdrBehavior(cfg.behaviorPrompt);
-        if (cfg.greetingMessage) setSdrWelcomeMessage(cfg.greetingMessage);
-        if (cfg.knowledgeText) setMaluKnowledgeText(cfg.knowledgeText);
-        if (cfg.officePhotoUrl !== undefined) setMaluOfficePhotoUrl(cfg.officePhotoUrl);
-        if (cfg.specialistNotifyPhone !== undefined) setMaluSpecialistPhone(cfg.specialistNotifyPhone);
-        if (cfg.specialistNotifyName) setMaluSpecialistName(cfg.specialistNotifyName);
-        if (cfg.routeMode) setSdrRouteMode(cfg.routeMode);
-        if (typeof cfg.disableOutside === 'boolean') setSdrDisableOutside(cfg.disableOutside);
-        if (typeof cfg.ignoreGroups === 'boolean') setSdrIgnoreGroups(cfg.ignoreGroups);
-        if (typeof cfg.pauseOnHuman === 'boolean') setSdrPauseOnHuman(cfg.pauseOnHuman);
-        if (Array.isArray(cfg.routingRules) && cfg.routingRules.length > 0) {
-          setSdrAiMapping(cfg.routingRules.map(r => ({
-            intent: r.intent,
-            label: r.label,
-            keywords: r.keywords,
-            columnId: r.columnId,
-            pipelineId: r.pipelineId,
-            pipelineName: r.pipelineName,
-            columnName: r.columnName,
-          })));
+        const localSavedAtRaw = localStorage.getItem('crmbase_sdr_saved_at');
+        const localSavedTs = localSavedAtRaw ? Date.parse(localSavedAtRaw) : 0;
+        const cloudUpdatedTs = cfg.updatedAt ? Date.parse(cfg.updatedAt) : 0;
+        const hasLocalBehavior = Boolean((localStorage.getItem('crmbase_sdr_behavior') || '').trim());
+
+        // Só sobrescreve os campos locais se NÃO houver salvamento local mais recente que a nuvem
+        const shouldHydrateFromCloud =
+          !localSavedTs || (cloudUpdatedTs > 0 && cloudUpdatedTs >= localSavedTs);
+
+        if (shouldHydrateFromCloud) {
+          if (typeof cfg.enabled === 'boolean') setSdrEnabled(cfg.enabled);
+          if (cfg.behaviorPrompt) setSdrBehavior(cfg.behaviorPrompt);
+          if (cfg.greetingMessage) setSdrWelcomeMessage(cfg.greetingMessage);
+          if (cfg.knowledgeText) setMaluKnowledgeText(cfg.knowledgeText);
+          if (cfg.officePhotoUrl !== undefined) setMaluOfficePhotoUrl(cfg.officePhotoUrl);
+          if (cfg.specialistNotifyPhone !== undefined) setMaluSpecialistPhone(cfg.specialistNotifyPhone);
+          if (cfg.specialistNotifyName) setMaluSpecialistName(cfg.specialistNotifyName);
+          if (cfg.routeMode) setSdrRouteMode(cfg.routeMode);
+          if (typeof cfg.disableOutside === 'boolean') setSdrDisableOutside(cfg.disableOutside);
+          if (typeof cfg.ignoreGroups === 'boolean') setSdrIgnoreGroups(cfg.ignoreGroups);
+          if (typeof cfg.pauseOnHuman === 'boolean') setSdrPauseOnHuman(cfg.pauseOnHuman);
+          if (typeof cfg.splitResponses === 'boolean') setSdrSplitResponses(cfg.splitResponses);
+          if (cfg.model) setSdrModel(cfg.model);
+          if (typeof cfg.temperature === 'number') setSdrTemperature(cfg.temperature);
+          if (typeof cfg.maxTokens === 'number') setSdrMaxTokens(cfg.maxTokens);
+          if (typeof cfg.maxHistory === 'number') setSdrMaxHistory(cfg.maxHistory);
+          if (Array.isArray(cfg.routingRules) && cfg.routingRules.length > 0) {
+            setSdrAiMapping(cfg.routingRules.map(r => ({
+              intent: r.intent,
+              label: r.label,
+              keywords: r.keywords,
+              columnId: r.columnId,
+              pipelineId: r.pipelineId,
+              pipelineName: r.pipelineName,
+              columnName: r.columnName,
+            })));
+          }
+        } else if (hasLocalBehavior) {
+          // Há alterações locais mais recentes que a nuvem: mantém local e sincroniza em segundo plano
+          fetch('/api/malu', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'save_config',
+              config: {
+                enabled: localStorage.getItem('crmbase_sdr_enabled') === 'true',
+                behaviorPrompt: localStorage.getItem('crmbase_sdr_behavior') || '',
+                greetingMessage: localStorage.getItem('crmbase_sdr_welcome') || '',
+                knowledgeText: localStorage.getItem('araujo_malu_knowledge_text') || '',
+                updatedAt: localSavedAtRaw,
+              },
+            }),
+          }).catch(() => {});
         }
         if (data.webhookUrl) setMaluWebhookUrl(data.webhookUrl);
       })
       .catch(() => {});
 
-    fetch('/api/malu?action=health')
+    fetch('/api/malu?action=health', { cache: 'no-store' })
       .then(r => (r.ok ? r.json() : null))
       .then(data => { if (data?.success) setMaluHealth(data); })
       .catch(() => {});
@@ -623,20 +655,31 @@ export default function Configuracoes() {
     const finalRole = isMaster ? 'Administrador' : editUserRole;
     const finalStatus = isMaster ? 'Ativo' : editUserStatus;
 
-    setSystemUsers(prev => prev.map(u => {
-      if (u.id === editingUser.id) {
-        return {
-          ...u,
-          name: editUserName.trim(),
-          email: editUserEmail.trim().toLowerCase(),
-          role: finalRole,
-          status: finalStatus,
-          password: editUserPassword || u.password,
-          color: editUserColor
-        };
-      }
-      return u;
-    }));
+    setSystemUsers(prev => {
+      const next = (prev || []).map(u => {
+        if (u.id === editingUser.id) {
+          return {
+            ...u,
+            name: editUserName.trim(),
+            email: editUserEmail.trim().toLowerCase(),
+            role: finalRole,
+            status: finalStatus,
+            password: editUserPassword || u.password,
+            color: editUserColor
+          };
+        }
+        return u;
+      });
+      try {
+        localStorage.setItem('crmbase_system_users', JSON.stringify(next));
+      } catch (err) {}
+      fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next)
+      }).catch(() => {});
+      return next;
+    });
 
     if ((editingUser.email || '').trim().toLowerCase() === (profile?.email || '').trim().toLowerCase()) {
       updateProfile({
@@ -648,6 +691,8 @@ export default function Configuracoes() {
     }
 
     setEditingUser(null);
+    setIsSaved(true);
+    setTimeout(() => setIsSaved(false), 2500);
   };
 
   const handleDeleteUser = (userId) => {
@@ -1218,6 +1263,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
   const [dailyReport, setDailyReport] = useState(false);
 
   const [isSaved, setIsSaved] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   const togglePanel = (panelId) => {
     setActivePanel(activePanel === panelId ? null : panelId);
@@ -1225,6 +1271,10 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
 
   const handleSaveAll = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
+    const nowIso = new Date().toISOString();
+
     try {
       localStorage.setItem('araujo_malu_specialist_phone', maluSpecialistPhone);
       localStorage.setItem('araujo_malu_specialist_name', maluSpecialistName);
@@ -1233,10 +1283,21 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
       localStorage.setItem('crmbase_sdr_enabled', String(sdrEnabled));
       localStorage.setItem('crmbase_sdr_behavior', sdrBehavior);
       localStorage.setItem('crmbase_sdr_welcome', sdrWelcomeMessage);
+      localStorage.setItem('crmbase_sdr_transfer', sdrTransferMessage);
+      localStorage.setItem('crmbase_sdr_provider', sdrProvider);
+      localStorage.setItem('crmbase_sdr_apikey', sdrApiKey);
+      localStorage.setItem('crmbase_sdr_model', sdrModel);
+      localStorage.setItem('crmbase_sdr_temperature', String(sdrTemperature));
+      localStorage.setItem('crmbase_sdr_max_tokens', String(sdrMaxTokens));
+      localStorage.setItem('crmbase_sdr_max_history', String(sdrMaxHistory));
+      localStorage.setItem('crmbase_sdr_split_responses', String(sdrSplitResponses));
       localStorage.setItem('crmbase_sdr_route_mode', sdrRouteMode);
       localStorage.setItem('crmbase_sdr_disable_outside', String(sdrDisableOutside));
       localStorage.setItem('crmbase_sdr_ignore_groups', String(sdrIgnoreGroups));
       localStorage.setItem('crmbase_sdr_pause_human', String(sdrPauseOnHuman));
+      localStorage.setItem('crmbase_sdr_ai_mapping', JSON.stringify(sdrAiMapping));
+      localStorage.setItem('crmbase_sdr_prompt', `${sdrBehavior}\n\n[MENSAGEM INICIAL]\n${sdrWelcomeMessage}\n\n[TRANSFERÊNCIA]\n${sdrTransferMessage}`);
+      localStorage.setItem('crmbase_sdr_saved_at', nowIso);
 
       await fetch('/api/malu', {
         method: 'POST',
@@ -1261,16 +1322,19 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
             specialistNotifyPhone: maluSpecialistPhone.replace(/\D/g, ''),
             specialistNotifyName: maluSpecialistName || 'Marcelo',
             routingRules: sdrAiMapping,
+            updatedAt: nowIso,
           },
         }),
       });
     } catch (err) {
       console.warn('Erro ao sincronizar configurações da Malu no backend:', err);
+    } finally {
+      setIsSaving(false);
     }
     setIsSaved(true);
     setTimeout(() => {
       setIsSaved(false);
-    }, 2000);
+    }, 3000);
   };
 
   return (
@@ -1291,9 +1355,9 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
             <span>{waStatus === 'ONLINE' ? 'SISTEMA ONLINE' : 'SISTEMA OFFLINE'}</span>
           </div>
 
-          <button onClick={handleSaveAll} className="btn btn-cyan" style={styles.saveBtn}>
+          <button type="button" onClick={handleSaveAll} disabled={isSaving} className="btn btn-cyan" style={styles.saveBtn}>
             <Save size={16} />
-            <span>Salvar Alterações</span>
+            <span>{isSaving ? 'Salvando...' : (isSaved ? 'Salvo!' : 'Salvar Alterações')}</span>
           </button>
         </div>
       </header>
@@ -1938,10 +2002,18 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                   <button 
                     type="button"
                     onClick={handleSaveAll}
+                    disabled={isSaving}
                     className="btn btn-primary"
-                    style={{ padding: '0.375rem 1.25rem', borderRadius: '8px', fontSize: '0.8125rem' }}
+                    style={{
+                      padding: '0.375rem 1.25rem',
+                      borderRadius: '8px',
+                      fontSize: '0.8125rem',
+                      opacity: isSaving ? 0.7 : 1,
+                      backgroundColor: isSaved ? '#10b981' : undefined,
+                      color: isSaved ? '#ffffff' : undefined
+                    }}
                   >
-                    Salvar alterações
+                    {isSaving ? 'Salvando...' : (isSaved ? '✓ Salvo!' : 'Salvar alterações')}
                   </button>
                 </div>
               </div>

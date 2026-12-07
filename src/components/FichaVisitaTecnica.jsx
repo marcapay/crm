@@ -2246,7 +2246,65 @@ export default function FichaVisitaTecnica() {
             setSelectedLifecycleImovel(null);
           }}
           onSaveImovel={(updated) => {
-            updateFichaVisita(updated.id, updated);
+            const targetId = updated.id;
+            const targetCode = String(updated.codigoImovel || updated.code || '').trim().toUpperCase();
+            const matchesTarget = (item) => {
+              if (!item) return false;
+              if (targetId && item.id === targetId) return true;
+              const itemCode = String(item.codigoImovel || item.code || '').trim().toUpperCase();
+              return Boolean(targetCode && itemCode === targetCode);
+            };
+
+            if (typeof updateFichaVisita === 'function') {
+              updateFichaVisita(updated.id, updated);
+            }
+            if (typeof setFichasVisita === 'function') {
+              setFichasVisita(prev => (prev || []).map(f => matchesTarget(f) ? { ...f, ...updated } : f));
+            }
+            if (typeof setProperties === 'function') {
+              setProperties(prev => (prev || []).map(p => matchesTarget(p) ? {
+                ...p,
+                ...updated,
+                status: updated.statusComercial || updated.status || p.status
+              } : p));
+            }
+
+            ['araujo_imoveis_cadastrados', 'araujo_fichas_visita', 'araujo_portal_properties', 'crmbase_fichas_visita'].forEach(storageKey => {
+              try {
+                const raw = localStorage.getItem(storageKey);
+                if (!raw) return;
+                const list = JSON.parse(raw);
+                if (!Array.isArray(list)) return;
+                let changed = false;
+                const next = list.map(item => {
+                  if (matchesTarget(item)) {
+                    changed = true;
+                    return { ...item, ...updated, status: updated.statusComercial || updated.status || item.status };
+                  }
+                  return item;
+                });
+                if (changed) localStorage.setItem(storageKey, JSON.stringify(next));
+              } catch (err) {}
+            });
+
+            try {
+              fetch('/api/properties', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'update_ficha', ficha: updated })
+              }).catch(() => {});
+              if (updated.publicarNoSite !== false && typeof convertFichaToProperty === 'function') {
+                const propToSync = convertFichaToProperty(updated);
+                if (propToSync) {
+                  fetch('/api/properties', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(propToSync)
+                  }).catch(() => {});
+                }
+              }
+            } catch (err) {}
+
             setSelectedLifecycleImovel(null);
             setSuccessMsg(`Ciclo de vida do imóvel ${updated.codigoImovel || updated.code} atualizado com sucesso!`);
             setTimeout(() => setSuccessMsg(''), 4000);
