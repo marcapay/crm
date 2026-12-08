@@ -340,6 +340,66 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
+  // Sub-recurso consolidado: Quadro de Investidores (?type=investors) — evita exceder o limite de 12 funções do plano Hobby da Vercel
+  if (req.query?.type === 'investors' || req.body?.resource === 'investors') {
+    try {
+      const readInvestors = async () => {
+        if (isSupabaseConfigured()) {
+          const parsed = await readJsonFromSupabase('investors');
+          if (parsed) {
+            return Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.investors) ? parsed.investors : []);
+          }
+        }
+        return [];
+      };
+      const writeInvestors = async (list) => {
+        const payload = { version: 1, updatedAt: new Date().toISOString(), investors: Array.isArray(list) ? list : [] };
+        if (isSupabaseConfigured()) {
+          await writeJsonToSupabase('investors', payload);
+        }
+        return payload.investors;
+      };
+
+      if (req.method === 'GET') {
+        const list = await readInvestors();
+        return res.status(200).json(list);
+      }
+
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        if (body.action === 'upsert' && body.investor) {
+          const incoming = {
+            ...body.investor,
+            id: body.investor.id || `inv_${Date.now()}`,
+            updatedAt: new Date().toISOString(),
+            createdAt: body.investor.createdAt || new Date().toISOString()
+          };
+          const current = await readInvestors();
+          const idx = current.findIndex(item => item.id === incoming.id);
+          const next = [...current];
+          if (idx >= 0) next[idx] = { ...next[idx], ...incoming };
+          else next.unshift(incoming);
+          const saved = await writeInvestors(next);
+          return res.status(200).json({ success: true, investor: incoming, investors: saved });
+        }
+        return res.status(400).json({ error: 'Ação inválida para investidores.' });
+      }
+
+      if (req.method === 'DELETE') {
+        const targetId = String(req.query?.id || req.body?.id || '').trim();
+        if (!targetId) return res.status(400).json({ error: 'Missing investor id' });
+        const current = await readInvestors();
+        const saved = await writeInvestors(current.filter(item => item.id !== targetId));
+        return res.status(200).json({ success: true, investors: saved });
+      }
+
+      return res.status(405).json({ error: 'Method not allowed' });
+    } catch (invErr) {
+      console.error("Investors API error:", invErr);
+      return res.status(503).json({ error: invErr.message || 'Erro ao sincronizar investidores.' });
+    }
+  }
+
   try {
     if (req.method === 'GET') {
       const users = await loadUsersFromCloud({ bypassCache: req.query?.fresh === '1' });

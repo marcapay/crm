@@ -85,7 +85,7 @@ export default function QuadroInvestidores({ onActivityLog }) {
 
   const loadFromCloud = async () => {
     try {
-      const res = await fetch(`/api/investors?fresh=1&_t=${Date.now()}`, { cache: 'no-store' });
+      const res = await fetch(`/api/users?type=investors&fresh=1&_t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -172,10 +172,10 @@ export default function QuadroInvestidores({ onActivityLog }) {
 
     setIsSaving(true);
     try {
-      const res = await fetch('/api/investors', {
+      const res = await fetch('/api/users?type=investors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'upsert', investor: payload })
+        body: JSON.stringify({ resource: 'investors', action: 'upsert', investor: payload })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
@@ -203,7 +203,7 @@ export default function QuadroInvestidores({ onActivityLog }) {
   const handleDelete = async (inv) => {
     if (!confirm(`Deseja remover o investidor "${inv.name}" do quadro?`)) return;
     try {
-      const res = await fetch(`/api/investors?id=${encodeURIComponent(inv.id)}`, { method: 'DELETE' });
+      const res = await fetch(`/api/users?type=investors&id=${encodeURIComponent(inv.id)}`, { method: 'DELETE' });
       const data = await res.json().catch(() => ({}));
       if (res.ok && Array.isArray(data.investors)) {
         setInvestors(data.investors);
