@@ -152,6 +152,8 @@ function getInitialFormData(item) {
       suites: '',
       banheiros: '',
       vagas: '',
+      vagasCarro: '',
+      vagasMoto: '',
       salas: '',
       copas: '',
       cozinhas: '',
@@ -270,6 +272,16 @@ function getInitialFormData(item) {
     suites: String(item.suites !== undefined ? item.suites : (d.suites || '')),
     banheiros: String(item.banheiros !== undefined ? item.banheiros : (item.bathrooms !== undefined ? item.bathrooms : (d.banheiros || ''))),
     vagas: String(item.vagas !== undefined ? item.vagas : (item.parkingSpots !== undefined ? item.parkingSpots : (d.vagas || ''))),
+    vagasCarro: String(
+      item.vagasCarro !== undefined
+        ? item.vagasCarro
+        : (d.vagasCarro !== undefined
+          ? d.vagasCarro
+          : (item.vagasMoto !== undefined || d.vagasMoto !== undefined
+            ? ''
+            : (item.vagas !== undefined ? item.vagas : (item.parkingSpots !== undefined ? item.parkingSpots : (d.vagas || '')))))
+    ),
+    vagasMoto: String(item.vagasMoto !== undefined ? item.vagasMoto : (d.vagasMoto !== undefined ? d.vagasMoto : '')),
     salas: String(item.salas || d.salas || ''),
     copas: String(item.copas || d.copas || ''),
     cozinhas: String(item.cozinhas || d.cozinhas || ''),
@@ -994,7 +1006,9 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       bedrooms: Number(formData.quartos) || 0,
       bathrooms: Number(formData.banheiros) || 0,
       suites: Number(formData.suites) || 0,
-      parkingSpots: Number(formData.vagas) || 0,
+      parkingSpots: ((Number(formData.vagasCarro) || 0) + (Number(formData.vagasMoto) || 0)) || (Number(formData.vagas) || 0),
+      vagasCarro: Number(formData.vagasCarro) || 0,
+      vagasMoto: Number(formData.vagasMoto) || 0,
       area: Number(formData.areaConstruida || formData.areaTotal) || 0,
       description: desc,
       features: features,
@@ -1114,8 +1128,10 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       banheiros: String(formData.banheiros || '0'),
       bathrooms: Number(formData.banheiros) || 0,
       suites: String(formData.suites || '0'),
-      vagas: String(formData.vagas || '0'),
-      parkingSpots: Number(formData.vagas) || 0,
+      vagas: String(((Number(formData.vagasCarro) || 0) + (Number(formData.vagasMoto) || 0)) || (Number(formData.vagas) || 0)),
+      vagasCarro: Number(formData.vagasCarro) || 0,
+      vagasMoto: Number(formData.vagasMoto) || 0,
+      parkingSpots: ((Number(formData.vagasCarro) || 0) + (Number(formData.vagasMoto) || 0)) || (Number(formData.vagas) || 0),
       areaConstruida: String(formData.areaConstruida || ''),
       areaTotal: String(formData.areaTotal || ''),
       area: Number(formData.areaConstruida || formData.areaTotal) || 0,
@@ -2707,13 +2723,36 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
             </div>
 
             <div className="form-group">
-              <label className="form-label">Vagas de Garagem:</label>
+              <label className="form-label">Garagem (Carro):</label>
               <input 
                 type="number"
+                min="0"
                 className="form-input"
                 placeholder="Ex: 1"
-                value={formData.vagas || ''}
-                onChange={e => handleChange('vagas', e.target.value)}
+                value={formData.vagasCarro ?? ''}
+                onChange={e => {
+                  const nextCarro = e.target.value;
+                  const total = (Number(nextCarro) || 0) + (Number(formData.vagasMoto) || 0);
+                  handleChange('vagasCarro', nextCarro);
+                  handleChange('vagas', total > 0 ? String(total) : '');
+                }}
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Garagem (Moto):</label>
+              <input 
+                type="number"
+                min="0"
+                className="form-input"
+                placeholder="Ex: 1"
+                value={formData.vagasMoto ?? ''}
+                onChange={e => {
+                  const nextMoto = e.target.value;
+                  const total = (Number(formData.vagasCarro) || 0) + (Number(nextMoto) || 0);
+                  handleChange('vagasMoto', nextMoto);
+                  handleChange('vagas', total > 0 ? String(total) : '');
+                }}
               />
             </div>
 

@@ -1111,7 +1111,11 @@ export const AppProvider = ({ children }) => {
     // Banheiros
     let bathrooms = Number(ficha.banheiros || ficha.bathrooms || 1);
     // Vagas
-    let parkingSpots = Number(ficha.vagas || ficha.vagasGaragem || ficha.parkingSpots || 1);
+    const vagasCarro = Number(ficha.vagasCarro ?? 0) || 0;
+    const vagasMoto = Number(ficha.vagasMoto ?? 0) || 0;
+    let parkingSpots = (vagasCarro + vagasMoto) > 0
+      ? (vagasCarro + vagasMoto)
+      : Number(ficha.vagas || ficha.vagasGaragem || ficha.parkingSpots || 0);
     // Suítes
     let suites = Number(ficha.suites || (bedrooms >= 3 ? 1 : 0));
     // Área
@@ -1276,6 +1280,8 @@ export const AppProvider = ({ children }) => {
       bathrooms,
       suites,
       parkingSpots,
+      vagasCarro,
+      vagasMoto,
       area,
       description: desc,
       features,
@@ -1417,6 +1423,8 @@ export const AppProvider = ({ children }) => {
                 banheiros: String(p.bathrooms || '0'),
                 suites: String(p.suites || '0'),
                 vagas: String(p.parkingSpots || '0'),
+                vagasCarro: p.vagasCarro !== undefined ? Number(p.vagasCarro) : (Number(p.parkingSpots) || 0),
+                vagasMoto: p.vagasMoto !== undefined ? Number(p.vagasMoto) : 0,
                 areaConstruida: String(p.area || ''),
                 areaTotal: String(p.area || ''),
                 caracteristicasDiferenciais: Array.isArray(p.features) ? p.features : [],
