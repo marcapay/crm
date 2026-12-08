@@ -340,6 +340,68 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
+  // Sub-recurso consolidado: Chat Interno da Equipe (?type=internal_chat)
+  if (req.query?.type === 'internal_chat' || req.body?.resource === 'internal_chat') {
+    try {
+      const readChat = async () => {
+        if (isSupabaseConfigured()) {
+          const parsed = await readJsonFromSupabase('internal-chat');
+          if (parsed) {
+            return Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.messages) ? parsed.messages : []);
+          }
+        }
+        return [];
+      };
+      const writeChat = async (messages) => {
+        const trimmed = (Array.isArray(messages) ? messages : []).slice(-300);
+        const payload = { version: 1, updatedAt: new Date().toISOString(), messages: trimmed };
+        if (isSupabaseConfigured()) {
+          await writeJsonToSupabase('internal-chat', payload);
+        }
+        return trimmed;
+      };
+
+      if (req.method === 'GET') {
+        const messages = await readChat();
+        return res.status(200).json({ success: true, messages });
+      }
+
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        const msg = body.message;
+        if (!msg || !String(msg.text || '').trim()) {
+          return res.status(400).json({ error: 'Mensagem vazia.' });
+        }
+        const newMsg = {
+          id: msg.id || `ic_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          channelId: String(msg.channelId || 'geral').trim(),
+          senderEmail: String(msg.senderEmail || '').trim().toLowerCase(),
+          senderName: String(msg.senderName || 'Equipe').trim(),
+          senderColor: String(msg.senderColor || '#3b82f6').trim(),
+          recipientEmail: String(msg.recipientEmail || '').trim().toLowerCase(),
+          text: String(msg.text).trim().slice(0, 2000),
+          createdAt: new Date().toISOString()
+        };
+        const current = await readChat();
+        const saved = await writeChat([...current, newMsg]);
+        return res.status(200).json({ success: true, message: newMsg, messages: saved });
+      }
+
+      if (req.method === 'DELETE') {
+        const targetId = String(req.query?.id || req.body?.id || '').trim();
+        if (!targetId) return res.status(400).json({ error: 'Missing message id' });
+        const current = await readChat();
+        const saved = await writeChat(current.filter(m => m.id !== targetId));
+        return res.status(200).json({ success: true, messages: saved });
+      }
+
+      return res.status(405).json({ error: 'Method not allowed' });
+    } catch (chatErr) {
+      console.error("Internal chat API error:", chatErr);
+      return res.status(503).json({ error: chatErr.message || 'Erro ao sincronizar chat interno.' });
+    }
+  }
+
   // Sub-recurso consolidado: Quadro de Investidores (?type=investors) — evita exceder o limite de 12 funções do plano Hobby da Vercel
   if (req.query?.type === 'investors' || req.body?.resource === 'investors') {
     try {

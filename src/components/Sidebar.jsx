@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import ClientLogo from './ClientLogo';
+import ChatInternoCRM from './ChatInternoCRM';
 import { filterAlertsForUser } from '../utils/kanbanHelpers';
 import { 
   LayoutDashboard, 
@@ -24,7 +25,8 @@ import {
   Wallet,
   Eye,
   ShieldCheck,
-  ChevronLeft
+  ChevronLeft,
+  MessageCircle
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggleCollapse }) {
@@ -49,7 +51,8 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggle
   const currentProfile = profile || { name: 'Usuário', role: 'Administrador', email: '', avatar: '' };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
-  const [isImpersonateOpen, setIsImpersonateOpen] = useState(false);
+  const [isInternalChatOpen, setIsInternalChatOpen] = useState(false);
+  const [internalChatUnread, setInternalChatUnread] = useState(0);
   const menuRef = useRef(null);
 
   const myReturnAlerts = filterAlertsForUser(returnAlerts, profile);
@@ -61,7 +64,6 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggle
       if (menuRef.current && !menuRef.current.contains(event.target)) {
         setIsProfileOpen(false);
         setIsAlertsOpen(false);
-        setIsImpersonateOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -243,43 +245,66 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggle
             </span>
           </div>
 
-          {/* Admin Role Impersonation Eye Button */}
-          {isRealAdmin && (
+          {/* Chat Interno da Equipe (no lugar do olhinho) */}
+          {userRole !== 'proprietario' && userRole !== 'inquilino' && (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setIsProfileOpen(false);
                 setIsAlertsOpen(false);
-                setIsImpersonateOpen((prev) => !prev);
+                setIsInternalChatOpen((prev) => !prev);
               }}
               style={{
+                position: 'relative',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 padding: '5px',
                 borderRadius: '6px',
-                border: impersonatedRole ? '1px solid rgba(56, 189, 248, 0.6)' : '1px solid transparent',
-                background: impersonatedRole ? 'rgba(14, 165, 233, 0.22)' : 'transparent',
-                color: impersonatedRole ? '#38bdf8' : (isLightNavy ? '#cbd5e1' : 'var(--text-tertiary)'),
+                border: isInternalChatOpen ? '1px solid rgba(56, 189, 248, 0.6)' : '1px solid transparent',
+                background: isInternalChatOpen ? 'rgba(14, 165, 233, 0.22)' : 'transparent',
+                color: isInternalChatOpen || internalChatUnread > 0 ? '#38bdf8' : (isLightNavy ? '#cbd5e1' : 'var(--text-tertiary)'),
                 cursor: 'pointer',
                 marginLeft: 'auto',
                 marginRight: '2px'
               }}
-              title={impersonatedRole ? `Visualizando como ${impersonatedRole} (clique para trocar ou sair)` : 'Personificar um cargo para ver o que esse perfil visualiza'}
+              title={internalChatUnread > 0 ? `Chat Interno (${internalChatUnread} nova(s) mensagem(ns))` : 'Abrir Chat Interno da Equipe'}
             >
-              <Eye size={16} />
+              <MessageCircle size={16} />
+              {internalChatUnread > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: '-2px',
+                    right: '-3px',
+                    minWidth: '14px',
+                    height: '14px',
+                    padding: '0 3px',
+                    backgroundColor: '#3b82f6',
+                    color: '#ffffff',
+                    borderRadius: '999px',
+                    fontSize: '0.6rem',
+                    fontWeight: '700',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center'
+                  }}
+                >
+                  {internalChatUnread > 9 ? '9+' : internalChatUnread}
+                </span>
+              )}
             </button>
           )}
 
           {/* Notification Bell Icon on Far Right */}
           {userRole !== 'proprietario' && userRole !== 'inquilino' && (
             <div 
-              style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', cursor: 'pointer', marginLeft: isRealAdmin ? '2px' : 'auto' }}
+              style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', cursor: 'pointer', marginLeft: '2px' }}
               onClick={(e) => {
                 e.stopPropagation();
                 setIsProfileOpen(false);
-                setIsImpersonateOpen(false);
+                setIsInternalChatOpen(false);
                 if (myReturnAlerts.length > 0) {
                   setIsAlertsOpen((prev) => !prev);
                 } else {
@@ -439,74 +464,13 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggle
           </div>
         )}
 
-        {/* Role Impersonation Popover (Admin Only) */}
-        {isRealAdmin && isImpersonateOpen && (
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              position: 'absolute',
-              bottom: 'calc(100% + 8px)',
-              left: '0.5rem',
-              right: '0.5rem',
-              background: 'var(--bg-secondary)',
-              border: '1px solid rgba(56, 189, 248, 0.45)',
-              borderRadius: '10px',
-              padding: '0.625rem',
-              boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
-              zIndex: 120
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: '700', color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem', padding: '0 0.25rem' }}>
-              <Eye size={13} />
-              <span>Personificar Cargo</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-              {[
-                { role: 'Administrador', desc: 'Visão completa do sistema' },
-                { role: 'Colaborador', desc: 'Dashboard, Prospectos, Imóveis, Demanda e Clientes' },
-                { role: 'Proprietário', desc: 'Portal do Proprietário' },
-                { role: 'Inquilino', desc: 'Portal do Inquilino' }
-              ].map((opt) => {
-                const isActive = opt.role === 'Administrador' ? !impersonatedRole : impersonatedRole === opt.role;
-                return (
-                  <button
-                    key={opt.role}
-                    type="button"
-                    onClick={() => {
-                      if (opt.role === 'Administrador') {
-                        stopRoleImpersonation();
-                      } else {
-                        startRoleImpersonation(opt.role);
-                      }
-                      setIsImpersonateOpen(false);
-                      if (onClose) onClose();
-                    }}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-start',
-                      gap: '1px',
-                      width: '100%',
-                      padding: '0.45rem 0.6rem',
-                      borderRadius: '7px',
-                      border: isActive ? '1px solid rgba(56, 189, 248, 0.6)' : '1px solid transparent',
-                      background: isActive ? 'rgba(14, 165, 233, 0.18)' : 'transparent',
-                      color: 'var(--text-primary)',
-                      cursor: 'pointer',
-                      textAlign: 'left'
-                    }}
-                  >
-                    <span style={{ fontSize: '0.8rem', fontWeight: isActive ? '700' : '600', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                      {opt.role === 'Administrador' && <ShieldCheck size={13} style={{ color: '#38bdf8' }} />}
-                      <span>{opt.role}</span>
-                      {isActive && <span style={{ fontSize: '0.65rem', color: '#38bdf8' }}>(Atual)</span>}
-                    </span>
-                    <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>{opt.desc}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+        {/* Janela Flutuante do Chat Interno da Equipe */}
+        {userRole !== 'proprietario' && userRole !== 'inquilino' && (
+          <ChatInternoCRM
+            isOpen={isInternalChatOpen}
+            onClose={() => setIsInternalChatOpen(false)}
+            onUnreadCountChange={setInternalChatUnread}
+          />
         )}
 
         {/* Context Menu (Dropdown) triggered by Profile Click */}
