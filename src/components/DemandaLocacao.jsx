@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { 
   calculateMatch, 
@@ -32,7 +32,8 @@ import {
   Check, 
   ArrowRight, 
   Tag, 
-  ChevronRight, 
+  ChevronRight,
+  ChevronDown, 
   Home, 
   DollarSign, 
   Eye, 
@@ -558,11 +559,35 @@ export default function DemandaLocacao() {
   };
 
   // Manual Creation State Form
+  const DEMAND_PROPERTY_TYPE_OPTIONS = [
+    { value: 'Sem preferência', label: 'Sem preferência' },
+    { value: 'Apartamento', label: 'Apartamento' },
+    { value: 'Casa', label: 'Casa' },
+    { value: 'Kitnet', label: 'Kitnet' },
+    { value: 'Casa em condomínio', label: 'Casa em Condomínio' },
+    { value: 'Cobertura', label: 'Cobertura' },
+    { value: 'Loja comercial', label: 'Loja Comercial' },
+    { value: 'Sala comercial', label: 'Sala Comercial' }
+  ];
+
+  const [isTipoDropdownOpen, setIsTipoDropdownOpen] = useState(false);
+  const tipoDropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutside = (event) => {
+      if (tipoDropdownRef.current && !tipoDropdownRef.current.contains(event.target)) {
+        setIsTipoDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, []);
+
   const [newDemandForm, setNewDemandForm] = useState({
     nome: '',
     whatsapp: '',
     email: '',
-    tipos: ['Apartamento'],
+    tipos: [],
     cidade: 'Caratinga',
     bairros: ['Centro'],
     orcamentoFaixa: '1000_1500',
@@ -593,7 +618,7 @@ export default function DemandaLocacao() {
       emailCliente: newDemandForm.email,
       cidade: newDemandForm.cidade || 'Caratinga',
       bairros: newDemandForm.bairros,
-      tiposImovel: newDemandForm.tipos,
+      tiposImovel: (Array.isArray(newDemandForm.tipos) && newDemandForm.tipos.length > 0) ? newDemandForm.tipos : ['Sem preferência'],
       orcamentoFaixa: newDemandForm.orcamentoFaixa,
       quartos: newDemandForm.quartos,
       vagas: newDemandForm.vagas,
@@ -1818,22 +1843,111 @@ export default function DemandaLocacao() {
                 </div>
 
                 <div className="form-grid-2">
-                  <div className="form-group">
+                  <div className="form-group" ref={tipoDropdownRef} style={{ position: 'relative' }}>
                     <label className="form-label">Tipo de Imóvel:</label>
-                    <select
-                      className="form-input"
-                      value={newDemandForm.tipos[0] || 'Apartamento'}
-                      onChange={e => setNewDemandForm({ ...newDemandForm, tipos: [e.target.value] })}
-                    >
-                      <option value="Sem preferência">Sem preferência</option>
-                      <option value="Apartamento">Apartamento</option>
-                      <option value="Casa">Casa</option>
-                      <option value="Kitnet">Kitnet</option>
-                      <option value="Casa em condomínio">Casa em Condomínio</option>
-                      <option value="Cobertura">Cobertura</option>
-                      <option value="Loja comercial">Loja Comercial</option>
-                      <option value="Sala comercial">Sala Comercial</option>
-                    </select>
+                    {(() => {
+                      const selectedTipos = Array.isArray(newDemandForm.tipos) ? newDemandForm.tipos.filter(Boolean) : [];
+                      const displayLabel = selectedTipos.length > 0
+                        ? selectedTipos
+                            .map(v => DEMAND_PROPERTY_TYPE_OPTIONS.find(o => o.value === v)?.label || v)
+                            .join(' • ')
+                        : 'Selecione uma ou mais opções...';
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            className="form-input"
+                            onClick={() => setIsTipoDropdownOpen(prev => !prev)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '0.5rem',
+                              textAlign: 'left',
+                              cursor: 'pointer',
+                              width: '100%',
+                              color: selectedTipos.length > 0 ? 'var(--text-primary)' : 'var(--text-tertiary)'
+                            }}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {displayLabel}
+                            </span>
+                            <ChevronDown
+                              size={16}
+                              style={{
+                                flexShrink: 0,
+                                color: 'var(--text-secondary)',
+                                transform: isTipoDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                                transition: 'transform 0.15s ease'
+                              }}
+                            />
+                          </button>
+
+                          {isTipoDropdownOpen && (
+                            <div
+                              style={{
+                                position: 'absolute',
+                                top: 'calc(100% + 4px)',
+                                left: 0,
+                                right: 0,
+                                zIndex: 80,
+                                backgroundColor: 'var(--bg-secondary)',
+                                border: '1px solid var(--glass-border)',
+                                borderRadius: '8px',
+                                boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+                                padding: '0.35rem',
+                                maxHeight: '250px',
+                                overflowY: 'auto',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '2px'
+                              }}
+                            >
+                              {DEMAND_PROPERTY_TYPE_OPTIONS.map(opt => {
+                                const isChecked = selectedTipos.includes(opt.value);
+                                return (
+                                  <label
+                                    key={opt.value}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '0.55rem',
+                                      padding: '0.48rem 0.65rem',
+                                      borderRadius: '6px',
+                                      fontSize: '0.84rem',
+                                      fontWeight: isChecked ? '600' : '400',
+                                      cursor: 'pointer',
+                                      userSelect: 'none',
+                                      backgroundColor: isChecked ? 'rgba(59, 130, 246, 0.18)' : 'transparent',
+                                      color: 'var(--text-primary)'
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={isChecked}
+                                      onChange={() => {
+                                        let nextTipos;
+                                        if (opt.value === 'Sem preferência') {
+                                          nextTipos = isChecked ? [] : ['Sem preferência'];
+                                        } else {
+                                          const withoutAny = selectedTipos.filter(t => t !== 'Sem preferência');
+                                          nextTipos = isChecked
+                                            ? withoutAny.filter(t => t !== opt.value)
+                                            : [...withoutAny, opt.value];
+                                        }
+                                        setNewDemandForm({ ...newDemandForm, tipos: nextTipos });
+                                      }}
+                                      style={{ accentColor: '#3b82f6', cursor: 'pointer', margin: 0 }}
+                                    />
+                                    <span>{opt.label}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
                   </div>
                   <div className="form-group">
                     <label className="form-label">Bairro Preferido:</label>
