@@ -27,7 +27,8 @@ const DEFAULT_BANNER_DATA = {
     approvalMode: "automatic", // "automatic" or "manual"
     pauseOnHover: true,
     showBadges: true,
-    autoFetchHours: 6
+    autoFetchHours: 6,
+    hideBanners: false
   },
   positions: {
     pos_1: {
@@ -231,26 +232,77 @@ const DEFAULT_BANNER_DATA = {
 let memoryBannersCache = null;
 let memoryBannersLoadedAt = 0;
 
+async function fetchWithRetry(url, options = {}, retries = 3, timeoutMs = 5000) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timer);
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
+        return res;
+      }
+      lastErr = new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      clearTimeout(timer);
+      lastErr = err;
+    }
+    if (attempt < retries) {
+      await new Promise((r) => setTimeout(r, 250 * attempt));
+    }
+  }
+  if (lastErr) throw lastErr;
+  return null;
+}
+
+function normalizeBannerPayload(parsed) {
+  const normalized = {
+    ...DEFAULT_BANNER_DATA,
+    ...parsed,
+    settings: {
+      ...DEFAULT_BANNER_DATA.settings,
+      ...(parsed?.settings || {}),
+      hideBanners: Boolean(parsed?.settings?.hideBanners)
+    },
+    positions: { ...(parsed?.positions || {}) }
+  };
+  // Guarantee positions 01 and 04 are NEVER wiped
+  if (!normalized.positions.pos_1) normalized.positions.pos_1 = DEFAULT_BANNER_DATA.positions.pos_1;
+  if (!normalized.positions.pos_4) normalized.positions.pos_4 = DEFAULT_BANNER_DATA.positions.pos_4;
+  return normalized;
+}
+
 async function readBannersData({ bypassCache = false } = {}) {
   if (!bypassCache && memoryBannersCache && (Date.now() - memoryBannersLoadedAt) < BANNERS_CACHE_TTL_MS) {
     return memoryBannersCache;
   }
 
   try {
-    const res = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${BANNERS_KEY}`, { cache: 'no-store' });
-    if (res.ok) {
-      const raw = await res.text();
+    const res = await fetchWithRetry(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${BANNERS_KEY}`, { cache: 'no-store' }, 3, 5000);
+    if (res && res.ok) {
+      const raw = (await res.text() || '').trim();
       if (raw && raw !== '""' && raw !== '"null"' && raw !== 'null') {
-        const decoded = decodeBase64Url(raw);
-        if (decoded) {
-          const parsed = JSON.parse(decoded);
+        const decoded = decodeBase64Url(raw).trim();
+        let jsonText = '';
+
+        if (decoded.startsWith('http://') || decoded.startsWith('https://')) {
+          const pasteUrl = decoded.endsWith('/raw') ? decoded : `${decoded.replace(/\/$/, '')}/raw`;
+          const pasteRes = await fetchWithRetry(pasteUrl, { cache: 'no-store' }, 3, 6000);
+          if (pasteRes && pasteRes.ok) {
+            jsonText = await pasteRes.text();
+          }
+        } else if (decoded.startsWith('{')) {
+          jsonText = decoded;
+        }
+
+        if (jsonText) {
+          const parsed = JSON.parse(jsonText);
           if (parsed && parsed.positions) {
-            // Guarantee positions 01 and 04 are NEVER wiped
-            if (!parsed.positions.pos_1) parsed.positions.pos_1 = DEFAULT_BANNER_DATA.positions.pos_1;
-            if (!parsed.positions.pos_4) parsed.positions.pos_4 = DEFAULT_BANNER_DATA.positions.pos_4;
-            memoryBannersCache = parsed;
+            const normalized = normalizeBannerPayload(parsed);
+            memoryBannersCache = normalized;
             memoryBannersLoadedAt = Date.now();
-            return parsed;
+            return normalized;
           }
         }
       }
@@ -259,21 +311,55 @@ async function readBannersData({ bypassCache = false } = {}) {
     console.warn("readBannersData error:", err.message);
   }
 
+  if (memoryBannersCache) {
+    return memoryBannersCache;
+  }
+
   memoryBannersCache = DEFAULT_BANNER_DATA;
   memoryBannersLoadedAt = Date.now();
   return DEFAULT_BANNER_DATA;
 }
 
 async function writeBannersData(data) {
-  memoryBannersCache = data;
+  const normalized = normalizeBannerPayload(data);
+  memoryBannersCache = normalized;
   memoryBannersLoadedAt = Date.now();
   try {
-    const encoded = encodeBase64Url(JSON.stringify(data));
-    await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${BANNERS_KEY}/${encoded}`, {
-      method: 'POST'
-    });
+    const payloadStr = JSON.stringify(normalized);
+    const form = new URLSearchParams();
+    form.set('content', payloadStr);
+    form.set('syntax', 'json');
+    form.set('expiry_days', '365');
+
+    const pasteRes = await fetchWithRetry('https://dpaste.org/api/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString()
+    }, 3, 8000);
+
+    if (!pasteRes || !pasteRes.ok) {
+      throw new Error(`dpaste upload falhou (${pasteRes?.status || 'sem resposta'})`);
+    }
+
+    const pasteUrl = (await pasteRes.text()).trim().replace(/^"|"$/g, '');
+    if (!pasteUrl.startsWith('http')) {
+      throw new Error(`URL inválida do dpaste: ${pasteUrl.slice(0, 60)}`);
+    }
+
+    const pointer = encodeBase64Url(pasteUrl);
+    const kvRes = await fetchWithRetry(
+      `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${BANNERS_KEY}/${pointer}`,
+      { method: 'POST' },
+      3,
+      5000
+    );
+    if (!kvRes || !kvRes.ok) {
+      throw new Error(`KV UpdateValue falhou (${kvRes?.status || 'sem resposta'})`);
+    }
+    return true;
   } catch (err) {
     console.warn("writeBannersData error:", err.message);
+    return false;
   }
 }
 
@@ -689,15 +775,26 @@ export default async function handler(req, res) {
         currentData.sources = sources;
       }
 
+      currentData.logs = currentData.logs || [];
       currentData.logs.push({
         id: `log_${Date.now()}`,
         timestamp: new Date().toISOString(),
-        action: "Configurações Atualizadas",
+        action: settings?.hideBanners !== undefined
+          ? (settings.hideBanners ? "Banners Ocultados no Site" : "Banners Exibidos no Site")
+          : "Configurações Atualizadas",
         user: body.user || "Administrador",
-        details: "Parâmetros do carrossel e fontes de pesquisa atualizados."
+        details: settings?.hideBanners !== undefined
+          ? (settings.hideBanners ? "Carrossel de banners ocultado na página inicial do site oficial." : "Carrossel de banners reativado na página inicial do site oficial.")
+          : "Parâmetros do carrossel e fontes de pesquisa atualizados."
       });
 
-      await writeBannersData(currentData);
+      const saved = await writeBannersData(currentData);
+      if (!saved) {
+        return res.status(503).json({
+          success: false,
+          error: "Não foi possível sincronizar a configuração na nuvem. Tente novamente."
+        });
+      }
       return res.status(200).json({
         success: true,
         message: "Configurações salvas com sucesso!",

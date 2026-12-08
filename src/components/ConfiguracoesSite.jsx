@@ -28,7 +28,9 @@ import {
   Bot,
   GripVertical,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 
 const DEFAULT_SLOT_META = {
@@ -1187,8 +1189,9 @@ export default function ConfiguracoesSite() {
   };
 
   // Salvar Configurações Gerais
-  const handleSaveSettings = async (newSettings = siteData.settings, newSources = siteData.sources) => {
+  const handleSaveSettings = async (newSettings = siteData.settings, newSources = siteData.sources, customSuccessMsg = "Configurações salvas com sucesso!") => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await fetch('/api/site-banners', {
         method: 'POST',
@@ -1201,9 +1204,9 @@ export default function ConfiguracoesSite() {
         })
       });
       if (res.ok) {
-        setSuccessMsg("Configurações salvas com sucesso!");
+        setSuccessMsg(customSuccessMsg);
         await loadSiteBanners();
-        setTimeout(() => setSuccessMsg(''), 3000);
+        setTimeout(() => setSuccessMsg(''), 3500);
       } else {
         const errData = await res.json().catch(() => ({}));
         setErrorMsg(errData.error || "Não foi possível salvar as configurações no servidor.");
@@ -1213,6 +1216,23 @@ export default function ConfiguracoesSite() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Alternar visibilidade dos banners na página inicial do site oficial
+  const handleToggleHideBanners = async () => {
+    const nextHide = !Boolean(siteData.settings?.hideBanners);
+    const updatedSettings = {
+      ...(siteData.settings || {}),
+      hideBanners: nextHide
+    };
+    setSiteData(prev => ({ ...prev, settings: updatedSettings }));
+    await handleSaveSettings(
+      updatedSettings,
+      siteData.sources,
+      nextHide
+        ? '✅ Banners ocultados no site oficial! Atualize o site para conferir.'
+        : '✅ Banners reexibidos no site oficial!'
+    );
   };
 
   const positions = siteData.positions || {};
@@ -1459,6 +1479,28 @@ export default function ConfiguracoesSite() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
+                onClick={handleToggleHideBanners}
+                disabled={loading}
+                className="btn btn-secondary"
+                style={{
+                  fontSize: '0.75rem',
+                  padding: '0.45rem 0.85rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.375rem',
+                  fontWeight: '600',
+                  backgroundColor: siteData.settings?.hideBanners ? 'rgba(245, 158, 11, 0.18)' : 'rgba(239, 68, 68, 0.12)',
+                  borderColor: siteData.settings?.hideBanners ? 'rgba(245, 158, 11, 0.5)' : 'rgba(239, 68, 68, 0.35)',
+                  color: siteData.settings?.hideBanners ? '#fbbf24' : '#fca5a5'
+                }}
+                title={siteData.settings?.hideBanners ? 'Clique para voltar a exibir os banners no site oficial' : 'Clique para ocultar todo o carrossel de banners do site oficial'}
+              >
+                {siteData.settings?.hideBanners ? <Eye size={14} /> : <EyeOff size={14} />}
+                <span>{siteData.settings?.hideBanners ? 'Exibir Banners no Site' : 'Ocultar Banners do Site'}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={handleStartNewBanner}
                 disabled={loading}
                 className="btn btn-primary"
@@ -1482,6 +1524,38 @@ export default function ConfiguracoesSite() {
               </button>
             </div>
           </div>
+
+          {siteData.settings?.hideBanners && (
+            <div style={{
+              marginBottom: '1rem',
+              padding: '0.75rem 1rem',
+              borderRadius: '8px',
+              backgroundColor: 'rgba(245, 158, 11, 0.12)',
+              border: '1px solid rgba(245, 158, 11, 0.35)',
+              color: '#fde68a',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '0.75rem',
+              flexWrap: 'wrap',
+              fontSize: '0.8125rem'
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                <EyeOff size={16} />
+                <span><strong>Banners ocultos no site oficial:</strong> o carrossel de banners não está sendo exibido na página inicial. Você ainda pode editar os banners abaixo normalmente.</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleToggleHideBanners}
+                disabled={loading}
+                className="btn btn-primary"
+                style={{ fontSize: '0.75rem', padding: '0.35rem 0.75rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}
+              >
+                <Eye size={13} />
+                <span>Reativar no Site</span>
+              </button>
+            </div>
+          )}
 
           {/* Estrutura Intercalada do Carrossel (Arraste para reordenar ou use as setas ◀ ▶) */}
           <div style={{
@@ -2773,6 +2847,20 @@ export default function ConfiguracoesSite() {
                 <option value="automatic">Automático (Publicação Direta com Nota &gt;= 80)</option>
                 <option value="manual">Aprovação Administrativa Prévia</option>
               </select>
+            </div>
+
+            <div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={Boolean(siteData.settings?.hideBanners)}
+                  onChange={e => {
+                    const updated = { ...siteData.settings, hideBanners: e.target.checked };
+                    setSiteData(prev => ({ ...prev, settings: updated }));
+                  }}
+                />
+                <span>Ocultar carrossel de banners na página inicial do site oficial</span>
+              </label>
             </div>
 
             <div>
