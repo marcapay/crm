@@ -171,7 +171,7 @@ function ensureMasterUsers(usersList) {
   return Array.from(map.values());
 }
 
-async function fetchWithRetry(url, options = {}, retries = 5, timeoutMs = 6500) {
+async function fetchWithRetry(url, options = {}, retries = 3, timeoutMs = 6000) {
   let lastErr = null;
   for (let attempt = 1; attempt <= retries; attempt++) {
     const controller = new AbortController();
@@ -188,7 +188,7 @@ async function fetchWithRetry(url, options = {}, retries = 5, timeoutMs = 6500) 
       lastErr = err;
     }
     if (attempt < retries) {
-      await new Promise(r => setTimeout(r, 350 * attempt));
+      await new Promise(r => setTimeout(r, 250 * attempt));
     }
   }
   if (lastErr) throw lastErr;
@@ -215,7 +215,7 @@ export async function saveUsersToCloud(usersList) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form.toString()
-  }, 5, 8000);
+  }, 3, 8000);
 
   if (!pasteRes || !pasteRes.ok) {
     throw new Error(`Falha ao gravar usuários no dpaste (${pasteRes?.status || 'sem resposta'})`);
@@ -230,8 +230,8 @@ export async function saveUsersToCloud(usersList) {
   const kvRes = await fetchWithRetry(
     `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${USERS_STORE_KEY}/${pointer}`,
     { method: 'POST' },
-    5,
-    6500
+    3,
+    6000
   );
 
   if (!kvRes || !kvRes.ok) {
@@ -329,11 +329,9 @@ export default async function handler(req, res) {
         if (!incoming || !incoming.email) {
           return res.status(400).json({ error: 'Dados do usuário inválidos (e-mail obrigatório).' });
         }
-        const prevEmail = String(body.previousEmail || '').trim().toLowerCase();
         const current = await loadUsersFromCloud({ bypassCache: true });
         const idx = current.findIndex(u =>
           (u.id && u.id === incoming.id) ||
-          (prevEmail && u.email && u.email.toLowerCase() === prevEmail) ||
           (u.email && u.email.toLowerCase() === incoming.email.toLowerCase())
         );
 
@@ -348,8 +346,9 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, count: saved.length, user: incoming, users: saved });
       }
 
-      // Compatibilidade com envio de array completo: SEMPRE faz merge aditivo com a nuvem
-      // (nunca apaga usuários criados em outros computadores; exclusões só via DELETE /api/users)
+      // Compatibilidade com envio de array completo (legado / outras abas abertas):
+      // APENAS adiciona usuários que ainda NÃO existem na nuvem.
+      // NUNCA sobrescreve cor/nome/senha/função de usuários já existentes (edições oficiais usam action: 'upsert').
       const rawUsers = Array.isArray(body) ? body : (Array.isArray(body.users) ? body.users : null);
       if (!rawUsers) {
         return res.status(400).json({ error: 'Body must be an array of users or { action: "upsert", user }' });
@@ -361,19 +360,22 @@ export default async function handler(req, res) {
         const key = (u.email || u.id || '').toString().toLowerCase().trim();
         if (key) mergedMap.set(key, u);
       });
+
+      let addedNew = false;
       rawUsers.forEach(raw => {
         const u = normalizeUserRecord(raw);
         if (!u) return;
         const key = (u.email || u.id || '').toString().toLowerCase().trim();
         if (!key) return;
-        const existing = mergedMap.get(key);
-        if (existing) {
-          // Preserva cor personalizada existente na nuvem se o payload vier sem cor
-          mergedMap.set(key, { ...existing, ...u, color: u.color || existing.color });
-        } else {
+        if (!mergedMap.has(key)) {
           mergedMap.set(key, u);
+          addedNew = true;
         }
       });
+
+      if (!addedNew) {
+        return res.status(200).json({ success: true, count: currentCloud.length, users: currentCloud, unchanged: true });
+      }
 
       const saved = await saveUsersToCloud(Array.from(mergedMap.values()));
       return res.status(200).json({ success: true, count: saved.length, users: saved });
