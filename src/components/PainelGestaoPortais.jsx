@@ -42,8 +42,10 @@ import {
   Mail,
   ShieldCheck,
   Save,
-  Copy
+  Copy,
+  TrendingUp
 } from 'lucide-react';
+import QuadroInvestidores from './QuadroInvestidores';
 
 const ESPECIALIDADES_PRESTADORES = [
   'Pintor',
@@ -2146,6 +2148,14 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientBrand}* 
           </button>
 
           <button 
+            style={styles.subTabBtn(effectiveSubTab === 'investidores')} 
+            onClick={() => setActiveSubTab('investidores')}
+          >
+            <TrendingUp size={18} />
+            <span>Investidores</span>
+          </button>
+
+          <button 
             style={styles.subTabBtn(effectiveSubTab === 'manutencoes')} 
             onClick={() => setActiveSubTab('manutencoes')}
           >
@@ -2176,6 +2186,15 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientBrand}* 
             <Activity size={18} />
             <span>Log de Atividades</span>
           </button>
+        </div>
+      )}
+
+      {/* ================= SUB-TAB: INVESTIDORES (POTENCIAL DE COMPRA) ================= */}
+      {effectiveSubTab === 'investidores' && (
+        <div style={styles.tabSection}>
+          <QuadroInvestidores
+            onActivityLog={(msg) => registerActivityLog(profile?.name || 'Administrador', msg)}
+          />
         </div>
       )}
 
