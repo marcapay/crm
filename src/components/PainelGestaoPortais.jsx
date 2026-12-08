@@ -1550,6 +1550,93 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
   };
 
   const [copiedClientInviteId, setCopiedClientInviteId] = useState(null);
+  const [showNewClientModal, setShowNewClientModal] = useState(false);
+  const [isSavingNewClient, setIsSavingNewClient] = useState(false);
+  const [newClientForm, setNewClientForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    cpf: '',
+    role: 'Proprietário',
+    password: '',
+    color: '#3b82f6'
+  });
+
+  const CLIENT_COLORS = ['#3b82f6', '#10b981', '#ec4899', '#f97316', '#8b5cf6', '#f59e0b', '#06b6d4', '#14b8a6'];
+
+  const handleOpenNewClientModal = () => {
+    const nextColor = CLIENT_COLORS[(unifiedPortalUsers.length || 0) % CLIENT_COLORS.length];
+    setNewClientForm({
+      name: '',
+      email: '',
+      phone: '',
+      cpf: '',
+      role: 'Proprietário',
+      password: '',
+      color: nextColor
+    });
+    setShowNewClientModal(true);
+  };
+
+  const handleCreatePortalClient = async (e) => {
+    e.preventDefault();
+    if (!newClientForm.name.trim() || !newClientForm.email.trim() || isSavingNewClient) return;
+
+    const cleanEmail = newClientForm.email.trim().toLowerCase();
+    const roleLabel = newClientForm.role || 'Proprietário';
+    const newUser = {
+      id: `usr_${roleLabel.toLowerCase().includes('inquilino') ? 'inq' : 'prop'}_${Date.now()}`,
+      name: newClientForm.name.trim(),
+      email: cleanEmail,
+      phone: newClientForm.phone.trim(),
+      cpf: newClientForm.cpf.trim(),
+      role: roleLabel,
+      status: 'Ativo',
+      password: (newClientForm.password || '').trim() || '123456',
+      color: newClientForm.color || '#3b82f6'
+    };
+
+    setIsSavingNewClient(true);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'upsert', user: newUser })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert(`Erro ao salvar cliente na nuvem: ${data?.error || 'tente novamente.'}`);
+        return;
+      }
+
+      if (typeof setSystemUsers === 'function') {
+        if (Array.isArray(data.users)) {
+          setSystemUsers(data.users, { skipCloudSync: true, restoreEmails: [newUser.email, newUser.id] });
+        } else {
+          setSystemUsers(prev => [...(prev || []), newUser], { skipCloudSync: true, restoreEmails: [newUser.email, newUser.id] });
+        }
+      }
+
+      if (typeof setPortalUsers === 'function') {
+        const portalRole = roleLabel.toLowerCase().includes('inquilino') ? 'inquilino' : 'proprietario';
+        setPortalUsers(prev => {
+          const list = Array.isArray(prev) ? prev : [];
+          const exists = list.some(u => (u.email || '').toLowerCase() === cleanEmail);
+          if (exists) return list.map(u => ((u.email || '').toLowerCase() === cleanEmail ? { ...u, ...newUser, role: portalRole } : u));
+          return [...list, { ...newUser, role: portalRole }];
+        });
+      }
+
+      registerActivityLog(profile?.name || 'Administrador', `Cadastrou o cliente ${newUser.name} (${roleLabel})`);
+      setShowNewClientModal(false);
+      setActionNotice(`Cliente "${newUser.name}" cadastrado e sincronizado na nuvem com sucesso!`);
+      setTimeout(() => setActionNotice(''), 4000);
+    } catch (err) {
+      alert(`Erro de conexão ao salvar cliente: ${err?.message || 'tente novamente.'}`);
+    } finally {
+      setIsSavingNewClient(false);
+    }
+  };
 
   const handleCopyClientInviteMessage = (user) => {
     if (!user) return;
@@ -2209,7 +2296,21 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientBrand}* 
               </span>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                style={{
+                  ...styles.btnActionPrimary,
+                  background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+                  color: '#ffffff',
+                  border: '1px solid rgba(59, 130, 246, 0.5)'
+                }}
+                onClick={handleOpenNewClientModal}
+              >
+                <Plus size={16} />
+                <span>Cadastrar Cliente</span>
+              </button>
+
               <button style={styles.btnActionPrimary} onClick={() => {
                 if (!newPropOwnerId && ownerOptions.length > 0) {
                   setNewPropOwnerId(ownerOptions[0].id);
@@ -2221,6 +2322,159 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientBrand}* 
               </button>
             </div>
           </div>
+
+          {/* Modal Cadastrar Novo Cliente (mesma base de Usuários & Acessos no Supabase) */}
+          {showNewClientModal && (
+            <div
+              onClick={() => setShowNewClientModal(false)}
+              style={{
+                position: 'fixed',
+                inset: 0,
+                backgroundColor: 'rgba(0, 0, 0, 0.72)',
+                backdropFilter: 'blur(4px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 9999,
+                padding: '1rem'
+              }}
+            >
+              <div
+                onClick={e => e.stopPropagation()}
+                className="glass-panel"
+                style={{
+                  width: '100%',
+                  maxWidth: '500px',
+                  backgroundColor: 'var(--bg-secondary)',
+                  borderRadius: '14px',
+                  padding: '1.5rem',
+                  border: '1px solid var(--glass-border)'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.15rem' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '700', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Users size={18} style={{ color: '#3b82f6' }} />
+                    <span>Cadastrar Novo Cliente</span>
+                  </h3>
+                  <button type="button" onClick={() => setShowNewClientModal(false)} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleCreatePortalClient} style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }} autoComplete="off">
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Nome Completo *</label>
+                    <input
+                      type="text"
+                      className="input-field"
+                      required
+                      placeholder="Ex: Maria Aparecida Silva"
+                      value={newClientForm.name}
+                      onChange={e => setNewClientForm({ ...newClientForm, name: e.target.value })}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>E-mail de Acesso *</label>
+                    <input
+                      type="email"
+                      className="input-field"
+                      required
+                      placeholder="cliente@email.com"
+                      value={newClientForm.email}
+                      onChange={e => setNewClientForm({ ...newClientForm, email: e.target.value })}
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Telefone / WhatsApp</label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        placeholder="(33) 99999-9999"
+                        value={newClientForm.phone}
+                        onChange={e => setNewClientForm({ ...newClientForm, phone: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>CPF (Opcional)</label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        placeholder="000.000.000-00"
+                        value={newClientForm.cpf}
+                        onChange={e => setNewClientForm({ ...newClientForm, cpf: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Perfil *</label>
+                      <select
+                        className="input-field"
+                        value={newClientForm.role}
+                        onChange={e => setNewClientForm({ ...newClientForm, role: e.target.value })}
+                        style={{ backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
+                      >
+                        <option value="Proprietário">Proprietário</option>
+                        <option value="Inquilino">Inquilino</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Senha de Acesso *</label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        required
+                        placeholder="Ex: 123456"
+                        value={newClientForm.password}
+                        onChange={e => setNewClientForm({ ...newClientForm, password: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.35rem' }}>Cor de Identificação</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                      <input
+                        type="color"
+                        value={newClientForm.color}
+                        onChange={e => setNewClientForm({ ...newClientForm, color: e.target.value })}
+                        style={{ width: '36px', height: '32px', border: 'none', background: 'none', cursor: 'pointer' }}
+                      />
+                      {CLIENT_COLORS.map(c => (
+                        <button
+                          key={c}
+                          type="button"
+                          onClick={() => setNewClientForm({ ...newClientForm, color: c })}
+                          style={{
+                            width: '22px',
+                            height: '22px',
+                            borderRadius: '50%',
+                            backgroundColor: c,
+                            border: newClientForm.color === c ? '2px solid #ffffff' : 'none',
+                            cursor: 'pointer'
+                          }}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', marginTop: '0.5rem' }}>
+                    <button type="button" onClick={() => setShowNewClientModal(false)} className="btn btn-secondary">
+                      Cancelar
+                    </button>
+                    <button type="submit" disabled={isSavingNewClient} className="btn btn-primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+                      <Save size={15} />
+                      <span>{isSavingNewClient ? 'Salvando...' : 'Cadastrar Cliente'}</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
 
           {/* Filtros no padrão da aba Clientes */}
           <div className="glass-panel" style={{
