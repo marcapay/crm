@@ -18,10 +18,19 @@ import DemandaLocacao from './components/DemandaLocacao';
 import PaginaPublicaDemandaLocacao from './components/PaginaPublicaDemandaLocacao';
 import ConfiguracoesSite from './components/ConfiguracoesSite';
 import Financeiro from './components/Financeiro';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Eye, X, ShieldCheck } from 'lucide-react';
 
 export default function App() {
-  const { isAuthenticated, profile, activeModule } = useApp();
+  const {
+    isAuthenticated,
+    profile,
+    activeModule,
+    effectiveRole,
+    impersonatedRole,
+    isRealAdmin,
+    startRoleImpersonation,
+    stopRoleImpersonation
+  } = useApp();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Check for public demand capture link (e.g. /demanda-de-locacao or ?demanda)
@@ -52,13 +61,101 @@ export default function App() {
 
   // 1. Role-based Portal Isolation
   const safeProfile = profile || {};
-  const normalizedRole = (safeProfile.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const normalizedRole = (effectiveRole || safeProfile.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  const impersonationBar = isRealAdmin && impersonatedRole ? (
+    <div
+      style={{
+        position: 'fixed',
+        top: '12px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 99999,
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.625rem',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        padding: '0.5rem 0.875rem',
+        borderRadius: '999px',
+        background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(30, 58, 138, 0.96))',
+        border: '1px solid rgba(56, 189, 248, 0.55)',
+        boxShadow: '0 10px 30px rgba(0, 0, 0, 0.45)',
+        color: '#f8fafc',
+        fontSize: '0.78rem',
+        backdropFilter: 'blur(10px)',
+        maxWidth: '94vw'
+      }}
+    >
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.375rem', fontWeight: '700', color: '#38bdf8' }}>
+        <Eye size={15} />
+        <span>Personificando:</span>
+      </span>
+      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
+        {['Colaborador', 'Proprietário', 'Inquilino'].map((roleOpt) => {
+          const active = impersonatedRole === roleOpt;
+          return (
+            <button
+              key={roleOpt}
+              type="button"
+              onClick={() => startRoleImpersonation(roleOpt)}
+              style={{
+                padding: '0.22rem 0.6rem',
+                borderRadius: '999px',
+                border: active ? '1px solid #38bdf8' : '1px solid rgba(255,255,255,0.18)',
+                background: active ? '#0284c7' : 'rgba(255,255,255,0.08)',
+                color: '#ffffff',
+                fontSize: '0.72rem',
+                fontWeight: active ? '700' : '500',
+                cursor: 'pointer'
+              }}
+            >
+              {roleOpt}
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        onClick={stopRoleImpersonation}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: '0.3rem',
+          padding: '0.25rem 0.7rem',
+          borderRadius: '999px',
+          border: 'none',
+          background: '#f59e0b',
+          color: '#0f172a',
+          fontSize: '0.72rem',
+          fontWeight: '800',
+          cursor: 'pointer'
+        }}
+        title="Encerrar visualização e voltar ao seu perfil de Administrador"
+      >
+        <ShieldCheck size={13} />
+        <span>Voltar para Admin</span>
+        <X size={13} />
+      </button>
+    </div>
+  ) : null;
+
   if (normalizedRole === 'proprietario') {
-    return <AreaProprietario />;
+    return (
+      <>
+        {impersonationBar}
+        <AreaProprietario />
+      </>
+    );
   }
 
   if (normalizedRole === 'inquilino') {
-    return <AreaInquilino />;
+    return (
+      <>
+        {impersonationBar}
+        <AreaInquilino />
+      </>
+    );
   }
 
   // 2. Admin / Imobiliária View
@@ -121,6 +218,7 @@ export default function App() {
 
   return (
     <div className="app-container">
+      {impersonationBar}
 
 
       {/* Mobile Top Header */}

@@ -21,7 +21,9 @@ import {
   Sparkles,
   Globe,
   HardHat,
-  Wallet
+  Wallet,
+  Eye,
+  ShieldCheck
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose }) {
@@ -36,11 +38,17 @@ export default function Sidebar({ isOpen, onClose }) {
     returnAlerts = [],
     markReturnAlertRead,
     openConversationFromAlert,
+    effectiveRole,
+    impersonatedRole,
+    isRealAdmin,
+    startRoleImpersonation,
+    stopRoleImpersonation,
   } = useApp();
 
   const currentProfile = profile || { name: 'Usuário', role: 'Administrador', email: '', avatar: '' };
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isAlertsOpen, setIsAlertsOpen] = useState(false);
+  const [isImpersonateOpen, setIsImpersonateOpen] = useState(false);
   const menuRef = useRef(null);
 
   const myReturnAlerts = filterAlertsForUser(returnAlerts, profile);
@@ -52,13 +60,14 @@ export default function Sidebar({ isOpen, onClose }) {
       if (menuRef.current && !menuRef.current.contains(event.target)) {
         setIsProfileOpen(false);
         setIsAlertsOpen(false);
+        setIsImpersonateOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [menuRef]);
 
-  const userRole = (profile?.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const userRole = (effectiveRole || profile?.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
   const allMenuItems = [
     { id: 'dashboard', name: 'Dashboard', icon: LayoutDashboard },
@@ -192,16 +201,48 @@ export default function Sidebar({ isOpen, onClose }) {
           />
           <div style={styles.profileInfo}>
             <span style={{ ...styles.profileName, ...(isLightNavy ? { color: '#FFFFFF' } : {}) }}>{currentProfile.name}</span>
-            <span style={{ ...styles.profileRole, ...(isLightNavy ? { color: 'rgba(203, 219, 245, 0.78)' } : {}) }}>{currentProfile.role === 'Normal' ? 'Colaborador' : currentProfile.role}</span>
+            <span style={{ ...styles.profileRole, ...(isLightNavy ? { color: 'rgba(203, 219, 245, 0.78)' } : {}) }}>
+              {impersonatedRole ? `Vendo: ${impersonatedRole}` : (currentProfile.role === 'Normal' ? 'Colaborador' : currentProfile.role)}
+            </span>
           </div>
+
+          {/* Admin Role Impersonation Eye Button */}
+          {isRealAdmin && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsProfileOpen(false);
+                setIsAlertsOpen(false);
+                setIsImpersonateOpen((prev) => !prev);
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '5px',
+                borderRadius: '6px',
+                border: impersonatedRole ? '1px solid rgba(56, 189, 248, 0.6)' : '1px solid transparent',
+                background: impersonatedRole ? 'rgba(14, 165, 233, 0.22)' : 'transparent',
+                color: impersonatedRole ? '#38bdf8' : (isLightNavy ? '#cbd5e1' : 'var(--text-tertiary)'),
+                cursor: 'pointer',
+                marginLeft: 'auto',
+                marginRight: '2px'
+              }}
+              title={impersonatedRole ? `Visualizando como ${impersonatedRole} (clique para trocar ou sair)` : 'Personificar um cargo para ver o que esse perfil visualiza'}
+            >
+              <Eye size={16} />
+            </button>
+          )}
 
           {/* Notification Bell Icon on Far Right */}
           {userRole !== 'proprietario' && userRole !== 'inquilino' && (
             <div 
-              style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', cursor: 'pointer', marginLeft: 'auto' }}
+              style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '4px', cursor: 'pointer', marginLeft: isRealAdmin ? '2px' : 'auto' }}
               onClick={(e) => {
                 e.stopPropagation();
                 setIsProfileOpen(false);
+                setIsImpersonateOpen(false);
                 if (myReturnAlerts.length > 0) {
                   setIsAlertsOpen((prev) => !prev);
                 } else {
@@ -358,6 +399,76 @@ export default function Sidebar({ isOpen, onClose }) {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+
+        {/* Role Impersonation Popover (Admin Only) */}
+        {isRealAdmin && isImpersonateOpen && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: 'absolute',
+              bottom: 'calc(100% + 8px)',
+              left: '0.5rem',
+              right: '0.5rem',
+              background: 'var(--bg-secondary)',
+              border: '1px solid rgba(56, 189, 248, 0.45)',
+              borderRadius: '10px',
+              padding: '0.625rem',
+              boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+              zIndex: 120
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', fontWeight: '700', color: '#38bdf8', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.5rem', padding: '0 0.25rem' }}>
+              <Eye size={13} />
+              <span>Personificar Cargo</span>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+              {[
+                { role: 'Administrador', desc: 'Visão completa do sistema' },
+                { role: 'Colaborador', desc: 'Sem Configurações e Prestadores' },
+                { role: 'Proprietário', desc: 'Portal do Proprietário' },
+                { role: 'Inquilino', desc: 'Portal do Inquilino' }
+              ].map((opt) => {
+                const isActive = opt.role === 'Administrador' ? !impersonatedRole : impersonatedRole === opt.role;
+                return (
+                  <button
+                    key={opt.role}
+                    type="button"
+                    onClick={() => {
+                      if (opt.role === 'Administrador') {
+                        stopRoleImpersonation();
+                      } else {
+                        startRoleImpersonation(opt.role);
+                      }
+                      setIsImpersonateOpen(false);
+                      if (onClose) onClose();
+                    }}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-start',
+                      gap: '1px',
+                      width: '100%',
+                      padding: '0.45rem 0.6rem',
+                      borderRadius: '7px',
+                      border: isActive ? '1px solid rgba(56, 189, 248, 0.6)' : '1px solid transparent',
+                      background: isActive ? 'rgba(14, 165, 233, 0.18)' : 'transparent',
+                      color: 'var(--text-primary)',
+                      cursor: 'pointer',
+                      textAlign: 'left'
+                    }}
+                  >
+                    <span style={{ fontSize: '0.8rem', fontWeight: isActive ? '700' : '600', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      {opt.role === 'Administrador' && <ShieldCheck size={13} style={{ color: '#38bdf8' }} />}
+                      <span>{opt.role}</span>
+                      {isActive && <span style={{ fontSize: '0.65rem', color: '#38bdf8' }}>(Atual)</span>}
+                    </span>
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-tertiary)' }}>{opt.desc}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

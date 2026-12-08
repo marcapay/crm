@@ -121,6 +121,8 @@ export default function Configuracoes() {
     systemUsers,
     setSystemUsers,
     deleteUser,
+    isRealAdmin,
+    startRoleImpersonation,
     chats,
     sendMessage,
     clearChat,
@@ -381,6 +383,7 @@ export default function Configuracoes() {
   // Edit user state
   const [editingUser, setEditingUser] = useState(null);
   const [isSavingUser, setIsSavingUser] = useState(false);
+  const [impersonatePickerUser, setImpersonatePickerUser] = useState(null);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
   const [editUserRole, setEditUserRole] = useState('Colaborador');
@@ -1702,6 +1705,27 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                           </td>
                           <td style={styles.td}>
                             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+                              {isRealAdmin && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const normalized = String(u.role || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                                    if (isProtectedMasterUser(u) || normalized === 'administrador' || normalized === 'admin') {
+                                      setImpersonatePickerUser(u);
+                                    } else {
+                                      startRoleImpersonation(u.role || 'Colaborador', u);
+                                    }
+                                  }}
+                                  style={{ ...styles.actionUserBtn, color: '#38bdf8' }}
+                                  title={
+                                    isProtectedMasterUser(u) || String(u.role || '').toLowerCase().includes('admin')
+                                      ? 'Personificar um cargo para ver o que esse perfil visualiza'
+                                      : `Visualizar sistema como ${u.role === 'Normal' ? 'Colaborador' : u.role}`
+                                  }
+                                >
+                                  <Eye size={13} />
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleCopyInviteMessage(u)}
@@ -1745,6 +1769,79 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                   </tbody>
                 </table>
               </div>
+
+              {/* Modal de Personificação de Cargo (Administrador) */}
+              {impersonatePickerUser && (
+                <div
+                  onClick={() => setImpersonatePickerUser(null)}
+                  style={{
+                    position: 'fixed',
+                    top: 0, left: 0, right: 0, bottom: 0,
+                    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+                    backdropFilter: 'blur(4px)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    zIndex: 9999,
+                    padding: '1rem'
+                  }}
+                >
+                  <div
+                    onClick={e => e.stopPropagation()}
+                    className="glass-panel"
+                    style={{
+                      width: '100%',
+                      maxWidth: '380px',
+                      backgroundColor: 'var(--bg-secondary)',
+                      borderRadius: '12px',
+                      padding: '1.25rem',
+                      boxShadow: '0 8px 32px rgba(0, 0, 0, 0.45)',
+                      border: '1px solid rgba(56, 189, 248, 0.4)'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                      <h3 style={{ fontSize: '1rem', fontWeight: '700', color: 'var(--text-primary)', margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <Eye size={17} style={{ color: '#38bdf8' }} />
+                        <span>Personificar Cargo</span>
+                      </h3>
+                      <button type="button" onClick={() => setImpersonatePickerUser(null)} style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+                        <X size={18} />
+                      </button>
+                    </div>
+                    <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', margin: '0 0 1rem 0' }}>
+                      Escolha qual cargo deseja visualizar para ver exatamente quais telas e permissões ele enxerga:
+                    </p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                      {[
+                        { role: 'Colaborador', desc: 'Acesso operacional (sem Configurações e sem Prestadores)' },
+                        { role: 'Proprietário', desc: 'Portal exclusivo do Proprietário' },
+                        { role: 'Inquilino', desc: 'Portal exclusivo do Inquilino' }
+                      ].map(opt => (
+                        <button
+                          key={opt.role}
+                          type="button"
+                          onClick={() => {
+                            startRoleImpersonation(opt.role);
+                            setImpersonatePickerUser(null);
+                          }}
+                          className="btn btn-secondary"
+                          style={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'flex-start',
+                            padding: '0.65rem 0.85rem',
+                            textAlign: 'left',
+                            gap: '2px'
+                          }}
+                        >
+                          <span style={{ fontWeight: '700', fontSize: '0.85rem', color: 'var(--text-primary)' }}>{opt.role}</span>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>{opt.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Edit User Modal */}
               {editingUser && (

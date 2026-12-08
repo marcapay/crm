@@ -1758,7 +1758,59 @@ export const AppProvider = ({ children }) => {
     }
   };
 
+  const [impersonatedRole, setImpersonatedRole] = useState(null);
+
+  const normalizeRoleKey = (roleStr) =>
+    String(roleStr || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+
+  const realAdminProfile = impersonatorProfile?.profile || profile;
+  const realAdminRoleKey = normalizeRoleKey(realAdminProfile?.role);
+  const isRealAdmin = Boolean(
+    realAdminRoleKey === 'administrador' ||
+    realAdminRoleKey === 'admin' ||
+    isProtectedMasterUser(realAdminProfile)
+  );
+
+  const effectiveRole = impersonatedRole || profile?.role || '';
+
+  const stopRoleImpersonation = () => {
+    setImpersonatedRole(null);
+    if (impersonatorProfile) {
+      exitPortalPreview();
+    }
+  };
+
+  const startRoleImpersonation = (targetRole, targetUser = null) => {
+    if (!isRealAdmin) return;
+    const key = normalizeRoleKey(targetRole);
+    if (!key || key === 'administrador' || key === 'admin') {
+      stopRoleImpersonation();
+      return;
+    }
+
+    if (key === 'proprietario' || key === 'inquilino') {
+      const label = key === 'inquilino' ? 'Inquilino' : 'Proprietário';
+      setImpersonatedRole(label);
+      if (targetUser && typeof targetUser === 'object') {
+        quickLoginPortal({ ...targetUser, role: key });
+      } else {
+        quickLoginPortal(key);
+      }
+      return;
+    }
+
+    // Colaborador / Normal: volta da prévia de portal se necessário e aplica o cargo em modo visualização
+    if (impersonatorProfile) {
+      exitPortalPreview();
+    }
+    setImpersonatedRole('Colaborador');
+    if (activeModule === 'configuracoes' || activeModule === 'prestadores') {
+      setActiveModule('dashboard');
+    }
+  };
+
   const exitPortalPreview = () => {
+    setImpersonatedRole(null);
     let backup = impersonatorProfile;
     if (!backup) {
       try {
@@ -2160,25 +2212,11 @@ export const AppProvider = ({ children }) => {
     return DEFAULT_INITIAL_SYSTEM_USERS.filter(u => !isUserDeleted(u, deleted));
   });
 
-  const setSystemUsers = (newUsersOrFn, options = {}) => {
-    const { skipCloudSync = false, restoreEmails = [] } = options || {};
-    if (Array.isArray(restoreEmails) && restoreEmails.length > 0) {
-      try {
-        const toRestore = new Set(restoreEmails.map(v => String(v || '').trim().toLowerCase()).filter(Boolean));
-        const currentDeleted = getDeletedUsers();
-        const cleanedDeleted = currentDeleted.filter(d => !toRestore.has(String(d || '').trim().toLowerCase()));
-        if (cleanedDeleted.length !== currentDeleted.length) {
-          localStorage.setItem('araujo_deleted_users', JSON.stringify(cleanedDeleted));
-        }
-      } catch {}
-    }
-
+  const setSystemUsers = (newUsersOrFn) => {
     setSystemUsersState(prev => {
       const nextRaw = typeof newUsersOrFn === 'function' ? newUsersOrFn(prev) : newUsersOrFn;
       const deleted = getDeletedUsers();
-      let next = skipCloudSync
-        ? [...(nextRaw || [])]
-        : (nextRaw || []).filter(u => !isUserDeleted(u, deleted));
+      let next = (nextRaw || []).filter(u => !isUserDeleted(u, deleted));
       // Garante imunidade e permanência de Marcelo e Miguel como Administradores
       DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
         const idx = next.findIndex(u => (u.email || '').toLowerCase().trim() === defU.email.toLowerCase());
@@ -2193,13 +2231,11 @@ export const AppProvider = ({ children }) => {
       } catch (e) {
         console.error("Error saving users to localStorage:", e);
       }
-      if (!skipCloudSync) {
-        fetch('/api/users', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(next)
-        }).catch(err => console.error("Error saving users to cloud:", err));
-      }
+      fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(next)
+      }).catch(err => console.error("Error saving users to cloud:", err));
       return next;
     });
   };
@@ -6493,6 +6529,11 @@ ${fullSearchContext.substring(0, 4000)}
       quickLoginPortal,
       impersonatorProfile,
       exitPortalPreview,
+      impersonatedRole,
+      isRealAdmin,
+      effectiveRole,
+      startRoleImpersonation,
+      stopRoleImpersonation,
       createPortalUser,
       deletePortalUser,
       deleteUser,
