@@ -1557,6 +1557,8 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
     email: '',
     phone: '',
     cpf: '',
+    city: '',
+    state: 'MG',
     role: 'Proprietário',
     password: '',
     color: '#3b82f6'
@@ -1571,6 +1573,8 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
       email: '',
       phone: '',
       cpf: '',
+      city: '',
+      state: 'MG',
       role: 'Proprietário',
       password: '',
       color: nextColor
@@ -1590,6 +1594,11 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
       email: cleanEmail,
       phone: newClientForm.phone.trim(),
       cpf: newClientForm.cpf.trim(),
+      city: newClientForm.city.trim(),
+      state: newClientForm.state.trim().toUpperCase(),
+      cidade: newClientForm.city.trim(),
+      estado: newClientForm.state.trim().toUpperCase(),
+      address: [newClientForm.city.trim(), newClientForm.state.trim().toUpperCase()].filter(Boolean).join(' - '),
       role: roleLabel,
       status: 'Ativo',
       password: (newClientForm.password || '').trim() || '123456',
@@ -2400,6 +2409,30 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientBrand}* 
                         placeholder="000.000.000-00"
                         value={newClientForm.cpf}
                         onChange={e => setNewClientForm({ ...newClientForm, cpf: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Cidade</label>
+                      <input
+                        type="text"
+                        className="input-field"
+                        placeholder="Ex: Caratinga"
+                        value={newClientForm.city}
+                        onChange={e => setNewClientForm({ ...newClientForm, city: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Estado (UF)</label>
+                      <input
+                        type="text"
+                        maxLength={2}
+                        className="input-field"
+                        placeholder="MG"
+                        value={newClientForm.state}
+                        onChange={e => setNewClientForm({ ...newClientForm, state: e.target.value.toUpperCase() })}
                       />
                     </div>
                   </div>
