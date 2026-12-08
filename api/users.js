@@ -133,13 +133,29 @@ function normalizeUserRecord(u) {
   return normalized;
 }
 
+const DISTINCT_USER_COLORS = [
+  '#3b82f6', // Azul
+  '#10b981', // Verde
+  '#ec4899', // Rosa
+  '#f97316', // Laranja
+  '#8b5cf6', // Roxo
+  '#f59e0b', // Âmbar
+  '#06b6d4', // Ciano
+  '#14b8a6'  // Turquesa
+];
+
 function ensureMasterUsers(usersList) {
   const map = new Map();
-  (usersList || []).forEach(raw => {
+  (usersList || []).forEach((raw, idx) => {
     const u = normalizeUserRecord(raw);
     if (!u) return;
     const key = u.email || u.id;
-    map.set(key, { ...(map.get(key) || {}), ...u });
+    const existing = map.get(key) || {};
+    const merged = { ...existing, ...u };
+    if (!merged.color) {
+      merged.color = DISTINCT_USER_COLORS[idx % DISTINCT_USER_COLORS.length];
+    }
+    map.set(key, merged);
   });
 
   defaultUsers.forEach(defUser => {
@@ -330,13 +346,34 @@ export default async function handler(req, res) {
         return res.status(200).json({ success: true, count: saved.length, user: incoming, users: saved });
       }
 
-      // Compatibilidade com envio de array completo (merge seguro preservando usuários já salvos na nuvem quando replace !== true)
+      // Compatibilidade com envio de array completo: SEMPRE faz merge aditivo com a nuvem
+      // (nunca apaga usuários criados em outros computadores; exclusões só via DELETE /api/users)
       const rawUsers = Array.isArray(body) ? body : (Array.isArray(body.users) ? body.users : null);
       if (!rawUsers) {
         return res.status(400).json({ error: 'Body must be an array of users or { action: "upsert", user }' });
       }
 
-      const saved = await saveUsersToCloud(rawUsers);
+      const currentCloud = await loadUsersFromCloud({ bypassCache: true });
+      const mergedMap = new Map();
+      currentCloud.forEach(u => {
+        const key = (u.email || u.id || '').toString().toLowerCase().trim();
+        if (key) mergedMap.set(key, u);
+      });
+      rawUsers.forEach(raw => {
+        const u = normalizeUserRecord(raw);
+        if (!u) return;
+        const key = (u.email || u.id || '').toString().toLowerCase().trim();
+        if (!key) return;
+        const existing = mergedMap.get(key);
+        if (existing) {
+          // Preserva cor personalizada existente na nuvem se o payload vier sem cor
+          mergedMap.set(key, { ...existing, ...u, color: u.color || existing.color });
+        } else {
+          mergedMap.set(key, u);
+        }
+      });
+
+      const saved = await saveUsersToCloud(Array.from(mergedMap.values()));
       return res.status(200).json({ success: true, count: saved.length, users: saved });
     }
 

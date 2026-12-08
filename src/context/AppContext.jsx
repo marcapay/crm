@@ -1049,40 +1049,9 @@ export const AppProvider = ({ children }) => {
     });
   };
 
-  // Auto-sync non-deleted users to cloud KV API for site authentication
-  useEffect(() => {
-    const syncUsersToCloud = async () => {
-      try {
-        const deleted = getDeletedUsers();
-        const allPortalUsers = safeJsonParse(localStorage.getItem('araujo_portal_users'), []).filter(u => !isUserDeleted(u, deleted));
-        const allSystemUsers = safeJsonParse(localStorage.getItem('crmbase_system_users'), []).filter(u => !isUserDeleted(u, deleted));
-
-        const unified = [...allPortalUsers, ...allSystemUsers];
-        const uniqueMap = new Map();
-        unified.forEach(u => {
-          if (u && (u.email || u.id) && !isUserDeleted(u, deleted)) {
-            const key = (u.email || u.id).toString().toLowerCase();
-            if (!uniqueMap.has(key)) {
-              uniqueMap.set(key, u);
-            }
-          }
-        });
-
-        const listToSync = Array.from(uniqueMap.values());
-        if (listToSync.length > 0) {
-          await fetch('/api/users', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(listToSync)
-          });
-        }
-      } catch (err) {
-        console.error("Cloud user sync error:", err);
-      }
-    };
-
-    syncUsersToCloud();
-  }, [portalUsers]);
+  // A sincronização de usuários com a nuvem ocorre via GET /api/users (leitura),
+  // POST /api/users { action: 'upsert' } (criação/edição) e DELETE /api/users (exclusão),
+  // nunca sobrescrevendo a nuvem com cache antigo do localStorage ao abrir a página.
 
   const convertFichaToProperty = (ficha) => {
     if (!ficha) return null;
@@ -2046,24 +2015,16 @@ export const AppProvider = ({ children }) => {
       }));
     }
 
-    // 6. Prune cloud KV store /api/users immediately
-    const cleanCombined = [...nextSystem, ...nextPortal];
-    const uniqueMap = new Map();
-    cleanCombined.forEach(u => {
-      if (u && (u.id || u.email) && !isUserDeleted(u, updatedDeleted)) {
-        const key = (u.email || u.id).toString().toLowerCase();
-        if (!uniqueMap.has(key)) {
-          uniqueMap.set(key, u);
-        }
-      }
-    });
-    const listToSync = Array.from(uniqueMap.values());
+    // 6. Remove apenas o usuário excluído na nuvem (sem sobrescrever cadastros de outros computadores)
+    const delParams = new URLSearchParams();
+    if (targetId) delParams.set('id', targetId);
+    if (targetEmail) delParams.set('email', targetEmail);
 
-    fetch('/api/users', {
-      method: 'POST',
+    fetch(`/api/users?${delParams.toString()}`, {
+      method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(listToSync)
-    }).catch(err => console.error("Error updating cloud after user deletion:", err));
+      body: JSON.stringify({ id: targetId, email: targetEmail })
+    }).catch(err => console.error("Error deleting user in cloud:", err));
 
     registerActivityLog(profile?.name || 'Administrador', `Excluiu o usuário ${foundUser?.name || targetEmail || targetId}`);
   };
