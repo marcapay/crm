@@ -42,7 +42,8 @@ import {
   Printer,
   Download,
   Copy,
-  KeyRound
+  KeyRound,
+  ChevronDown
 } from 'lucide-react';
 
 const DIFERENCIAIS_LIST = [
@@ -98,15 +99,15 @@ const STATUS_COMERCIAL_OPTIONS = [
 ];
 
 const parseStatusComerciais = (item, d = {}) => {
-  if (Array.isArray(item?.statusComerciais) && item.statusComerciais.length > 0) {
+  if (Array.isArray(item?.statusComerciais)) {
     return item.statusComerciais.filter(Boolean);
   }
-  if (Array.isArray(d?.statusComerciais) && d.statusComerciais.length > 0) {
+  if (Array.isArray(d?.statusComerciais)) {
     return d.statusComerciais.filter(Boolean);
   }
-  const raw = String(item?.statusComercial || item?.status || d?.statusComercial || d?.status || 'Disponível para locação');
-  const parts = raw.split(/\s*[•,|]\s*/).map(s => s.trim()).filter(Boolean);
-  return parts.length > 0 ? parts : ['Disponível para locação'];
+  const raw = String(item?.statusComercial || item?.status || d?.statusComercial || d?.status || '').trim();
+  if (!raw) return [];
+  return raw.split(/\s*[•,|]\s*/).map(s => s.trim()).filter(Boolean);
 };
 
 // Helper para carregar estado inicial tanto para Novo Cadastro quanto para Edição de Imóvel já cadastrado
@@ -125,14 +126,14 @@ function getInitialFormData(item) {
       uso: 'Residencial',
       usoOutro: '',
       finalidadeImovel: 'Para locação',
-      statusComercial: 'Disponível para locação',
-      statusComerciais: ['Disponível para locação'],
+      statusComercial: '',
+      statusComerciais: [],
       finalidade: 'Locação',
       finalidadeOutro: '',
       finalidadeSite: 'alugar',
       finalidadeSiteOutro: '',
       publicarNoSite: true,
-      status: 'Disponível',
+      status: '',
       statusOutro: '',
       titulo: '',
       destaque: false,
@@ -385,6 +386,18 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
 
   // Initial State baseado em getInitialFormData (suporta criação ou edição de imóvel existente)
   const [formData, setFormData] = useState(() => getInitialFormData(imovelToEdit));
+  const [isStatusDropdownOpen, setIsStatusDropdownOpen] = useState(false);
+  const statusDropdownRef = useRef(null);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (statusDropdownRef.current && !statusDropdownRef.current.contains(event.target)) {
+        setIsStatusDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
 
   // Efeito para sincronizar caso imovelToEdit mude ou carregue fotos do IndexedDB
   useEffect(() => {
@@ -1591,68 +1604,111 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
               </select>
             </div>
 
-            <div className="form-group span-2">
-              <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-                <span>Status Comercial (pode marcar mais de uma opção):</span>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: '500' }}>
-                  {(Array.isArray(formData.statusComerciais) ? formData.statusComerciais.length : 1)} selecionado(s)
-                </span>
-              </label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.35rem' }}>
-                {STATUS_COMERCIAL_OPTIONS.map(opt => {
-                  const selectedList = Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0
-                    ? formData.statusComerciais
-                    : String(formData.statusComercial || 'Disponível para locação').split(/\s*[•,|]\s*/).filter(Boolean);
-                  const isChecked = selectedList.includes(opt.value);
-                  return (
-                    <label
-                      key={opt.value}
+            <div className="form-group" ref={statusDropdownRef} style={{ position: 'relative' }}>
+              <label className="form-label">Status Comercial:</label>
+              {(() => {
+                const selectedList = Array.isArray(formData.statusComerciais)
+                  ? formData.statusComerciais.filter(Boolean)
+                  : String(formData.statusComercial || '').split(/\s*[•,|]\s*/).map(s => s.trim()).filter(Boolean);
+                const selectedText = selectedList.length > 0 ? selectedList.join(' • ') : 'Selecione uma ou mais opções...';
+                const firstOpt = selectedList.length > 0 ? STATUS_COMERCIAL_OPTIONS.find(o => o.value === selectedList[0]) : null;
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className="form-input"
+                      onClick={() => setIsStatusDropdownOpen(prev => !prev)}
                       style={{
-                        display: 'inline-flex',
+                        display: 'flex',
                         alignItems: 'center',
-                        gap: '0.45rem',
-                        padding: '0.45rem 0.75rem',
-                        borderRadius: '8px',
-                        fontSize: '0.8rem',
-                        fontWeight: isChecked ? '600' : '500',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        textAlign: 'left',
                         cursor: 'pointer',
-                        userSelect: 'none',
-                        border: isChecked ? `1px solid ${opt.dot}` : '1px solid var(--glass-border)',
-                        backgroundColor: isChecked ? `${opt.dot}22` : 'var(--bg-tertiary)',
-                        color: isChecked ? 'var(--text-primary)' : 'var(--text-secondary)',
-                        transition: 'all 0.15s ease'
+                        width: '100%',
+                        color: selectedList.length > 0 ? 'var(--text-primary)' : 'var(--text-tertiary)'
                       }}
                     >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        onChange={() => {
-                          let nextList = isChecked
-                            ? selectedList.filter(s => s !== opt.value)
-                            : [...selectedList, opt.value];
-                          if (nextList.length === 0) {
-                            nextList = ['Disponível para locação'];
-                          }
-                          const joined = nextList.join(' • ');
-                          handleChange('statusComerciais', nextList);
-                          handleChange('statusComercial', joined);
-                          handleChange('status', joined);
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {firstOpt && (
+                          <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: firstOpt.dot, flexShrink: 0 }} />
+                        )}
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{selectedText}</span>
+                      </span>
+                      <ChevronDown
+                        size={16}
+                        style={{
+                          flexShrink: 0,
+                          color: 'var(--text-secondary)',
+                          transform: isStatusDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                          transition: 'transform 0.15s ease'
                         }}
-                        style={{ accentColor: opt.dot, cursor: 'pointer', margin: 0 }}
                       />
-                      <span style={{
-                        width: '8px',
-                        height: '8px',
-                        borderRadius: '50%',
-                        backgroundColor: opt.dot,
-                        display: 'inline-block',
-                        flexShrink: 0
-                      }} />
-                      <span>{opt.value}</span>
-                    </label>
-                  );
-                })}
-              </div>
+                    </button>
+
+                    {isStatusDropdownOpen && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 'calc(100% + 4px)',
+                          left: 0,
+                          right: 0,
+                          zIndex: 60,
+                          backgroundColor: 'var(--bg-secondary)',
+                          border: '1px solid var(--glass-border)',
+                          borderRadius: '8px',
+                          boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+                          padding: '0.35rem',
+                          maxHeight: '280px',
+                          overflowY: 'auto',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '2px'
+                        }}
+                      >
+                        {STATUS_COMERCIAL_OPTIONS.map(opt => {
+                          const isChecked = selectedList.includes(opt.value);
+                          return (
+                            <label
+                              key={opt.value}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.55rem',
+                                padding: '0.5rem 0.65rem',
+                                borderRadius: '6px',
+                                fontSize: '0.84rem',
+                                fontWeight: isChecked ? '600' : '400',
+                                cursor: 'pointer',
+                                userSelect: 'none',
+                                backgroundColor: isChecked ? 'rgba(59, 130, 246, 0.18)' : 'transparent',
+                                color: 'var(--text-primary)'
+                              }}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => {
+                                  const nextList = isChecked
+                                    ? selectedList.filter(s => s !== opt.value)
+                                    : [...selectedList, opt.value];
+                                  const joined = nextList.join(' • ');
+                                  handleChange('statusComerciais', nextList);
+                                  handleChange('statusComercial', joined);
+                                  handleChange('status', joined);
+                                }}
+                                style={{ accentColor: opt.dot, cursor: 'pointer', margin: 0 }}
+                              />
+                              <span style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: opt.dot, flexShrink: 0 }} />
+                              <span>{opt.value}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             <div className="form-group">
