@@ -2230,18 +2230,17 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     const fetchUsers = async () => {
       try {
-        const res = await fetch('/api/users', { cache: 'no-store' });
+        const res = await fetch(`/api/users?fresh=1&_t=${Date.now()}`, { cache: 'no-store' });
         if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data)) {
+          if (Array.isArray(data) && data.length > 0) {
             const deleted = getDeletedUsers();
             const cleanCloudUsers = data.filter(u => !isUserDeleted(u, deleted));
 
-            setSystemUsersState(prev => {
-              const localUsers = (prev || []).filter(u => !isUserDeleted(u, deleted));
+            setSystemUsersState(() => {
               const mergedMap = new Map();
 
-              // 1. Add non-deleted cloud users to map
+              // 1. Nuvem é a fonte de verdade global entre todos os computadores
               cleanCloudUsers.forEach(u => {
                 if (u && (u.id || u.email)) {
                   const key = (u.email || u.id).toString().toLowerCase().trim();
@@ -2249,16 +2248,7 @@ export const AppProvider = ({ children }) => {
                 }
               });
 
-              // 2. Overlay non-deleted local users
-              localUsers.forEach(u => {
-                if (u && (u.id || u.email)) {
-                  const key = (u.email || u.id).toString().toLowerCase().trim();
-                  const existing = mergedMap.get(key) || {};
-                  mergedMap.set(key, { ...existing, ...u });
-                }
-              });
-
-              // 3. Ensure essential master users exist across all devices with Administrador role
+              // 2. Garante usuários mestres (Marcelo e Miguel) como Administradores ativos
               DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
                 const key = defU.email.toLowerCase().trim();
                 const existing = mergedMap.get(key);
@@ -2274,15 +2264,6 @@ export const AppProvider = ({ children }) => {
                 localStorage.setItem('crmbase_system_users', JSON.stringify(mergedUsers));
               } catch (e) {}
 
-              // 4. Se a nuvem estiver com menos usuários ou usuários desatualizados, sincroniza de volta
-              if (cleanCloudUsers.length !== mergedUsers.length || data.length > cleanCloudUsers.length) {
-                fetch('/api/users', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(mergedUsers)
-                }).catch(err => console.error("Error syncing merged users to cloud:", err));
-              }
-
               return mergedUsers;
             });
           }
@@ -2293,6 +2274,9 @@ export const AppProvider = ({ children }) => {
     };
 
     fetchUsers();
+    const handleFocus = () => fetchUsers();
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
     window.addEventListener('focus', fetchUsers);
     const userSyncInterval = setInterval(fetchUsers, 30000);
     return () => {

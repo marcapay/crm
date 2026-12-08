@@ -615,7 +615,7 @@ export default function Configuracoes() {
 
   const USER_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f97316', '#14b8a6'];
 
-  const handleAddUser = (e) => {
+  const handleAddUser = async (e) => {
     e.preventDefault();
     if (!newUserName.trim() || !newUserEmail.trim()) return;
 
@@ -629,13 +629,36 @@ export default function Configuracoes() {
       color: newUserColor || USER_COLORS[systemUsers.length % USER_COLORS.length]
     };
 
-    setSystemUsers(prev => [...prev, newUser]);
-    setNewUserName('');
-    setNewUserEmail('');
-    setNewUserPassword('');
-    setNewUserRole('Colaborador');
-    setNewUserColor(USER_COLORS[(systemUsers.length + 1) % USER_COLORS.length]);
-    alert(`Usuário "${newUser.name}" cadastrado com sucesso!`);
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'upsert', user: newUser })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert(`Erro ao salvar usuário na nuvem: ${data?.error || 'tente novamente em instantes.'}`);
+        return;
+      }
+
+      if (Array.isArray(data.users)) {
+        try {
+          localStorage.setItem('crmbase_system_users', JSON.stringify(data.users));
+        } catch {}
+        setSystemUsers(data.users);
+      } else {
+        setSystemUsers(prev => [...prev, newUser]);
+      }
+
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPassword('');
+      setNewUserRole('Colaborador');
+      setNewUserColor(USER_COLORS[(systemUsers.length + 1) % USER_COLORS.length]);
+      alert(`Usuário "${newUser.name}" cadastrado e sincronizado na nuvem com sucesso!`);
+    } catch (err) {
+      alert(`Erro de conexão ao salvar usuário na nuvem: ${err?.message || 'tente novamente.'}`);
+    }
   };
 
   const startEditUser = (user) => {
@@ -649,7 +672,7 @@ export default function Configuracoes() {
     setEditUserColor(user.color || '#3b82f6');
   };
 
-  const handleUpdateUser = (e) => {
+  const handleUpdateUser = async (e) => {
     e.preventDefault();
     if (!editingUser) return;
 
@@ -657,31 +680,40 @@ export default function Configuracoes() {
     const finalRole = isMaster ? 'Administrador' : editUserRole;
     const finalStatus = isMaster ? 'Ativo' : editUserStatus;
 
-    setSystemUsers(prev => {
-      const next = (prev || []).map(u => {
-        if (u.id === editingUser.id) {
-          return {
-            ...u,
-            name: editUserName.trim(),
-            email: editUserEmail.trim().toLowerCase(),
-            role: finalRole,
-            status: finalStatus,
-            password: editUserPassword || u.password,
-            color: editUserColor
-          };
-        }
-        return u;
-      });
-      try {
-        localStorage.setItem('crmbase_system_users', JSON.stringify(next));
-      } catch (err) {}
-      fetch('/api/users', {
+    const updatedUser = {
+      ...editingUser,
+      name: editUserName.trim(),
+      email: editUserEmail.trim().toLowerCase(),
+      role: finalRole,
+      status: finalStatus,
+      password: editUserPassword || editingUser.password || '123456',
+      color: editUserColor
+    };
+
+    try {
+      const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(next)
-      }).catch(() => {});
-      return next;
-    });
+        body: JSON.stringify({ action: 'upsert', user: updatedUser })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        alert(`Erro ao atualizar usuário na nuvem: ${data?.error || 'tente novamente em instantes.'}`);
+        return;
+      }
+
+      if (Array.isArray(data.users)) {
+        try {
+          localStorage.setItem('crmbase_system_users', JSON.stringify(data.users));
+        } catch {}
+        setSystemUsers(data.users);
+      } else {
+        setSystemUsers(prev => (prev || []).map(u => (u.id === editingUser.id ? updatedUser : u)));
+      }
+    } catch (err) {
+      alert(`Erro de conexão ao atualizar usuário na nuvem: ${err?.message || 'tente novamente.'}`);
+      return;
+    }
 
     if ((editingUser.email || '').trim().toLowerCase() === (profile?.email || '').trim().toLowerCase()) {
       updateProfile({

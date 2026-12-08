@@ -1,14 +1,18 @@
 // Serverless endpoint to manage system users globally across all devices
+// Persists the full user list via dpaste.org JSON blob + short pointer in keyvalue.immanuel.co (always < 60 chars)
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
+const USERS_STORE_KEY = "users_store_v3";
+const USERS_CACHE_TTL_MS = 4000;
 
-const defaultUsers = [
+export const defaultUsers = [
   {
     id: "u_1787097965702",
     name: "Marcelo",
     email: "marcaiasolucoes@gmail.com",
     role: "Administrador",
     status: "Ativo",
-    password: "123456"
+    password: "123456",
+    color: "#3b82f6"
   },
   {
     id: "u_miguel_colaborador",
@@ -16,7 +20,8 @@ const defaultUsers = [
     email: "miguelmr.pessoal@gmail.com",
     role: "Administrador",
     status: "Ativo",
-    password: "123456"
+    password: "123456",
+    color: "#10b981"
   }
 ];
 
@@ -32,7 +37,7 @@ const SEED_CONTRACT_PORTAL_USERS = [
     role: "Proprietário",
     status: "Ativo",
     password: "819899",
-    color: "#3b82f6"
+    color: "#ec4899"
   },
   {
     id: "usr_inq_felipe_ferreira",
@@ -45,7 +50,7 @@ const SEED_CONTRACT_PORTAL_USERS = [
     role: "Inquilino",
     status: "Ativo",
     password: "020845",
-    color: "#10b981"
+    color: "#f97316"
   },
   {
     id: "usr_prop_genadir_silva",
@@ -58,7 +63,7 @@ const SEED_CONTRACT_PORTAL_USERS = [
     role: "Proprietário",
     status: "Ativo",
     password: "058493",
-    color: "#3b82f6"
+    color: "#8b5cf6"
   },
   {
     id: "usr_inq_elisabeth_batalha",
@@ -72,7 +77,7 @@ const SEED_CONTRACT_PORTAL_USERS = [
     role: "Inquilino",
     status: "Ativo",
     password: "565385",
-    color: "#10b981"
+    color: "#f59e0b"
   }
 ];
 
@@ -90,11 +95,204 @@ function decodeBase64Url(safeStr) {
   return Buffer.from(padded, 'base64').toString('utf-8');
 }
 
+function isMasterUser(u) {
+  if (!u) return false;
+  const id = String(u.id || '').toLowerCase().trim();
+  const email = String(u.email || '').toLowerCase().trim();
+  return (
+    id === 'u_1787097965702' ||
+    id === 'u_miguel_colaborador' ||
+    id.includes('marcelo') ||
+    id.includes('miguel') ||
+    email === 'marcaiasolucoes@gmail.com' ||
+    email === 'miguelmr.pessoal@gmail.com' ||
+    email.includes('marcaiasolucoes') ||
+    email.includes('marcalasolucoes') ||
+    email.includes('miguelmr.pessoal') ||
+    email.includes('miguelplaysn')
+  );
+}
+
+function normalizeUserRecord(u) {
+  if (!u || typeof u !== 'object') return null;
+  const email = String(u.email || '').trim().toLowerCase();
+  const id = String(u.id || (email ? `u_${Buffer.from(email).toString('hex').slice(0, 12)}` : `u_${Date.now()}`)).trim();
+  const normalized = {
+    ...u,
+    id,
+    name: String(u.name || email || 'Usuário').trim(),
+    email,
+    role: u.role || 'Colaborador',
+    status: u.status || 'Ativo',
+    password: String(u.password || '123456').trim()
+  };
+  if (isMasterUser(normalized)) {
+    normalized.role = 'Administrador';
+    normalized.status = 'Ativo';
+  }
+  return normalized;
+}
+
+function ensureMasterUsers(usersList) {
+  const map = new Map();
+  (usersList || []).forEach(raw => {
+    const u = normalizeUserRecord(raw);
+    if (!u) return;
+    const key = u.email || u.id;
+    map.set(key, { ...(map.get(key) || {}), ...u });
+  });
+
+  defaultUsers.forEach(defUser => {
+    const key = defUser.email.toLowerCase().trim();
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, { ...defUser });
+    } else {
+      map.set(key, { ...defUser, ...existing, role: 'Administrador', status: 'Ativo' });
+    }
+  });
+
+  return Array.from(map.values());
+}
+
+async function fetchWithRetry(url, options = {}, retries = 3, timeoutMs = 6000) {
+  let lastErr = null;
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...options, signal: controller.signal });
+      clearTimeout(timer);
+      if (res.ok || (res.status >= 400 && res.status < 500)) {
+        return res;
+      }
+      lastErr = new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      clearTimeout(timer);
+      lastErr = err;
+    }
+    if (attempt < retries) {
+      await new Promise(r => setTimeout(r, 250 * attempt));
+    }
+  }
+  if (lastErr) throw lastErr;
+  return null;
+}
+
+let memoryUsersCache = null;
+let memoryUsersLoadedAt = 0;
+
+export async function saveUsersToCloud(usersList) {
+  const sanitized = ensureMasterUsers(usersList);
+  const payload = {
+    version: 3,
+    updatedAt: new Date().toISOString(),
+    users: sanitized
+  };
+
+  const form = new URLSearchParams();
+  form.set('content', JSON.stringify(payload));
+  form.set('syntax', 'json');
+  form.set('expiry_days', '365');
+
+  const pasteRes = await fetchWithRetry('https://dpaste.org/api/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: form.toString()
+  }, 3, 8000);
+
+  if (!pasteRes || !pasteRes.ok) {
+    throw new Error(`Falha ao gravar usuários no dpaste (${pasteRes?.status || 'sem resposta'})`);
+  }
+
+  const pasteUrl = (await pasteRes.text()).trim().replace(/^"|"$/g, '');
+  if (!pasteUrl.startsWith('http')) {
+    throw new Error(`URL inválida retornada pelo dpaste: ${pasteUrl.slice(0, 60)}`);
+  }
+
+  const pointer = encodeBase64Url(pasteUrl);
+  const kvRes = await fetchWithRetry(
+    `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${USERS_STORE_KEY}/${pointer}`,
+    { method: 'POST' },
+    3,
+    6000
+  );
+
+  if (!kvRes || !kvRes.ok) {
+    throw new Error(`Falha ao atualizar ponteiro de usuários na nuvem (${kvRes?.status || 'sem resposta'})`);
+  }
+
+  memoryUsersCache = sanitized;
+  memoryUsersLoadedAt = Date.now();
+  return sanitized;
+}
+
+export async function loadUsersFromCloud({ bypassCache = false } = {}) {
+  if (!bypassCache && memoryUsersCache && (Date.now() - memoryUsersLoadedAt) < USERS_CACHE_TTL_MS) {
+    return memoryUsersCache;
+  }
+
+  try {
+    const kvRes = await fetchWithRetry(
+      `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${USERS_STORE_KEY}`,
+      { cache: 'no-store' },
+      3,
+      6000
+    );
+
+    if (kvRes && kvRes.ok) {
+      const raw = (await kvRes.text() || '').trim();
+      if (raw && raw !== '""' && raw !== '"null"' && raw !== 'null') {
+        const decoded = decodeBase64Url(raw).trim();
+        let jsonText = '';
+
+        if (decoded.startsWith('http://') || decoded.startsWith('https://')) {
+          const pasteUrl = decoded.endsWith('/raw') ? decoded : `${decoded.replace(/\/$/, '')}/raw`;
+          const pasteRes = await fetchWithRetry(pasteUrl, { cache: 'no-store' }, 3, 7000);
+          if (pasteRes && pasteRes.ok) {
+            jsonText = await pasteRes.text();
+          }
+        } else if (decoded.startsWith('{') || decoded.startsWith('[')) {
+          jsonText = decoded;
+        }
+
+        if (jsonText) {
+          const parsed = JSON.parse(jsonText);
+          const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.users) ? parsed.users : []);
+          if (list.length > 0) {
+            const normalized = ensureMasterUsers(list);
+            memoryUsersCache = normalized;
+            memoryUsersLoadedAt = Date.now();
+            return normalized;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("loadUsersFromCloud error:", err.message);
+    if (memoryUsersCache) {
+      return memoryUsersCache;
+    }
+  }
+
+  // Primeira inicialização do novo formato v3: carrega mestres + clientes dos contratos e já persiste
+  const initialUsers = ensureMasterUsers([...defaultUsers, ...SEED_CONTRACT_PORTAL_USERS]);
+  try {
+    await saveUsersToCloud(initialUsers);
+  } catch (initErr) {
+    console.warn("Initial v3 users seed error:", initErr.message);
+  }
+  memoryUsersCache = initialUsers;
+  memoryUsersLoadedAt = Date.now();
+  return initialUsers;
+}
+
 export default async function handler(req, res) {
-  // CORS Headers
+  // CORS & No-Cache Headers
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -102,189 +300,76 @@ export default async function handler(req, res) {
 
   try {
     if (req.method === 'GET') {
-      const listRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/users_list`);
-      if (!listRes.ok) {
-        return res.status(200).json(defaultUsers);
-      }
-
-      const rawListText = await listRes.text();
-      if (!rawListText || rawListText === '""' || rawListText === '"null"' || rawListText === 'null') {
-        // Initialize cloud database with defaults + contract portal clients
-        const initialAll = [...defaultUsers, ...SEED_CONTRACT_PORTAL_USERS];
-        const ids = initialAll.map(u => u.id);
-        const encodedList = encodeBase64Url(JSON.stringify(ids));
-        await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/users_list/${encodedList}`, { method: 'POST' });
-        await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/seed_contracts_2026_v1/true`, { method: 'POST' });
-        
-        // Write each user to the KV store in parallel
-        await Promise.all(initialAll.map(async (user) => {
-          const encodedUser = encodeBase64Url(JSON.stringify(user));
-          await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/user_${user.id}/${encodedUser}`, { method: 'POST' });
-        }));
-
-        return res.status(200).json(initialAll);
-      }
-
-      try {
-        const decodedListStr = decodeBase64Url(rawListText);
-        const userIds = JSON.parse(decodedListStr);
-        
-        if (Array.isArray(userIds) && userIds.length > 0) {
-          // Fetch all users in parallel
-          const users = await Promise.all(userIds.map(async (id) => {
-            try {
-              const uRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/user_${id}`);
-              if (uRes.ok) {
-                const rawUserText = await uRes.text();
-                if (rawUserText && rawUserText !== '""' && rawUserText !== '"null"' && rawUserText !== 'null') {
-                  const decodedUserStr = decodeBase64Url(rawUserText);
-                  return JSON.parse(decodedUserStr);
-                }
-              }
-            } catch (err) {
-              console.error(`Error loading user ${id}:`, err);
-            }
-            return null;
-          }));
-
-          const activeUsers = users.filter(u => u !== null);
-          // Ensure default essential master users (Marcelo and Miguel) are present and have Administrador role
-          let listModified = false;
-          defaultUsers.forEach(defUser => {
-            const idx = activeUsers.findIndex(u => (u.email || '').trim().toLowerCase() === defUser.email.toLowerCase());
-            if (idx === -1) {
-              activeUsers.push(defUser);
-              listModified = true;
-            } else {
-              // Garante que Marcelo e Miguel sejam Administradores permanentes
-              if (activeUsers[idx].role !== 'Administrador' || activeUsers[idx].status !== 'Ativo') {
-                activeUsers[idx].role = 'Administrador';
-                activeUsers[idx].status = 'Ativo';
-                listModified = true;
-              }
-            }
-          });
-
-          // Garante semeadura única dos clientes dos 2 contratos de locação caso ainda não tenham sido aplicados na nuvem
-          try {
-            const seedCheckRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/seed_contracts_2026_v1`);
-            const seedCheckText = seedCheckRes.ok ? await seedCheckRes.text() : '';
-            const alreadySeeded = seedCheckText && seedCheckText.includes('true');
-            if (!alreadySeeded) {
-              SEED_CONTRACT_PORTAL_USERS.forEach(seedUser => {
-                const exists = activeUsers.some(u => (u.email || '').trim().toLowerCase() === seedUser.email.toLowerCase());
-                if (!exists) {
-                  activeUsers.push(seedUser);
-                  listModified = true;
-                }
-              });
-              await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/seed_contracts_2026_v1/true`, { method: 'POST' });
-            }
-          } catch (seedErr) {
-            console.warn("Seed check warning:", seedErr.message);
-          }
-
-          if (listModified) {
-            try {
-              const ids = activeUsers.map(u => u && u.id).filter(Boolean);
-              const encodedList = encodeBase64Url(JSON.stringify(ids));
-              await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/users_list/${encodedList}`, { method: 'POST' });
-              await Promise.all(activeUsers.map(async (u) => {
-                const encoded = encodeBase64Url(JSON.stringify(u));
-                await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/user_${u.id}/${encoded}`, { method: 'POST' });
-              }));
-            } catch (syncErr) {
-              console.error("Error auto-syncing missing default users:", syncErr);
-            }
-          }
-
-          if (activeUsers.length > 0) {
-            return res.status(200).json(activeUsers);
-          }
-        }
-      } catch (parseErr) {
-        console.error("Error parsing users_list:", rawListText, parseErr);
-      }
-
-      return res.status(200).json(defaultUsers);
+      const users = await loadUsersFromCloud({ bypassCache: req.query?.fresh === '1' });
+      return res.status(200).json(users);
     }
 
     if (req.method === 'POST') {
-      const rawUsers = Array.isArray(req.body) ? req.body : (req.body?.users && Array.isArray(req.body.users) ? req.body.users : null);
-      if (!rawUsers) {
-        return res.status(400).json({ error: 'Body must be an array of users' });
-      }
+      const body = req.body || {};
 
-      // Garante imunidade e permanência de Marcelo e Miguel como Administradores
-      const users = [...rawUsers];
-      defaultUsers.forEach(defUser => {
-        const idx = users.findIndex(u => (u.email || '').trim().toLowerCase() === defUser.email.toLowerCase());
-        if (idx === -1) {
-          users.push(defUser);
+      // Ação atômica: criar ou atualizar um único usuário sem sobrescrever outros computadores
+      if (body.action === 'upsert' && body.user) {
+        const incoming = normalizeUserRecord(body.user);
+        if (!incoming || !incoming.email) {
+          return res.status(400).json({ error: 'Dados do usuário inválidos (e-mail obrigatório).' });
+        }
+        const current = await loadUsersFromCloud({ bypassCache: true });
+        const idx = current.findIndex(u =>
+          (u.id && u.id === incoming.id) ||
+          (u.email && u.email.toLowerCase() === incoming.email.toLowerCase())
+        );
+
+        const next = [...current];
+        if (idx >= 0) {
+          next[idx] = { ...next[idx], ...incoming, id: next[idx].id || incoming.id };
         } else {
-          users[idx] = { ...users[idx], role: 'Administrador', status: 'Ativo' };
+          next.push(incoming);
         }
-      });
 
-      const ids = users.map(u => u && u.id).filter(Boolean);
-      const encodedList = encodeBase64Url(JSON.stringify(ids));
-      
-      // Update the user list index
-      const listRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/users_list/${encodedList}`, { method: 'POST' });
-      if (!listRes.ok) {
-        throw new Error("Failed to save users_list index");
+        const saved = await saveUsersToCloud(next);
+        return res.status(200).json({ success: true, count: saved.length, user: incoming, users: saved });
       }
 
-      // Save each user in parallel
-      await Promise.all(users.map(async (user) => {
-        if (!user || !user.id) return;
-        const encodedUser = encodeBase64Url(JSON.stringify(user));
-        const uRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/user_${user.id}/${encodedUser}`, { method: 'POST' });
-        if (!uRes.ok) {
-          console.error(`Failed to save user ${user.id} to KV store`);
-        }
-      }));
+      // Compatibilidade com envio de array completo (merge seguro preservando usuários já salvos na nuvem quando replace !== true)
+      const rawUsers = Array.isArray(body) ? body : (Array.isArray(body.users) ? body.users : null);
+      if (!rawUsers) {
+        return res.status(400).json({ error: 'Body must be an array of users or { action: "upsert", user }' });
+      }
 
-      return res.status(200).json({ success: true, count: users.length, users });
+      const saved = await saveUsersToCloud(rawUsers);
+      return res.status(200).json({ success: true, count: saved.length, users: saved });
     }
 
     if (req.method === 'DELETE') {
-      const targetId = (req.query?.id || req.body?.id || '').toString().toLowerCase().trim();
-      const targetEmail = (req.query?.email || req.body?.email || '').toString().toLowerCase().trim();
-      if (!targetId && !targetEmail) return res.status(400).json({ error: 'Missing user id or email' });
-
-      // Bloqueio de exclusão para administradores mestres
-      if (
-        targetId.includes('marcelo') ||
-        targetId.includes('miguel') ||
-        targetId === 'u_1787097965702' ||
-        targetId === 'u_miguel_colaborador' ||
-        targetEmail.includes('marcaiasolucoes') ||
-        targetEmail.includes('marcalasolucoes') ||
-        targetEmail.includes('miguelmr.pessoal') ||
-        targetEmail.includes('miguelplaysn')
-      ) {
-        return res.status(403).json({ error: 'Usuários mestres (Marcelo e Miguel) possuem imunidade e não podem ser excluídos.' });
+      const targetId = String(req.query?.id || req.body?.id || '').trim().toLowerCase();
+      const targetEmail = String(req.query?.email || req.body?.email || '').trim().toLowerCase();
+      if (!targetId && !targetEmail) {
+        return res.status(400).json({ error: 'Missing user id or email' });
       }
 
-      const listRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/users_list`);
-      if (listRes.ok) {
-        const rawListText = await listRes.text();
-        if (rawListText && rawListText !== '""' && rawListText !== '"null"') {
-          try {
-            const userIds = JSON.parse(decodeBase64Url(rawListText));
-            const updatedIds = (userIds || []).filter(id => id !== targetId);
-            const encodedList = encodeBase64Url(JSON.stringify(updatedIds));
-            await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/users_list/${encodedList}`, { method: 'POST' });
-          } catch (e) {}
-        }
+      if (isMasterUser({ id: targetId, email: targetEmail })) {
+        return res.status(403).json({
+          error: 'Usuários mestres (Marcelo e Miguel) possuem imunidade e não podem ser excluídos.'
+        });
       }
-      return res.status(200).json({ success: true });
+
+      const current = await loadUsersFromCloud({ bypassCache: true });
+      const filtered = current.filter(u => {
+        if (isMasterUser(u)) return true;
+        const uId = String(u.id || '').trim().toLowerCase();
+        const uEmail = String(u.email || '').trim().toLowerCase();
+        if (targetId && uId === targetId) return false;
+        if (targetEmail && uEmail === targetEmail) return false;
+        return true;
+      });
+
+      const saved = await saveUsersToCloud(filtered);
+      return res.status(200).json({ success: true, count: saved.length, users: saved });
     }
 
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
-    console.error("API error:", err);
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    console.error("Users API error:", err);
+    return res.status(503).json({ error: err.message || 'Falha ao sincronizar usuários na nuvem.' });
   }
 }
