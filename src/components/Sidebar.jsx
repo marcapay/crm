@@ -23,10 +23,11 @@ import {
   HardHat,
   Wallet,
   Eye,
-  ShieldCheck
+  ShieldCheck,
+  ChevronLeft
 } from 'lucide-react';
 
-export default function Sidebar({ isOpen, onClose }) {
+export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggleCollapse }) {
   const { 
     activeModule, 
     setActiveModule, 
@@ -107,14 +108,42 @@ export default function Sidebar({ isOpen, onClose }) {
   const isLightNavy = theme === 'light';
 
   return (
-    <aside className={`glass-panel app-sidebar ${isOpen ? 'open' : ''}`} style={styles.sidebar}>
+    <aside className={`glass-panel app-sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`} style={styles.sidebar}>
       <div
         style={{
           ...styles.header,
+          position: 'relative',
           ...(isLightNavy ? { borderBottom: '1px solid rgba(255, 255, 255, 0.1)', backgroundColor: '#122A50' } : {}),
         }}
       >
         <ClientLogo height={52} theme="dark" />
+        {onToggleCollapse && (
+          <button
+            type="button"
+            className="sidebar-collapse-btn"
+            onClick={onToggleCollapse}
+            title="Esconder barra lateral"
+            aria-label="Esconder barra lateral"
+            style={{
+              position: 'absolute',
+              top: '12px',
+              right: '10px',
+              width: '28px',
+              height: '28px',
+              borderRadius: '8px',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              backgroundColor: 'rgba(255, 255, 255, 0.08)',
+              color: isLightNavy ? '#E2ECFF' : 'var(--text-secondary)',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              transition: 'all 0.2s ease'
+            }}
+          >
+            <ChevronLeft size={16} />
+          </button>
+        )}
       </div>
 
       <nav className="sidebar-nav-scroll" aria-label="Navegação principal" style={styles.nav}>

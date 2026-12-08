@@ -567,6 +567,64 @@ h1, h2, h3, h4, h5, h6 {
   overflow-x: hidden;
 }
 
+/* Desktop Sidebar Collapse/Expand */
+.app-sidebar {
+  transition: width 0.22s ease, min-width 0.22s ease, opacity 0.18s ease, padding 0.22s ease;
+}
+
+@media (min-width: 769px) {
+  .app-sidebar.collapsed {
+    width: 0 !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border-right: none !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}
+
+.sidebar-collapse-btn:hover {
+  background-color: rgba(56, 189, 248, 0.22) !important;
+  border-color: rgba(56, 189, 248, 0.55) !important;
+  color: #ffffff !important;
+}
+
+.sidebar-expand-btn {
+  position: fixed;
+  top: 14px;
+  left: 10px;
+  z-index: 1200;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.92);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
+  transition: all 0.2s ease;
+}
+
+.sidebar-expand-btn:hover {
+  background: #125DD2;
+  border-color: #38bdf8;
+  color: #ffffff;
+  transform: translateX(2px);
+}
+
+@media (max-width: 768px) {
+  .sidebar-collapse-btn,
+  .sidebar-expand-btn {
+    display: none !important;
+  }
+}
+
 /* Modals global constraints */
 .modal-overlay {
   box-sizing: border-box;

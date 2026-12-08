@@ -18,7 +18,7 @@ import DemandaLocacao from './components/DemandaLocacao';
 import PaginaPublicaDemandaLocacao from './components/PaginaPublicaDemandaLocacao';
 import ConfiguracoesSite from './components/ConfiguracoesSite';
 import Financeiro from './components/Financeiro';
-import { Sparkles, Eye, X, ShieldCheck } from 'lucide-react';
+import { Sparkles, Eye, X, ShieldCheck, ChevronRight } from 'lucide-react';
 
 export default function App() {
   const {
@@ -32,6 +32,23 @@ export default function App() {
     stopRoleImpersonation
   } = useApp();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem('crm_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleSidebarCollapsed = () => {
+    setIsSidebarCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('crm_sidebar_collapsed', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Check for public demand capture link (e.g. /demanda-de-locacao or ?demanda)
   const isDemandaPublica = typeof window !== 'undefined' && (
@@ -259,7 +276,25 @@ export default function App() {
       />
 
       {/* Navigation Sidebar */}
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <Sidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        isCollapsed={isSidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapsed}
+      />
+
+      {/* Botão flutuante para reabrir a barra lateral quando escondida (desktop) */}
+      {isSidebarCollapsed && (
+        <button
+          type="button"
+          className="sidebar-expand-btn"
+          onClick={toggleSidebarCollapsed}
+          title="Mostrar barra lateral"
+          aria-label="Mostrar barra lateral"
+        >
+          <ChevronRight size={18} />
+        </button>
+      )}
 
       {/* Main Workspace Frame */}
       <main className="main-content">
