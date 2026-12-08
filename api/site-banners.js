@@ -2,6 +2,7 @@
 // Syncs between CRM (crm.araujoimoveiscaratinga.com.br) and Site (www.araujoimoveiscaratinga.com.br)
 import { resolveBannerWithLiveProperty } from './_lib/propertyCover.js';
 import { fetchFullCloudData } from './properties.js';
+import { isSupabaseConfigured, readJsonFromSupabase, writeJsonToSupabase } from './_lib/supabaseStore.js';
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const BANNERS_KEY = "araujo_site_banners_v1";
@@ -278,6 +279,21 @@ async function readBannersData({ bypassCache = false } = {}) {
     return memoryBannersCache;
   }
 
+  if (isSupabaseConfigured()) {
+    try {
+      const parsed = await readJsonFromSupabase('site-banners');
+      if (parsed && parsed.positions) {
+        const normalized = normalizeBannerPayload(parsed);
+        memoryBannersCache = normalized;
+        memoryBannersLoadedAt = Date.now();
+        return normalized;
+      }
+    } catch (sbErr) {
+      console.warn("readBannersData Supabase error:", sbErr.message);
+      if (memoryBannersCache) return memoryBannersCache;
+    }
+  }
+
   try {
     const res = await fetchWithRetry(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${BANNERS_KEY}`, { cache: 'no-store' }, 3, 5000);
     if (res && res.ok) {
@@ -324,6 +340,17 @@ async function writeBannersData(data) {
   const normalized = normalizeBannerPayload(data);
   memoryBannersCache = normalized;
   memoryBannersLoadedAt = Date.now();
+
+  if (isSupabaseConfigured()) {
+    try {
+      await writeJsonToSupabase('site-banners', normalized);
+      return true;
+    } catch (sbErr) {
+      console.warn("writeBannersData Supabase error:", sbErr.message);
+      return false;
+    }
+  }
+
   try {
     const payloadStr = JSON.stringify(normalized);
     const form = new URLSearchParams();

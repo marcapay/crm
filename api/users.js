@@ -1,5 +1,8 @@
 // Serverless endpoint to manage system users globally across all devices
-// Persists the full user list via dpaste.org JSON blob + short pointer in keyvalue.immanuel.co (always < 60 chars)
+// Primary storage: Supabase Storage (crm-data/users.json) — 100% reliable, zero 503.
+// Legacy fallback: dpaste.org + keyvalue.immanuel.co (only if SUPABASE_URL is not set).
+import { isSupabaseConfigured, readJsonFromSupabase, writeJsonToSupabase } from './_lib/supabaseStore.js';
+
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const USERS_STORE_KEY = "users_store_v3";
 const USERS_CACHE_TTL_MS = 4000;
@@ -206,6 +209,13 @@ export async function saveUsersToCloud(usersList) {
     users: sanitized
   };
 
+  if (isSupabaseConfigured()) {
+    await writeJsonToSupabase('users', payload);
+    memoryUsersCache = sanitized;
+    memoryUsersLoadedAt = Date.now();
+    return sanitized;
+  }
+
   const form = new URLSearchParams();
   form.set('content', JSON.stringify(payload));
   form.set('syntax', 'json');
@@ -246,6 +256,22 @@ export async function saveUsersToCloud(usersList) {
 export async function loadUsersFromCloud({ bypassCache = false } = {}) {
   if (!bypassCache && memoryUsersCache && (Date.now() - memoryUsersLoadedAt) < USERS_CACHE_TTL_MS) {
     return memoryUsersCache;
+  }
+
+  if (isSupabaseConfigured()) {
+    try {
+      const parsed = await readJsonFromSupabase('users');
+      const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.users) ? parsed.users : []);
+      if (list.length > 0) {
+        const normalized = ensureMasterUsers(list);
+        memoryUsersCache = normalized;
+        memoryUsersLoadedAt = Date.now();
+        return normalized;
+      }
+    } catch (sbErr) {
+      console.warn("loadUsersFromCloud Supabase error:", sbErr.message);
+      if (memoryUsersCache) return memoryUsersCache;
+    }
   }
 
   try {

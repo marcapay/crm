@@ -1,4 +1,6 @@
 // Serverless endpoint to manage real-estate investors (pessoas com potencial de compra) across all devices
+import { isSupabaseConfigured, readJsonFromSupabase, writeJsonToSupabase } from './_lib/supabaseStore.js';
+
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const INVESTORS_KEY = "araujo_investors_v1";
 const CACHE_TTL_MS = 4000;
@@ -49,6 +51,21 @@ async function loadInvestors({ bypassCache = false } = {}) {
     return memoryCache;
   }
 
+  if (isSupabaseConfigured()) {
+    try {
+      const parsed = await readJsonFromSupabase('investors');
+      if (parsed) {
+        const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.investors) ? parsed.investors : []);
+        memoryCache = list;
+        memoryLoadedAt = Date.now();
+        return list;
+      }
+    } catch (sbErr) {
+      console.warn("loadInvestors Supabase error:", sbErr.message);
+      if (memoryCache) return memoryCache;
+    }
+  }
+
   try {
     const kvRes = await fetchWithRetry(
       `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${INVESTORS_KEY}`,
@@ -95,6 +112,13 @@ async function saveInvestors(list) {
     updatedAt: new Date().toISOString(),
     investors: Array.isArray(list) ? list : []
   };
+
+  if (isSupabaseConfigured()) {
+    await writeJsonToSupabase('investors', payload);
+    memoryCache = payload.investors;
+    memoryLoadedAt = Date.now();
+    return payload.investors;
+  }
 
   const form = new URLSearchParams();
   form.set('content', JSON.stringify(payload));

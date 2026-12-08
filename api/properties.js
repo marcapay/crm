@@ -2,6 +2,7 @@
 // Synchronizes CRM (crm.araujoimoveiscaratinga.com.br) with the official Site (www.araujoimoveiscaratinga.com.br)
 import fs from 'node:fs';
 import { resolvePropertyCover, stripCacheParam } from './_lib/propertyCover.js';
+import { isSupabaseConfigured, readJsonFromSupabase, writeJsonToSupabase } from './_lib/supabaseStore.js';
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const POINTER_KEY = "araujo_properties_store_ptr";
@@ -326,6 +327,32 @@ export async function fetchFullCloudData({ bypassCache = false } = {}) {
     };
   }
 
+  // 0. Primário oficial: Supabase (sem 503, sem limite de tamanho, 100% consistente entre todos os computadores)
+  if (isSupabaseConfigured()) {
+    try {
+      const json = await readJsonFromSupabase('properties');
+      if (json && typeof json === 'object') {
+        const list = Array.isArray(json.list) ? json.list : [];
+        const fichas = Array.isArray(json.fichas) ? json.fichas : [];
+        const deleted = Array.isArray(json.deletedFichaIds) ? json.deletedFichaIds : [];
+        const rawDemandas = Array.isArray(json.demandas) ? json.demandas : [];
+        const cleanDemandas = rawDemandas.filter(d => d && !FAKE_DEMANDA_IDS.has(d.id) && !FAKE_DEMANDA_IDS.has(d.codigo));
+        const deletedDemandas = Array.isArray(json.deletedDemandaIds) ? json.deletedDemandaIds : [];
+        if (list.length > 0 || fichas.length > 0 || cleanDemandas.length > 0) {
+          memoryCache = list;
+          memoryFichasCache = fichas;
+          memoryDemandasCache = cleanDemandas;
+          memoryDeletedFichaIdsCache = deleted;
+          memoryDeletedDemandaIdsCache = deletedDemandas;
+          memoryCacheLoadedAt = Date.now();
+          return { list, fichas, deletedFichaIds: deleted, demandas: cleanDemandas, deletedDemandaIds: deletedDemandas, _isTransientFallback: false };
+        }
+      }
+    } catch (sbErr) {
+      console.warn('fetchFullCloudData Supabase error:', sbErr.message);
+    }
+  }
+
   // 1. Primário: keyvalue.immanuel.co + dpaste.org com 3 tentativas e backoff contra 503 intermitentes
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
@@ -438,6 +465,12 @@ async function saveFullCloudData({ list, fichas, deletedFichaIds, demandas, dele
       demandas: nextDemandas,
       deletedDemandaIds: nextDeletedDemandas
     };
+
+    // Primário oficial: Supabase Storage (crm-data/properties.json)
+    if (isSupabaseConfigured()) {
+      await writeJsonToSupabase('properties', payload);
+      return true;
+    }
 
     const dpRes = await fetchWithTimeout('https://dpaste.org/api/', {
       method: 'POST',

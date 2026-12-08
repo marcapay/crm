@@ -1,5 +1,6 @@
 // Serverless endpoint to upload property photos to high-performance CDN
-// Returns permanent HTTPS URL (e.g. https://iili.io/...) for use on the website
+// Primary: Supabase Storage public bucket (imoveis-media) — permanent, fast CDN.
+import { isSupabaseConfigured, uploadMediaToSupabase } from './_lib/supabaseStore.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -27,10 +28,27 @@ export default async function handler(req, res) {
       return res.status(200).json({ success: true, url: rawData });
     }
 
-    // Extract raw base64 string without data:image/jpeg;base64, prefix
+    // Extract mime type and raw base64 string without data:image/...;base64, prefix
+    const mimeMatch = typeof rawData === 'string' ? rawData.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/) : null;
+    const contentType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
     const cleanB64 = rawData.includes('base64,') ? rawData.split('base64,')[1] : rawData;
 
-    // 1. Upload to freeimage.host CDN (Permanent storage, no expiration)
+    // 0. Primary: Supabase Storage public bucket (imoveis-media)
+    if (isSupabaseConfigured()) {
+      try {
+        const buffer = Buffer.from(cleanB64, 'base64');
+        const filename = `imoveis/img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+        const publicUrl = await uploadMediaToSupabase(filename, buffer, contentType);
+        if (publicUrl) {
+          return res.status(200).json({ success: true, url: publicUrl, provider: 'supabase' });
+        }
+      } catch (sbErr) {
+        console.warn('Supabase media upload failed, falling back to external CDN:', sbErr.message);
+      }
+    }
+
+    // 1. Fallback: freeimage.host CDN (Permanent storage, no expiration)
     const form = new URLSearchParams();
     form.append('key', '6d207e02198a847aa98d0a2a901485a5');
     form.append('action', 'upload');
