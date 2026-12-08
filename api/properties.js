@@ -1,10 +1,38 @@
 // Serverless endpoint to manage properties/fichas globally for Araújo Imóveis
 // Synchronizes CRM (crm.araujoimoveiscaratinga.com.br) with the official Site (www.araujoimoveiscaratinga.com.br)
+import fs from 'node:fs';
 import { resolvePropertyCover, stripCacheParam } from './_lib/propertyCover.js';
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || "araujo_imoveis_crm_users_v2";
 const POINTER_KEY = "araujo_properties_store_ptr";
+const CLOUD_BACKUP_URL = "https://api.restful-api.dev/objects/ff808181a09d98f701a1f4330be964d4";
 const MEMORY_CACHE_TTL_MS = 4000;
+
+let bundledSnapshotCache = null;
+function loadBundledPropertiesSnapshot() {
+  if (bundledSnapshotCache) return bundledSnapshotCache;
+  try {
+    const raw = fs.readFileSync(new URL('./_data/propertiesSnapshot.json', import.meta.url), 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      bundledSnapshotCache = parsed;
+      return parsed;
+    }
+  } catch (err) {
+    console.warn("loadBundledPropertiesSnapshot warning:", err.message);
+  }
+  return [];
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function encodeBase64Url(str) {
   return Buffer.from(str, 'utf-8').toString('base64')
@@ -298,43 +326,91 @@ export async function fetchFullCloudData({ bypassCache = false } = {}) {
     };
   }
 
-  try {
-    const ptrRes = await fetch(`https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${POINTER_KEY}`, { cache: 'no-store' });
-    if (ptrRes.ok) {
-      const raw = await ptrRes.text();
-      if (raw && raw !== '""' && raw !== '"null"' && raw !== 'null') {
-        const url = decodeBase64Url(raw);
-        if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
-          const dataRes = await fetch(url, { cache: 'no-store' });
-          if (dataRes.ok) {
-            const json = await dataRes.json();
-            const list = Array.isArray(json?.list) ? json.list : [];
-            const fichas = Array.isArray(json?.fichas) ? json.fichas : [];
-            const deleted = Array.isArray(json?.deletedFichaIds) ? json.deletedFichaIds : [];
-            const rawDemandas = Array.isArray(json?.demandas) ? json.demandas : [];
-            const cleanDemandas = rawDemandas.filter(d => d && !FAKE_DEMANDA_IDS.has(d.id) && !FAKE_DEMANDA_IDS.has(d.codigo));
-            const deletedDemandas = Array.isArray(json?.deletedDemandaIds) ? json.deletedDemandaIds : [];
-            memoryCache = list;
-            memoryFichasCache = fichas;
-            memoryDemandasCache = cleanDemandas;
-            memoryDeletedFichaIdsCache = deleted;
-            memoryDeletedDemandaIdsCache = deletedDemandas;
-            memoryCacheLoadedAt = Date.now();
-            return { list, fichas, deletedFichaIds: deleted, demandas: cleanDemandas, deletedDemandaIds: deletedDemandas };
+  // 1. Primário: keyvalue.immanuel.co + dpaste.org com 3 tentativas e backoff contra 503 intermitentes
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const ptrRes = await fetchWithTimeout(
+        `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${POINTER_KEY}`,
+        { cache: 'no-store' },
+        5000
+      );
+      if (ptrRes.ok) {
+        const raw = (await ptrRes.text()).trim();
+        if (raw && raw !== '""' && raw !== '"null"' && raw !== 'null') {
+          const url = decodeBase64Url(raw);
+          if (url && (url.startsWith('http://') || url.startsWith('https://'))) {
+            const dataRes = await fetchWithTimeout(url, { cache: 'no-store' }, 6000);
+            if (dataRes.ok) {
+              const json = await dataRes.json();
+              const list = Array.isArray(json?.list) ? json.list : [];
+              const fichas = Array.isArray(json?.fichas) ? json.fichas : [];
+              const deleted = Array.isArray(json?.deletedFichaIds) ? json.deletedFichaIds : [];
+              const rawDemandas = Array.isArray(json?.demandas) ? json.demandas : [];
+              const cleanDemandas = rawDemandas.filter(d => d && !FAKE_DEMANDA_IDS.has(d.id) && !FAKE_DEMANDA_IDS.has(d.codigo));
+              const deletedDemandas = Array.isArray(json?.deletedDemandaIds) ? json.deletedDemandaIds : [];
+              memoryCache = list;
+              memoryFichasCache = fichas;
+              memoryDemandasCache = cleanDemandas;
+              memoryDeletedFichaIdsCache = deleted;
+              memoryDeletedDemandaIdsCache = deletedDemandas;
+              memoryCacheLoadedAt = Date.now();
+              return { list, fichas, deletedFichaIds: deleted, demandas: cleanDemandas, deletedDemandaIds: deletedDemandas, _isTransientFallback: false };
+            }
           }
         }
       }
+    } catch (err) {
+      console.warn(`fetchFullCloudData attempt ${attempt} failed:`, err.message);
     }
-  } catch (err) {
-    console.error("fetchFullCloudData error:", err);
+    if (attempt < 3) {
+      await new Promise((r) => setTimeout(r, 300 * attempt));
+    }
   }
 
+  // 2. Se o container serverless já tem cache quente em memória, usa-o imediatamente (zero queda!)
+  if (Array.isArray(memoryCache) && memoryCache.length > 0) {
+    return {
+      list: memoryCache,
+      fichas: memoryFichasCache || [],
+      deletedFichaIds: memoryDeletedFichaIdsCache || [],
+      demandas: memoryDemandasCache || [],
+      deletedDemandaIds: memoryDeletedDemandaIdsCache || [],
+      _isTransientFallback: true
+    };
+  }
+
+  // 3. Espelho secundário independente na nuvem (restful-api.dev)
+  try {
+    const backupRes = await fetchWithTimeout(CLOUD_BACKUP_URL, { cache: 'no-store' }, 5000);
+    if (backupRes.ok) {
+      const backupJson = await backupRes.json();
+      const backupList = Array.isArray(backupJson?.data?.list) ? backupJson.data.list : [];
+      if (backupList.length > 0) {
+        memoryCache = backupList;
+        memoryCacheLoadedAt = Date.now();
+        return {
+          list: backupList,
+          fichas: memoryFichasCache || [],
+          deletedFichaIds: memoryDeletedFichaIdsCache || [],
+          demandas: memoryDemandasCache || [],
+          deletedDemandaIds: memoryDeletedDemandaIdsCache || [],
+          _isTransientFallback: true
+        };
+      }
+    }
+  } catch (backupErr) {
+    console.warn("fetchFullCloudData backup mirror failed:", backupErr.message);
+  }
+
+  // 4. Último recurso seguro (cold start + ambos provedores fora do ar): snapshot real dos imóveis publicados
+  const snapshotList = loadBundledPropertiesSnapshot();
   return {
-    list: memoryCache || [],
+    list: snapshotList,
     fichas: memoryFichasCache || [],
     deletedFichaIds: memoryDeletedFichaIdsCache || [],
     demandas: memoryDemandasCache || [],
-    deletedDemandaIds: memoryDeletedDemandaIdsCache || []
+    deletedDemandaIds: memoryDeletedDemandaIdsCache || [],
+    _isTransientFallback: true
   };
 }
 
@@ -363,7 +439,7 @@ async function saveFullCloudData({ list, fichas, deletedFichaIds, demandas, dele
       deletedDemandaIds: nextDeletedDemandas
     };
 
-    const dpRes = await fetch('https://dpaste.org/api/', {
+    const dpRes = await fetchWithTimeout('https://dpaste.org/api/', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -371,13 +447,44 @@ async function saveFullCloudData({ list, fichas, deletedFichaIds, demandas, dele
         expiry_days: '365',
         format: 'url'
       })
-    });
+    }, 8000);
 
     if (dpRes.ok) {
       const dpUrl = (await dpRes.text()).trim();
       const rawUrl = `${dpUrl}/raw`;
       const encoded = encodeBase64Url(rawUrl);
-      await fetch(`https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${POINTER_KEY}/${encoded}`, { method: 'POST' });
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const kvRes = await fetchWithTimeout(
+            `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${POINTER_KEY}/${encoded}`,
+            { method: 'POST' },
+            5000
+          );
+          if (kvRes.ok) break;
+        } catch (kvErr) {
+          console.warn(`saveFullCloudData KV pointer attempt ${attempt} failed:`, kvErr.message);
+        }
+        if (attempt < 3) await new Promise((r) => setTimeout(r, 300 * attempt));
+      }
+    }
+
+    // Espelha também a lista de imóveis no backup secundário independente (restful-api.dev)
+    if (Array.isArray(nextList) && nextList.length > 0) {
+      try {
+        await fetchWithTimeout(CLOUD_BACKUP_URL, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: 'Araujo Imoveis Properties Store',
+            data: {
+              updatedAt: payload.updatedAt,
+              list: nextList
+            }
+          })
+        }, 5000);
+      } catch (mirrorErr) {
+        console.warn("saveFullCloudData backup mirror sync warning:", mirrorErr.message);
+      }
     }
   } catch (err) {
     console.error("saveFullCloudData error:", err);
