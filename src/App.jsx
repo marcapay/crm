@@ -159,9 +159,21 @@ export default function App() {
   }
 
   // 2. Admin / Imobiliária View
+  const COLLABORATOR_RESTRICTED_MODULES = new Set([
+    'configuracoes',
+    'prestadores',
+    'kanban',
+    'conversas',
+    'estudio-site',
+    'estudio-araujo',
+    'site-studio',
+    'configuracoes-site',
+    'financeiro'
+  ]);
+
   const renderActiveModule = () => {
-    // Usuário de cargo 'Colaborador' ou 'Normal' tem acesso aos módulos operacionais; Configurações e Prestadores são restritos a Administrador
-    if ((normalizedRole === 'normal' || normalizedRole === 'colaborador') && (activeModule === 'configuracoes' || activeModule === 'prestadores')) {
+    // Usuário de cargo 'Colaborador' ou 'Normal' vê apenas Dashboard, Prospectos, Imóveis, Demanda de Locação e Clientes
+    if ((normalizedRole === 'normal' || normalizedRole === 'colaborador') && COLLABORATOR_RESTRICTED_MODULES.has(activeModule)) {
       return <Dashboard />;
     }
 

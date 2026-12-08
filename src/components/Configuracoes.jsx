@@ -1813,7 +1813,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                     </p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                       {[
-                        { role: 'Colaborador', desc: 'Acesso operacional (sem Configurações e sem Prestadores)' },
+                        { role: 'Colaborador', desc: 'Dashboard, Prospectos, Imóveis, Demanda de Locação e Clientes' },
                         { role: 'Proprietário', desc: 'Portal exclusivo do Proprietário' },
                         { role: 'Inquilino', desc: 'Portal exclusivo do Inquilino' }
                       ].map(opt => (

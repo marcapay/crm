@@ -89,8 +89,16 @@ export default function Sidebar({ isOpen, onClose }) {
       return item.id === 'gestao-portais';
     }
     if (userRole === 'normal' || userRole === 'colaborador') {
-      // Usuário Colaborador/Normal tem acesso à operação; Configurações e Prestadores são restritos à administração
-      return item.id !== 'configuracoes' && item.id !== 'prestadores';
+      // Colaborador vê apenas: Dashboard, Prospectos, Imóveis, Demanda de Locação e Clientes
+      const restrictedForCollaborator = new Set([
+        'configuracoes',
+        'prestadores',
+        'kanban',
+        'conversas',
+        'estudio-site',
+        'financeiro'
+      ]);
+      return !restrictedForCollaborator.has(item.id);
     }
     // Administrador vê tudo
     return true;
@@ -426,7 +434,7 @@ export default function Sidebar({ isOpen, onClose }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               {[
                 { role: 'Administrador', desc: 'Visão completa do sistema' },
-                { role: 'Colaborador', desc: 'Sem Configurações e Prestadores' },
+                { role: 'Colaborador', desc: 'Dashboard, Prospectos, Imóveis, Demanda e Clientes' },
                 { role: 'Proprietário', desc: 'Portal do Proprietário' },
                 { role: 'Inquilino', desc: 'Portal do Inquilino' }
               ].map((opt) => {

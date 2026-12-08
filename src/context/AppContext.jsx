@@ -1804,7 +1804,18 @@ export const AppProvider = ({ children }) => {
       exitPortalPreview();
     }
     setImpersonatedRole('Colaborador');
-    if (activeModule === 'configuracoes' || activeModule === 'prestadores') {
+    const restrictedForCollaborator = new Set([
+      'configuracoes',
+      'prestadores',
+      'kanban',
+      'conversas',
+      'estudio-site',
+      'estudio-araujo',
+      'site-studio',
+      'configuracoes-site',
+      'financeiro'
+    ]);
+    if (restrictedForCollaborator.has(activeModule)) {
       setActiveModule('dashboard');
     }
   };
