@@ -1565,7 +1565,7 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
   const CLIENT_COLORS = ['#3b82f6', '#10b981', '#ec4899', '#f97316', '#8b5cf6', '#f59e0b', '#06b6d4', '#14b8a6'];
 
   const handleOpenNewClientModal = () => {
-    const nextColor = CLIENT_COLORS[(unifiedPortalUsers.length || 0) % CLIENT_COLORS.length];
+    const nextColor = CLIENT_COLORS[((filteredPortalUsers?.length || portalUsers?.length || 0)) % CLIENT_COLORS.length];
     setNewClientForm({
       name: '',
       email: '',
@@ -2299,12 +2299,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientBrand}* 
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                style={{
-                  ...styles.btnActionPrimary,
-                  background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(59, 130, 246, 0.5)'
-                }}
+                style={styles.btnActionPrimary}
                 onClick={handleOpenNewClientModal}
               >
                 <Plus size={16} />
