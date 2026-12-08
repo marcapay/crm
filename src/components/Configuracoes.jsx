@@ -380,6 +380,7 @@ export default function Configuracoes() {
 
   // Edit user state
   const [editingUser, setEditingUser] = useState(null);
+  const [isSavingUser, setIsSavingUser] = useState(false);
   const [editUserName, setEditUserName] = useState('');
   const [editUserEmail, setEditUserEmail] = useState('');
   const [editUserRole, setEditUserRole] = useState('Colaborador');
@@ -617,7 +618,7 @@ export default function Configuracoes() {
 
   const handleAddUser = async (e) => {
     e.preventDefault();
-    if (!newUserName.trim() || !newUserEmail.trim()) return;
+    if (!newUserName.trim() || !newUserEmail.trim() || isSavingUser) return;
 
     const newUser = {
       id: 'u_' + Date.now(),
@@ -629,6 +630,7 @@ export default function Configuracoes() {
       color: newUserColor || USER_COLORS[systemUsers.length % USER_COLORS.length]
     };
 
+    setIsSavingUser(true);
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
@@ -642,12 +644,9 @@ export default function Configuracoes() {
       }
 
       if (Array.isArray(data.users)) {
-        try {
-          localStorage.setItem('crmbase_system_users', JSON.stringify(data.users));
-        } catch {}
-        setSystemUsers(data.users);
+        setSystemUsers(data.users, { skipCloudSync: true, restoreEmails: [newUser.email, newUser.id] });
       } else {
-        setSystemUsers(prev => [...prev, newUser]);
+        setSystemUsers(prev => [...prev, newUser], { skipCloudSync: true, restoreEmails: [newUser.email, newUser.id] });
       }
 
       setNewUserName('');
@@ -658,6 +657,8 @@ export default function Configuracoes() {
       alert(`Usuário "${newUser.name}" cadastrado e sincronizado na nuvem com sucesso!`);
     } catch (err) {
       alert(`Erro de conexão ao salvar usuário na nuvem: ${err?.message || 'tente novamente.'}`);
+    } finally {
+      setIsSavingUser(false);
     }
   };
 
@@ -674,7 +675,7 @@ export default function Configuracoes() {
 
   const handleUpdateUser = async (e) => {
     e.preventDefault();
-    if (!editingUser) return;
+    if (!editingUser || isSavingUser) return;
 
     const isMaster = isProtectedMasterUser(editingUser) || isProtectedMasterUser(editUserEmail);
     const finalRole = isMaster ? 'Administrador' : editUserRole;
@@ -690,11 +691,16 @@ export default function Configuracoes() {
       color: editUserColor
     };
 
+    setIsSavingUser(true);
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'upsert', user: updatedUser })
+        body: JSON.stringify({
+          action: 'upsert',
+          user: updatedUser,
+          previousEmail: editingUser.email
+        })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.success) {
@@ -703,16 +709,21 @@ export default function Configuracoes() {
       }
 
       if (Array.isArray(data.users)) {
-        try {
-          localStorage.setItem('crmbase_system_users', JSON.stringify(data.users));
-        } catch {}
-        setSystemUsers(data.users);
+        setSystemUsers(data.users, {
+          skipCloudSync: true,
+          restoreEmails: [updatedUser.email, updatedUser.id, editingUser.email]
+        });
       } else {
-        setSystemUsers(prev => (prev || []).map(u => (u.id === editingUser.id ? updatedUser : u)));
+        setSystemUsers(
+          prev => (prev || []).map(u => (u.id === editingUser.id ? updatedUser : u)),
+          { skipCloudSync: true, restoreEmails: [updatedUser.email, updatedUser.id] }
+        );
       }
     } catch (err) {
       alert(`Erro de conexão ao atualizar usuário na nuvem: ${err?.message || 'tente novamente.'}`);
       return;
+    } finally {
+      setIsSavingUser(false);
     }
 
     if ((editingUser.email || '').trim().toLowerCase() === (profile?.email || '').trim().toLowerCase()) {
@@ -1882,8 +1893,8 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                         <button type="button" onClick={() => setEditingUser(null)} className="btn btn-secondary">
                           Cancelar
                         </button>
-                        <button type="submit" className="btn btn-primary">
-                          Salvar Alterações
+                        <button type="submit" disabled={isSavingUser} className="btn btn-primary">
+                          {isSavingUser ? 'Salvando...' : 'Salvar Alterações'}
                         </button>
                       </div>
                     </form>
@@ -1947,9 +1958,9 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                     onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }}
                   />
                   <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                    <button type="submit" className="btn btn-primary" style={{ gap: '0.375rem', flex: '1 1 auto', justifyContent: 'center' }}>
+                    <button type="submit" disabled={isSavingUser} className="btn btn-primary" style={{ gap: '0.375rem', flex: '1 1 auto', justifyContent: 'center' }}>
                       <UserPlus size={14} />
-                      <span>Convidar</span>
+                      <span>{isSavingUser ? 'Salvando...' : 'Convidar'}</span>
                     </button>
                     <button 
                       type="button" 

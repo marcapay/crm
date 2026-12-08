@@ -171,7 +171,7 @@ function ensureMasterUsers(usersList) {
   return Array.from(map.values());
 }
 
-async function fetchWithRetry(url, options = {}, retries = 3, timeoutMs = 6000) {
+async function fetchWithRetry(url, options = {}, retries = 5, timeoutMs = 6500) {
   let lastErr = null;
   for (let attempt = 1; attempt <= retries; attempt++) {
     const controller = new AbortController();
@@ -188,7 +188,7 @@ async function fetchWithRetry(url, options = {}, retries = 3, timeoutMs = 6000) 
       lastErr = err;
     }
     if (attempt < retries) {
-      await new Promise(r => setTimeout(r, 250 * attempt));
+      await new Promise(r => setTimeout(r, 350 * attempt));
     }
   }
   if (lastErr) throw lastErr;
@@ -215,7 +215,7 @@ export async function saveUsersToCloud(usersList) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: form.toString()
-  }, 3, 8000);
+  }, 5, 8000);
 
   if (!pasteRes || !pasteRes.ok) {
     throw new Error(`Falha ao gravar usuários no dpaste (${pasteRes?.status || 'sem resposta'})`);
@@ -230,8 +230,8 @@ export async function saveUsersToCloud(usersList) {
   const kvRes = await fetchWithRetry(
     `https://keyvalue.immanuel.co/api/KeyVal/UpdateValue/${BUCKET_ID}/${USERS_STORE_KEY}/${pointer}`,
     { method: 'POST' },
-    3,
-    6000
+    5,
+    6500
   );
 
   if (!kvRes || !kvRes.ok) {
@@ -329,9 +329,11 @@ export default async function handler(req, res) {
         if (!incoming || !incoming.email) {
           return res.status(400).json({ error: 'Dados do usuário inválidos (e-mail obrigatório).' });
         }
+        const prevEmail = String(body.previousEmail || '').trim().toLowerCase();
         const current = await loadUsersFromCloud({ bypassCache: true });
         const idx = current.findIndex(u =>
           (u.id && u.id === incoming.id) ||
+          (prevEmail && u.email && u.email.toLowerCase() === prevEmail) ||
           (u.email && u.email.toLowerCase() === incoming.email.toLowerCase())
         );
 

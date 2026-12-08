@@ -2160,11 +2160,25 @@ export const AppProvider = ({ children }) => {
     return DEFAULT_INITIAL_SYSTEM_USERS.filter(u => !isUserDeleted(u, deleted));
   });
 
-  const setSystemUsers = (newUsersOrFn) => {
+  const setSystemUsers = (newUsersOrFn, options = {}) => {
+    const { skipCloudSync = false, restoreEmails = [] } = options || {};
+    if (Array.isArray(restoreEmails) && restoreEmails.length > 0) {
+      try {
+        const toRestore = new Set(restoreEmails.map(v => String(v || '').trim().toLowerCase()).filter(Boolean));
+        const currentDeleted = getDeletedUsers();
+        const cleanedDeleted = currentDeleted.filter(d => !toRestore.has(String(d || '').trim().toLowerCase()));
+        if (cleanedDeleted.length !== currentDeleted.length) {
+          localStorage.setItem('araujo_deleted_users', JSON.stringify(cleanedDeleted));
+        }
+      } catch {}
+    }
+
     setSystemUsersState(prev => {
       const nextRaw = typeof newUsersOrFn === 'function' ? newUsersOrFn(prev) : newUsersOrFn;
       const deleted = getDeletedUsers();
-      let next = (nextRaw || []).filter(u => !isUserDeleted(u, deleted));
+      let next = skipCloudSync
+        ? [...(nextRaw || [])]
+        : (nextRaw || []).filter(u => !isUserDeleted(u, deleted));
       // Garante imunidade e permanência de Marcelo e Miguel como Administradores
       DEFAULT_INITIAL_SYSTEM_USERS.forEach(defU => {
         const idx = next.findIndex(u => (u.email || '').toLowerCase().trim() === defU.email.toLowerCase());
@@ -2179,11 +2193,13 @@ export const AppProvider = ({ children }) => {
       } catch (e) {
         console.error("Error saving users to localStorage:", e);
       }
-      fetch('/api/users', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(next)
-      }).catch(err => console.error("Error saving users to cloud:", err));
+      if (!skipCloudSync) {
+        fetch('/api/users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(next)
+        }).catch(err => console.error("Error saving users to cloud:", err));
+      }
       return next;
     });
   };
