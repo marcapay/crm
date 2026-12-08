@@ -85,6 +85,30 @@ const DOCUMENTACAO_LIST = [
   'Outro'
 ];
 
+const STATUS_COMERCIAL_OPTIONS = [
+  { value: 'Disponível para locação', dot: '#22c55e' },
+  { value: 'Disponível para venda', dot: '#22c55e' },
+  { value: 'Disponível para venda e locação', dot: '#22c55e' },
+  { value: 'Reservado', dot: '#eab308' },
+  { value: 'Em negociação', dot: '#3b82f6' },
+  { value: 'Alugado', dot: '#a855f7' },
+  { value: 'Vendido', dot: '#a855f7' },
+  { value: 'Temporariamente indisponível', dot: '#cbd5e1' },
+  { value: 'Retirado da carteira', dot: '#ef4444' }
+];
+
+const parseStatusComerciais = (item, d = {}) => {
+  if (Array.isArray(item?.statusComerciais) && item.statusComerciais.length > 0) {
+    return item.statusComerciais.filter(Boolean);
+  }
+  if (Array.isArray(d?.statusComerciais) && d.statusComerciais.length > 0) {
+    return d.statusComerciais.filter(Boolean);
+  }
+  const raw = String(item?.statusComercial || item?.status || d?.statusComercial || d?.status || 'Disponível para locação');
+  const parts = raw.split(/\s*[•,|]\s*/).map(s => s.trim()).filter(Boolean);
+  return parts.length > 0 ? parts : ['Disponível para locação'];
+};
+
 // Helper para carregar estado inicial tanto para Novo Cadastro quanto para Edição de Imóvel já cadastrado
 function getInitialFormData(item) {
   if (!item) {
@@ -102,6 +126,7 @@ function getInitialFormData(item) {
       usoOutro: '',
       finalidadeImovel: 'Para locação',
       statusComercial: 'Disponível para locação',
+      statusComerciais: ['Disponível para locação'],
       finalidade: 'Locação',
       finalidadeOutro: '',
       finalidadeSite: 'alugar',
@@ -224,7 +249,8 @@ function getInitialFormData(item) {
     uso: item.usoImovel || item.uso || d.uso || 'Residencial',
     usoOutro: item.usoOutro || d.usoOutro || '',
     finalidadeImovel: item.finalidadeImovel || d.finalidadeImovel || ((item.transaction === 'comprar' || (item.finalidadeSite || '').includes('comprar')) ? 'Para venda' : 'Para locação'),
-    statusComercial: item.statusComercial || item.status || d.statusComercial || 'Disponível para locação',
+    statusComercial: parseStatusComerciais(item, d).join(' • '),
+    statusComerciais: parseStatusComerciais(item, d),
     finalidade: item.finalidade || d.finalidade || ((item.transaction === 'comprar') ? 'Venda' : 'Locação'),
     finalidadeOutro: item.finalidadeOutro || d.finalidadeOutro || '',
     finalidadeSite: item.finalidadeSite || item.transaction || d.finalidadeSite || 'alugar',
@@ -971,8 +997,9 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       coverImage: resolvedCoverImage,
       coverPhotoIndex: resolvedCoverIndex,
       coverUpdatedAt: resolvedCoverUpdatedAt,
-      status: formData.statusComercial || formData.status || 'Disponível',
-      statusComercial: formData.statusComercial || 'Disponível para locação',
+      status: (Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais.join(' • ') : (formData.statusComercial || formData.status || 'Disponível')),
+      statusComercial: (Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais.join(' • ') : (formData.statusComercial || 'Disponível para locação')),
+      statusComerciais: Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais : [formData.statusComercial || 'Disponível para locação'],
       finalidadeImovel: formData.finalidadeImovel || 'Para locação',
       statusOperacional: imovelToEdit?.statusOperacional || 'Liberado para nova locação',
       ownerName: formData.nomeProprietario,
@@ -996,7 +1023,8 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       type: cleanType,
       transaction: transaction,
       finalidadeImovel: formData.finalidadeImovel || 'Para locação',
-      statusComercial: formData.statusComercial || 'Disponível para locação',
+      statusComercial: (Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais.join(' • ') : (formData.statusComercial || 'Disponível para locação')),
+      statusComerciais: Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais : [formData.statusComercial || 'Disponível para locação'],
       price: priceNum,
       condoFee: condoNum,
       iptu: iptuNum,
@@ -1093,7 +1121,8 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       usoImovel: cleanUso,
       uso: cleanUso,
       finalidadeImovel: formData.finalidadeImovel || 'Para locação',
-      statusComercial: formData.statusComercial || 'Disponível para locação',
+      statusComercial: (Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais.join(' • ') : (formData.statusComercial || 'Disponível para locação')),
+      statusComerciais: Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais : [formData.statusComercial || 'Disponível para locação'],
       status: formData.statusComercial || formData.status || 'Disponível',
       etapaPipelineLocacao: imovelToEdit?.etapaPipelineLocacao || 'etapa_1',
       etapaPipelineVenda: imovelToEdit?.etapaPipelineVenda || 'etapa_v1',
@@ -1562,26 +1591,68 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
               </select>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">Status Comercial:</label>
-              <select 
-                className="form-input" 
-                value={formData.statusComercial || 'Disponível para locação'} 
-                onChange={e => {
-                  handleChange('statusComercial', e.target.value);
-                  handleChange('status', e.target.value);
-                }}
-              >
-                <option value="Disponível para locação">🟢 Disponível para locação</option>
-                <option value="Disponível para venda">🟢 Disponível para venda</option>
-                <option value="Disponível para venda e locação">🟢 Disponível para venda e locação</option>
-                <option value="Reservado">🟡 Reservado</option>
-                <option value="Em negociação">🔵 Em negociação</option>
-                <option value="Alugado">🟣 Alugado</option>
-                <option value="Vendido">🟣 Vendido</option>
-                <option value="Temporariamente indisponível">⚪ Temporariamente indisponível</option>
-                <option value="Retirado da carteira">🔴 Retirado da carteira</option>
-              </select>
+            <div className="form-group span-2">
+              <label className="form-label" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                <span>Status Comercial (pode marcar mais de uma opção):</span>
+                <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', fontWeight: '500' }}>
+                  {(Array.isArray(formData.statusComerciais) ? formData.statusComerciais.length : 1)} selecionado(s)
+                </span>
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginTop: '0.35rem' }}>
+                {STATUS_COMERCIAL_OPTIONS.map(opt => {
+                  const selectedList = Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0
+                    ? formData.statusComerciais
+                    : String(formData.statusComercial || 'Disponível para locação').split(/\s*[•,|]\s*/).filter(Boolean);
+                  const isChecked = selectedList.includes(opt.value);
+                  return (
+                    <label
+                      key={opt.value}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        padding: '0.45rem 0.75rem',
+                        borderRadius: '8px',
+                        fontSize: '0.8rem',
+                        fontWeight: isChecked ? '600' : '500',
+                        cursor: 'pointer',
+                        userSelect: 'none',
+                        border: isChecked ? `1px solid ${opt.dot}` : '1px solid var(--glass-border)',
+                        backgroundColor: isChecked ? `${opt.dot}22` : 'var(--bg-tertiary)',
+                        color: isChecked ? 'var(--text-primary)' : 'var(--text-secondary)',
+                        transition: 'all 0.15s ease'
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => {
+                          let nextList = isChecked
+                            ? selectedList.filter(s => s !== opt.value)
+                            : [...selectedList, opt.value];
+                          if (nextList.length === 0) {
+                            nextList = ['Disponível para locação'];
+                          }
+                          const joined = nextList.join(' • ');
+                          handleChange('statusComerciais', nextList);
+                          handleChange('statusComercial', joined);
+                          handleChange('status', joined);
+                        }}
+                        style={{ accentColor: opt.dot, cursor: 'pointer', margin: 0 }}
+                      />
+                      <span style={{
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: opt.dot,
+                        display: 'inline-block',
+                        flexShrink: 0
+                      }} />
+                      <span>{opt.value}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
 
             <div className="form-group">
