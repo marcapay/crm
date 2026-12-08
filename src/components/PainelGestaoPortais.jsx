@@ -41,7 +41,8 @@ import {
   Download,
   Mail,
   ShieldCheck,
-  Save
+  Save,
+  Copy
 } from 'lucide-react';
 
 const ESPECIALIDADES_PRESTADORES = [
@@ -1546,6 +1547,38 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
     });
   };
 
+  const [copiedClientInviteId, setCopiedClientInviteId] = useState(null);
+
+  const handleCopyClientInviteMessage = (user) => {
+    if (!user) return;
+    const currentUrl = typeof window !== 'undefined'
+      ? (window.location.origin + window.location.pathname)
+      : 'https://crm.araujoimoveiscaratinga.com.br/';
+    const nameText = user.name || 'Cliente';
+    const emailText = user.email || '[e-mail de acesso]';
+    const passText = user.password || '123456';
+    const clientBrand = import.meta.env.VITE_CLIENT_NAME || 'Araújo Imóveis';
+
+    const messageTemplate = `Olá, *${nameText}*! 👋
+
+Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientBrand}* está pronto!
+
+🚀 *Credenciais de Acesso ao Painel:*
+🌐 *Link:* ${currentUrl}
+📧 *E-mail:* ${emailText}
+🔑 *Senha:* ${passText}`;
+
+    const key = user.id || user.email || nameText;
+    if (navigator?.clipboard?.writeText) {
+      navigator.clipboard.writeText(messageTemplate).then(() => {
+        setCopiedClientInviteId(key);
+        setActionNotice(`Mensagem de acesso de "${nameText}" copiada para a área de transferência!`);
+        setTimeout(() => setCopiedClientInviteId(prev => (prev === key ? null : prev)), 2500);
+        setTimeout(() => setActionNotice(''), 3500);
+      }).catch(() => {});
+    }
+  };
+
   const handleResetClientPassword = (user) => {
     if (!user) return;
     if (!confirm(`Deseja gerar uma nova senha de acesso para "${user.name}"?`)) return;
@@ -2319,12 +2352,21 @@ export default function PainelGestaoPortais({ standaloneSection = null }) {
                               </code>
                               <button
                                 type="button"
-                                onClick={() => handleResetClientPassword(u)}
+                                onClick={() => handleCopyClientInviteMessage(u)}
                                 className="btn btn-secondary"
-                                style={{ padding: '0.3rem 0.45rem', fontSize: '0.72rem', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
-                                title="Resetar senha de acesso (gerar nova senha)"
+                                style={{
+                                  padding: '0.3rem 0.45rem',
+                                  fontSize: '0.72rem',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  ...(copiedClientInviteId === (u.id || u.email || u.name)
+                                    ? { color: '#10b981', borderColor: 'rgba(16, 185, 129, 0.5)' }
+                                    : {})
+                                }}
+                                title="Copiar Mensagem de Acesso para este Cliente"
                               >
-                                <KeyRound size={13} />
+                                {copiedClientInviteId === (u.id || u.email || u.name) ? <Check size={13} /> : <Copy size={13} />}
                               </button>
                               <button
                                 type="button"
