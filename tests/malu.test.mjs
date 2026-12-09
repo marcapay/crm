@@ -295,7 +295,7 @@ await runTest('4. Compra, Venda (sem exigir docs) e Avaliação (técnica/judici
     rCompra
   );
   assert.equal(rCompra.body.kanbanUpdate.pipelineId, 'pipe_novo_lead');
-  assert.match(sentMessages[0].text, /IM-0002/);
+  assert.match(sentMessages[0].text, /imoveis\/im-0002/i);
   const rCompra2 = mockRes();
   await webhookHandler(
     {

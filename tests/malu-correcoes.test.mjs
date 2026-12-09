@@ -125,7 +125,7 @@ await test('Cenários 1, 4 e 8: WhatsApp direto, Novo Lead imediato e continuida
   await webhookHandler(evoMsg(phone, 'quero aluga uma caza no esplanda', 'm2'), r2);
   assert.equal(r2.body.delivered, true, 'Malu DEVE continuar respondendo após o eco');
   assert.equal(r2.body.kanbanUpdate.pipelineId, 'pipe_aluguel');
-  assert.match(sentMessages[1].text, /IM-0001/);
+  assert.match(sentMessages[1].text, /imoveis\/im-0001/i);
 
   // Turno 3: mensagem complementar
   const r3 = mockRes();

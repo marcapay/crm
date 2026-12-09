@@ -20,6 +20,20 @@ import {
 const SITE_URL_ALUGAR = 'https://www.araujoimoveiscaratinga.com.br/alugar';
 const SITE_URL_COMPRAR = 'https://www.araujoimoveiscaratinga.com.br/comprar';
 
+const SITE_URL_BASE = 'https://www.araujoimoveiscaratinga.com.br';
+
+function getPropertySiteUrl(p) {
+  if (p?.publicUrl && String(p.publicUrl).startsWith('http')) {
+    return String(p.publicUrl).trim();
+  }
+  const rawSlug = String(p?.code || p?.id || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^imovel-/, '')
+    .replace(/[^a-z0-9-]/g, '');
+  return rawSlug ? `${SITE_URL_BASE}/imoveis/${rawSlug}` : `${SITE_URL_BASE}/imoveis`;
+}
+
 export function resolveAgentName(config = {}) {
   const prompt = String(config?.behaviorPrompt || '');
   const greeting = String(config?.greetingMessage || '');
@@ -1204,15 +1218,12 @@ function buildFallbackReply({
 
     if (compatibleProperties.length > 0 && (profile.tipoImovel || profile.bairro)) {
       const listStr = compatibleProperties
-        .map(
-          (p) =>
-            `• ${p.title} (${p.neighborhood}, ${p.city}) — ${formatBRL(p.price)}/mês [Cód. ${p.code}]`
-        )
-        .join('\n');
+        .map((p) => getPropertySiteUrl(p))
+        .join('\n\n');
       const closing = maturity.shouldOfferSpecialist
         ? `\n\n${offerText}`
         : '\n\nAlguma dessas opções chamou sua atenção ou gostaria de ajustar o bairro, quartos ou faixa de valor?';
-      return `${intro}Consultei nossa carteira atualizada e encontrei estas opções disponíveis para locação:\n${listStr}${closing}`;
+      return `${intro}Consultei nossa carteira atualizada e separei estas opções disponíveis para locação:\n\n${listStr}${closing}`;
     }
 
     if (demandRegistered) {
@@ -1268,15 +1279,12 @@ function buildFallbackReply({
 
     if (compatibleProperties.length > 0 && (profile.tipoImovel || profile.bairro)) {
       const listStr = compatibleProperties
-        .map(
-          (p) =>
-            `• ${p.title} (${p.neighborhood}, ${p.city}) — ${formatBRL(p.price)} [Cód. ${p.code}]`
-        )
-        .join('\n');
+        .map((p) => getPropertySiteUrl(p))
+        .join('\n\n');
       const closing = maturity.shouldOfferSpecialist
         ? `\n\n${offerText}`
         : '\n\nGostaria de mais detalhes de alguma dessas opções? Se quiser, pode me dizer também se pretende comprar à vista ou financiado.';
-      return `${intro}Encontrei estas opções disponíveis na nossa carteira:\n${listStr}${closing}`;
+      return `${intro}Encontrei estas opções disponíveis na nossa carteira:\n\n${listStr}${closing}`;
     }
     const missing = [];
     if (!profile.tipoImovel) missing.push('o tipo de imóvel que procura');
@@ -1366,20 +1374,21 @@ async function generateReplyWithLLM({
       ? compatibleProperties
           .map(
             (p) =>
-              `- [${p.code}] ${p.title} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Local: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Garagem: ${formatGarage(p)} | Área: ${p.area || 0}m² | Status: ${p.status} | Chave na imobiliária: ${formatKeyStatus(p)}`
+              `- [${p.code}] ${p.title} | Link: ${getPropertySiteUrl(p)} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Local: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Garagem: ${formatGarage(p)} | Área: ${p.area || 0}m² | Status: ${p.status} | Chave na imobiliária: ${formatKeyStatus(p)}`
           )
           .join('\n')
       : 'Nenhum imóvel compatível encontrado no catálogo com os filtros atuais.';
 
   const exactSnippet = exactProperty
-    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Garagem: ${formatGarage(exactProperty)} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}\n- Chave na imobiliária: ${formatKeyStatus(exactProperty)}`
+    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Link: ${getPropertySiteUrl(exactProperty)}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Garagem: ${formatGarage(exactProperty)} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}\n- Chave na imobiliária: ${formatKeyStatus(exactProperty)}`
     : 'Nenhum imóvel específico referenciado ainda.';
 
   const systemContent = `${config.behaviorPrompt}
 
-=== FLUIDEZ E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
+=== FLUIDEZ, ENVIO DE LINKS E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
 - NUNCA repita saudações ("Olá", "Será um prazer ajudar você...") nem perguntas que o cliente já respondeu no histórico.
 - Seja direto, natural e humano: confirme brevemente a resposta recebida e faça apenas a próxima pergunta necessária.
+- SEMPRE que apresentar ou indicar imóveis da carteira ao cliente, envie o Link oficial do imóvel no site (${SITE_URL_BASE}/imoveis/...) em vez de escrever fichas técnicas longas em texto.
 
 === CONHECIMENTO AUTORIZADO ===
 ${config.knowledgeText}
