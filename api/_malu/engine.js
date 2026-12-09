@@ -1496,18 +1496,44 @@ async function generateReplyWithLLM({
     return `${p.parkingSpots || 0} vaga(s)`;
   };
 
+  const formatPropertyFullDetails = (p) => {
+    const d = p?.details || {};
+    const parts = [
+      `[${p.code}] ${p.title}`,
+      `Link: ${getPropertySiteUrl(p)}`,
+      `Tipo: ${p.type || d.tipo || 'Imóvel'}`,
+      `Finalidade: ${p.finalidadeImovel || p.transaction || ''}`,
+      `Status: ${p.statusComercial || p.status || 'Disponível'}`,
+      `Local: ${p.neighborhood || d.bairro || ''}, ${p.city || d.cidade || 'Caratinga'}`,
+      `Valor: ${formatBRL(p.price)}`,
+    ];
+    if (Number(p.condoFee || d.condominioValor) > 0) parts.push(`Condomínio: ${formatBRL(p.condoFee || d.condominioValor)}`);
+    if (Number(p.iptu || d.iptuValor) > 0) parts.push(`IPTU: ${formatBRL(p.iptu || d.iptuValor)}`);
+    parts.push(`Quartos: ${p.bedrooms || d.quartos || 0}`);
+    if (Number(p.suites || d.suites) > 0) parts.push(`Suítes: ${p.suites || d.suites}`);
+    parts.push(`Banheiros: ${p.bathrooms || d.banheiros || 0}`);
+    parts.push(`Garagem: ${formatGarage(p)}`);
+    if (Number(p.area || d.areaConstruida || d.areaTotal) > 0) parts.push(`Área: ${p.area || d.areaConstruida || d.areaTotal}m²`);
+    if (d.aceitaFinanciamento) parts.push('Aceita Financiamento: Sim');
+    if (d.aceitaPermuta) parts.push('Aceita Permuta: Sim');
+    if (d.aceitaFgts) parts.push('Aceita FGTS: Sim');
+    const feats = Array.isArray(p.features) && p.features.length > 0 ? p.features : (Array.isArray(d.diferenciais) ? d.diferenciais : []);
+    if (feats.length > 0) parts.push(`Diferenciais: ${feats.slice(0, 12).join(', ')}`);
+    const docs = Array.isArray(p.documentacao) && p.documentacao.length > 0 ? p.documentacao : (Array.isArray(d.documentacao) ? d.documentacao : []);
+    if (docs.length > 0) parts.push(`Documentação: ${docs.join(', ')}`);
+    parts.push(`Chave na imobiliária: ${formatKeyStatus(p)}`);
+    const descText = String(p.description || d.descricao || '').replace(/\s+/g, ' ').trim();
+    if (descText) parts.push(`Detalhes: ${descText.slice(0, 260)}`);
+    return `- ${parts.join(' | ')}`;
+  };
+
   const catalogSnippet =
     compatibleProperties.length > 0
-      ? compatibleProperties
-          .map(
-            (p) =>
-              `- [${p.code}] ${p.title} | Link: ${getPropertySiteUrl(p)} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Local: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Garagem: ${formatGarage(p)} | Área: ${p.area || 0}m² | Status: ${p.status} | Chave na imobiliária: ${formatKeyStatus(p)}`
-          )
-          .join('\n')
+      ? compatibleProperties.map((p) => formatPropertyFullDetails(p)).join('\n')
       : 'Nenhum imóvel compatível encontrado no catálogo com os filtros atuais.';
 
   const exactSnippet = exactProperty
-    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Link: ${getPropertySiteUrl(exactProperty)}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Garagem: ${formatGarage(exactProperty)} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}\n- Chave na imobiliária: ${formatKeyStatus(exactProperty)}`
+    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE (DETALHES COMPLETOS DA ABA IMÓVEIS):\n${formatPropertyFullDetails(exactProperty)}`
     : 'Nenhum imóvel específico referenciado ainda.';
 
   const fullCatalogList = (allProperties || [])
@@ -1519,20 +1545,16 @@ async function generateReplyWithLLM({
 
   const fullCatalogSnippet =
     fullCatalogList.length > 0
-      ? fullCatalogList
-          .map(
-            (p) =>
-              `- [${p.code}] ${p.title} | Link: ${getPropertySiteUrl(p)} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Bairro: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Garagem: ${formatGarage(p)} | Chave: ${formatKeyStatus(p)}`
-          )
-          .join('\n')
+      ? fullCatalogList.map((p) => formatPropertyFullDetails(p)).join('\n')
       : 'Nenhum imóvel disponível cadastrado no momento.';
 
   const systemContent = `${config.behaviorPrompt}
 
-=== CARTEIRA COMPLETA DE IMÓVEIS DISPONÍVEIS NO CRM ===
+=== CARTEIRA COMPLETA DA ABA IMÓVEIS DO CRM (COM TODOS OS DETALHES) ===
 ${fullCatalogSnippet}
 
-=== FLUIDEZ, ENVIO DE LINKS, BAIRRO E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
+=== FLUIDEZ, CONSULTA À ABA IMÓVEIS, ENVIO DE LINKS, BAIRRO E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
+- TUDO que for relacionado a imóveis (valores, condomínio, IPTU, quartos, suítes, banheiros, garagem de carro/moto, área, diferenciais, descrição, documentação, financiamento/permuta e chave na imobiliária) DEVE ser consultado diretamente na carteira da aba Imóveis acima e em seus detalhes. Nunca invente informações ausentes e nunca revele dados privados do proprietário (telefone/CPF).
 - NUNCA repita saudações ("Olá", "Será um prazer ajudar você...") nem perguntas que o cliente já respondeu no histórico.
 - Seja direto, natural e humano: confirme brevemente a resposta recebida e faça apenas a próxima pergunta necessária.
 - SEMPRE que apresentar ou indicar imóveis da carteira ao cliente, envie o Link oficial do imóvel no site (${SITE_URL_BASE}/imoveis/...) em vez de escrever fichas técnicas longas em texto.
