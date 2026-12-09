@@ -340,6 +340,85 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
+  // Sub-recurso consolidado: Termos de Retirada de Chaves Assinados (?type=key_terms)
+  if (req.query?.type === 'key_terms' || req.body?.resource === 'key_terms') {
+    try {
+      const readTerms = async () => {
+        if (isSupabaseConfigured()) {
+          const parsed = await readJsonFromSupabase('key-terms');
+          if (parsed) {
+            return Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.terms) ? parsed.terms : []);
+          }
+        }
+        return [];
+      };
+
+      if (req.method === 'GET') {
+        const terms = await readTerms();
+        return res.status(200).json({ success: true, terms });
+      }
+
+      if (req.method === 'POST') {
+        const t = req.body?.term;
+        if (!t || !String(t.nome || '').trim() || !String(t.cpf || '').trim()) {
+          return res.status(400).json({ error: 'Nome e CPF são obrigatórios.' });
+        }
+        const signedAt = new Date().toISOString();
+        const record = {
+          id: `tk_${Date.now()}`,
+          protocolo: `CHV-${String(Date.now()).slice(-6)}`,
+          nome: String(t.nome).trim(),
+          cpf: String(t.cpf).trim(),
+          rg: String(t.rg || '').trim(),
+          telefone: String(t.telefone || '').trim(),
+          codigoImovel: String(t.codigoImovel || '').trim().toUpperCase(),
+          tituloImovel: String(t.tituloImovel || '').trim(),
+          dataRetirada: String(t.dataRetirada || signedAt.split('T')[0]),
+          signatureDataUrl: String(t.signatureDataUrl || ''),
+          signedAt
+        };
+
+        const current = await readTerms();
+        const updated = [record, ...current].slice(0, 200);
+        if (isSupabaseConfigured()) {
+          await writeJsonToSupabase('key-terms', { version: 1, updatedAt: signedAt, terms: updated });
+
+          // Avisa automaticamente no Chat Interno que o cliente assinou o termo e vai buscar a chave
+          try {
+            const chatParsed = await readJsonFromSupabase('internal-chat').catch(() => null);
+            const chatList = Array.isArray(chatParsed)
+              ? chatParsed
+              : (Array.isArray(chatParsed?.messages) ? chatParsed.messages : []);
+            const propLabel = record.codigoImovel ? ` do imóvel ${record.codigoImovel}` : '';
+            const chatMsg = {
+              id: `ic_term_${Date.now()}`,
+              channelId: 'geral',
+              senderEmail: 'agente@araujoimoveiscaratinga.com.br',
+              senderName: 'Agente ARAÚJO',
+              senderColor: '#10b981',
+              recipientEmail: '',
+              text: `✅ Termo de Chave ASSINADO (${record.protocolo}): ${record.nome} (CPF ${record.cpf}${record.telefone ? ` • ${record.telefone}` : ''}) assinou o termo${propLabel} e vai buscar a chave na imobiliária.`,
+              createdAt: signedAt
+            };
+            await writeJsonToSupabase('internal-chat', {
+              version: 1,
+              updatedAt: signedAt,
+              messages: [...chatList, chatMsg].slice(-300)
+            });
+          } catch (chatErr) {
+            console.warn('Falha ao avisar chat interno sobre termo assinado:', chatErr.message);
+          }
+        }
+        return res.status(200).json({ success: true, term: record });
+      }
+
+      return res.status(405).json({ error: 'Method not allowed' });
+    } catch (termErr) {
+      console.error('Key terms API error:', termErr);
+      return res.status(503).json({ error: termErr.message || 'Erro ao salvar termo assinado.' });
+    }
+  }
+
   // Sub-recurso consolidado: Chat Interno da Equipe (?type=internal_chat)
   if (req.query?.type === 'internal_chat' || req.body?.resource === 'internal_chat') {
     try {

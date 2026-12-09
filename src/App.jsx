@@ -16,6 +16,7 @@ import FichaVisitaTecnica from './components/FichaVisitaTecnica';
 import FichaPublicaCliente from './components/FichaPublicaCliente';
 import DemandaLocacao from './components/DemandaLocacao';
 import PaginaPublicaDemandaLocacao from './components/PaginaPublicaDemandaLocacao';
+import TermoRetiradaChavePublico from './components/TermoRetiradaChavePublico';
 import ConfiguracoesSite from './components/ConfiguracoesSite';
 import Financeiro from './components/Financeiro';
 import { Sparkles, Eye, X, ShieldCheck, ChevronRight } from 'lucide-react';
@@ -49,6 +50,17 @@ export default function App() {
       return next;
     });
   };
+
+  // Check for public Key Pickup Term with digital signature (?termo-chaves=1)
+  const isTermoChavesPublico = typeof window !== 'undefined' && (
+    window.location.pathname.includes('/termo-chaves') ||
+    window.location.search.includes('termo-chaves') ||
+    window.location.hash.includes('termo-chaves')
+  );
+
+  if (isTermoChavesPublico) {
+    return <TermoRetiradaChavePublico />;
+  }
 
   // Check for public demand capture link (e.g. /demanda-de-locacao or ?demanda)
   const isDemandaPublica = typeof window !== 'undefined' && (

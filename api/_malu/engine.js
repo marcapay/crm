@@ -186,11 +186,21 @@ async function notifyInternalChatKeyPickup({ conv, matchedKeyProp, contactName, 
   }
 }
 
-function buildKeyPickupTermMessage(matchedKeyProp, address, hours) {
-  const propText = matchedKeyProp
-    ? `do imóvel "${matchedKeyProp.title}" (Cód. ${matchedKeyProp.code})`
-    : 'do imóvel solicitado';
-  return `📄 *Termo de Responsabilidade para Retirada de Chaves*\nDeclaro que estou retirando a(s) chave(s) ${propText} na Araújo Imóveis para visitação, comprometendo-me a devolvê-la(s) no mesmo dia e em perfeitas condições.\n\nPara confirmar a assinatura do termo, responda com *DE ACORDO*, seu *nome completo* e *CPF* (ou assine presencialmente na retirada) e pode vir buscar a chave na imobiliária!\n\n📍 *Endereço:* ${address} (atendimento de ${hours}).`;
+function buildKeyPickupTermUrl(config, conv, matchedKeyProp) {
+  const baseUrl = String(config?.crmBaseUrl || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '');
+  const params = new URLSearchParams();
+  params.set('termo-chaves', '1');
+  if (matchedKeyProp?.code) params.set('imovel', matchedKeyProp.code);
+  else if (conv?.extractedProfile?.codigoImovel) params.set('imovel', conv.extractedProfile.codigoImovel);
+  if (matchedKeyProp?.title) params.set('titulo', matchedKeyProp.title);
+  if (conv?.contactName || conv?.extractedProfile?.nome) params.set('cliente', conv.contactName || conv.extractedProfile.nome);
+  if (conv?.phone) params.set('telefone', conv.phone);
+  return `${baseUrl}/?${params.toString()}`;
+}
+
+function buildKeyPickupTermMessage(config, conv, matchedKeyProp) {
+  const termUrl = buildKeyPickupTermUrl(config, conv, matchedKeyProp);
+  return `📄 *Termo para Assinatura Digital (Retirada de Chaves):*\nAcesse o link abaixo para preencher seus dados e assinar digitalmente antes de vir buscar a chave na imobiliária:\n${termUrl}`;
 }
 
 function buildOfficeReplyActions(query, config, conv, matchedKeyProp = null) {
@@ -229,11 +239,11 @@ function buildOfficeReplyActions(query, config, conv, matchedKeyProp = null) {
 
     actions.push({
       type: 'text',
-      text: `${keyIntro}\n\n${buildKeyPickupTermMessage(matchedKeyProp, `${address}, ${reference}`, hours)}`,
+      text: `${keyIntro}\n\n${buildKeyPickupTermMessage(config, conv, matchedKeyProp)}`,
     });
     actions.push({
       type: 'text',
-      text: `Nosso escritório fica na ${address}, ${reference}.\n\nLocalização no Maps: ${mapsUrl}`,
+      text: `📍 Nosso escritório fica na ${address}, ${reference}.\n\nLocalização no Maps: ${mapsUrl}`,
     });
     actions.push({
       type: 'location',
