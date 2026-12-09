@@ -1044,6 +1044,36 @@ export function evaluateCommercialMaturity({ text, conv, intentInfo, profile, ma
   };
 }
 
+// Mapa de proximidade geográfica de bairros de Caratinga - MG
+const CARATINGA_NEARBY_NEIGHBORHOODS = {
+  centro: ['esplanada', 'salatiel', 'santa zita', 'dario grossi', 'nossa senhora aparecida', 'zacarias'],
+  esplanada: ['centro', 'santa zita', 'dario grossi', 'rodoviarios', 'limoeiro'],
+  'santa zita': ['centro', 'esplanada', 'das gracas', 'esperanca', 'belvedere'],
+  salatiel: ['centro', 'dario grossi', 'nossa senhora aparecida', 'santa cruz'],
+  'santa cruz': ['salatiel', 'limoeiro', 'esperanca', 'rodoviarios'],
+  limoeiro: ['esplanada', 'santa cruz', 'rodoviarios', 'zacarias'],
+  'das gracas': ['santa zita', 'belvedere', 'esperanca', 'centro'],
+  esperanca: ['santa zita', 'das gracas', 'santa cruz', 'belvedere'],
+  belvedere: ['das gracas', 'santa zita', 'esperanca'],
+  'dario grossi': ['centro', 'salatiel', 'esplanada', 'nossa senhora aparecida'],
+  'nossa senhora aparecida': ['centro', 'salatiel', 'dario grossi'],
+  rodoviarios: ['esplanada', 'limoeiro', 'santa cruz'],
+  zacarias: ['centro', 'limoeiro', 'esplanada'],
+  'santo antonio': ['centro', 'salatiel', 'santa cruz'],
+  anapolis: ['centro', 'dario grossi', 'esplanada'],
+  'sao joao': ['centro', 'salatiel', 'santa cruz'],
+};
+
+function getNearbyNeighborhoods(bairroNorm) {
+  if (!bairroNorm) return [];
+  for (const [key, list] of Object.entries(CARATINGA_NEARBY_NEIGHBORHOODS)) {
+    if (bairroNorm === key || bairroNorm.includes(key) || key.includes(bairroNorm)) {
+      return list;
+    }
+  }
+  return [];
+}
+
 // 8. Busca de Imóveis Compatíveis no Catálogo Real do CRM
 export function findCompatibleProperties(properties, intent, profile, referencedCode = '') {
   const allProps = (properties || []).filter(Boolean);
@@ -1061,38 +1091,80 @@ export function findCompatibleProperties(properties, intent, profile, referenced
       allProps.find(
         (p) => String(p.code || '').toUpperCase().replace(/^#+/, '') === cleanRef || String(p.id) === referencedCode
       );
-    if (exact) return { exact, compatible: [exact] };
+    if (exact) return { exact, compatible: [exact], locationMatchType: 'exact' };
   }
 
   const targetTx =
     intent === 'aluguel_inquilino' ? 'alugar' : intent === 'compra' ? 'comprar' : null;
-  if (!targetTx) return { exact: null, compatible: [] };
+  if (!targetTx) return { exact: null, compatible: [], locationMatchType: 'none' };
 
-  const scored = available
-    .filter((p) => {
-      const tx = String(p.transaction || '').toLowerCase();
-      if (targetTx === 'alugar') return tx === 'alugar';
-      return tx === 'comprar' || tx === 'lancamento';
-    })
-    .map((p) => {
-      let score = 1;
-      if (profile.tipoImovel && norm(p.type).includes(norm(profile.tipoImovel))) score += 3;
-      if (profile.bairro && norm(p.neighborhood).includes(norm(profile.bairro))) score += 3;
-      if (profile.cidade && norm(p.city).includes(norm(profile.cidade))) score += 1;
-      if (profile.faixaValorNumero && Number(p.price) > 0) {
-        if (Number(p.price) <= profile.faixaValorNumero * 1.15) score += 2;
-        else score -= 2;
+  const txCandidates = available.filter((p) => {
+    const tx = String(p.transaction || '').toLowerCase();
+    if (targetTx === 'alugar') return tx === 'alugar';
+    return tx === 'comprar' || tx === 'lancamento';
+  });
+
+  const scoreItem = (p) => {
+    let score = 1;
+    if (profile.tipoImovel && norm(p.type).includes(norm(profile.tipoImovel))) score += 3;
+    if (profile.cidade && norm(p.city).includes(norm(profile.cidade))) score += 1;
+    if (profile.faixaValorNumero && Number(p.price) > 0) {
+      if (Number(p.price) <= profile.faixaValorNumero * 1.15) score += 2;
+      else score -= 2;
+    }
+    const reqBedrooms = parseInt(String(profile.quartos || '').replace(/\D/g, ''), 10);
+    if (reqBedrooms && Number(p.bedrooms) >= reqBedrooms) score += 1;
+    return score;
+  };
+
+  // Quando o cliente informou um bairro específico:
+  // 1) Se houver imóvel no bairro exato, retorna SOMENTE os desse bairro.
+  // 2) Se não houver no bairro exato, busca apenas nos bairros vizinhos/área aproximada.
+  if (profile.bairro) {
+    const reqBairroNorm = norm(profile.bairro);
+    const exactBairroMatches = txCandidates
+      .filter((p) => {
+        const pBairro = norm(p.neighborhood);
+        return pBairro && (pBairro.includes(reqBairroNorm) || reqBairroNorm.includes(pBairro));
+      })
+      .map((p) => ({ prop: p, score: scoreItem(p) + 4 }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 3)
+      .map((x) => x.prop);
+
+    if (exactBairroMatches.length > 0) {
+      return { exact: null, compatible: exactBairroMatches, locationMatchType: 'exact_bairro' };
+    }
+
+    const nearbyList = getNearbyNeighborhoods(reqBairroNorm);
+    if (nearbyList.length > 0) {
+      const nearbyMatches = txCandidates
+        .filter((p) => {
+          const pBairro = norm(p.neighborhood);
+          return pBairro && nearbyList.some((nb) => pBairro.includes(nb) || nb.includes(pBairro));
+        })
+        .map((p) => ({ prop: p, score: scoreItem(p) + 2 }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, 3)
+        .map((x) => x.prop);
+
+      if (nearbyMatches.length > 0) {
+        return { exact: null, compatible: nearbyMatches, locationMatchType: 'nearby_bairro' };
       }
-      const reqBedrooms = parseInt(String(profile.quartos || '').replace(/\D/g, ''), 10);
-      if (reqBedrooms && Number(p.bedrooms) >= reqBedrooms) score += 1;
-      return { prop: p, score };
-    })
+    }
+
+    // Não encontrou no bairro pedido nem em área próxima
+    return { exact: null, compatible: [], locationMatchType: 'no_bairro_match' };
+  }
+
+  const scored = txCandidates
+    .map((p) => ({ prop: p, score: scoreItem(p) }))
     .filter((x) => x.score >= 1)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3)
     .map((x) => x.prop);
 
-  return { exact: null, compatible: scored };
+  return { exact: null, compatible: scored, locationMatchType: 'general' };
 }
 
 // 9. Resposta Determinística de Alta Qualidade (usada como fallback seguro se OPENAI_API_KEY não estiver no ambiente)
@@ -1223,7 +1295,13 @@ function buildFallbackReply({
       const closing = maturity.shouldOfferSpecialist
         ? `\n\n${offerText}`
         : '\n\nAlguma dessas opções chamou sua atenção ou gostaria de ajustar o bairro, quartos ou faixa de valor?';
-      return `${intro}Consultei nossa carteira atualizada e separei estas opções disponíveis para locação:\n\n${listStr}${closing}`;
+      const hasExactBairro = profile.bairro && compatibleProperties.some((p) => norm(p.neighborhood).includes(norm(profile.bairro)));
+      const header = profile.bairro
+        ? (hasExactBairro
+            ? `Consultei nossa carteira atualizada e separei estas opções disponíveis no bairro ${profile.bairro}:`
+            : `No momento não temos opção exatamente no bairro ${profile.bairro}, mas separei estas opções disponíveis em regiões próximas:`)
+        : 'Consultei nossa carteira atualizada e separei estas opções disponíveis para locação:';
+      return `${intro}${header}\n\n${listStr}${closing}`;
     }
 
     if (demandRegistered) {
@@ -1284,7 +1362,13 @@ function buildFallbackReply({
       const closing = maturity.shouldOfferSpecialist
         ? `\n\n${offerText}`
         : '\n\nGostaria de mais detalhes de alguma dessas opções? Se quiser, pode me dizer também se pretende comprar à vista ou financiado.';
-      return `${intro}Encontrei estas opções disponíveis na nossa carteira:\n\n${listStr}${closing}`;
+      const hasExactBairro = profile.bairro && compatibleProperties.some((p) => norm(p.neighborhood).includes(norm(profile.bairro)));
+      const header = profile.bairro
+        ? (hasExactBairro
+            ? `Encontrei estas opções disponíveis no bairro ${profile.bairro}:`
+            : `No momento não temos opção exatamente no bairro ${profile.bairro}, mas separei estas opções disponíveis em regiões próximas:`)
+        : 'Encontrei estas opções disponíveis na nossa carteira:';
+      return `${intro}${header}\n\n${listStr}${closing}`;
     }
     const missing = [];
     if (!profile.tipoImovel) missing.push('o tipo de imóvel que procura');
@@ -1385,10 +1469,11 @@ async function generateReplyWithLLM({
 
   const systemContent = `${config.behaviorPrompt}
 
-=== FLUIDEZ, ENVIO DE LINKS E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
+=== FLUIDEZ, ENVIO DE LINKS, BAIRRO E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
 - NUNCA repita saudações ("Olá", "Será um prazer ajudar você...") nem perguntas que o cliente já respondeu no histórico.
 - Seja direto, natural e humano: confirme brevemente a resposta recebida e faça apenas a próxima pergunta necessária.
 - SEMPRE que apresentar ou indicar imóveis da carteira ao cliente, envie o Link oficial do imóvel no site (${SITE_URL_BASE}/imoveis/...) em vez de escrever fichas técnicas longas em texto.
+- Quando o cliente escolher um bairro ou localização, envie APENAS imóveis correspondentes àquele bairro. Se não houver disponível no bairro exato, envie apenas opções em bairros próximos/região aproximada e avise que são opções próximas ao local desejado.
 
 === CONHECIMENTO AUTORIZADO ===
 ${config.knowledgeText}
