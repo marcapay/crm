@@ -1226,7 +1226,7 @@ function buildFallbackReply({
       deferredSlots: conv.deferredSlots || [],
     });
     if (nextStep) {
-      const priorBotReplies = (conv.messages || []).filter((m) => m && m.from === 'bot').length;
+      const priorBotReplies = (conv.messages || []).filter((m) => m && m.sender === 'malu').length;
       const priorAskedCount = Array.isArray(conv.askedSlots) ? conv.askedSlots.length : 0;
       recordAskedSlot(conv, nextStep.slot);
       if (priorBotReplies === 0 && priorAskedCount === 0) {
@@ -1251,7 +1251,7 @@ function buildFallbackReply({
     const ask = !profile.tipoImovel || !profile.bairro
       ? 'qual é o tipo do imóvel e em qual bairro/cidade ele fica'
       : 'as principais características (quartos, garagem) e se já tem um valor mensal pretendido';
-    const priorBotReplies = (conv.messages || []).filter((m) => m && m.from === 'bot').length;
+    const priorBotReplies = (conv.messages || []).filter((m) => m && m.sender === 'malu').length;
     if (priorBotReplies > 0) {
       return `${intro}Anotado! Para eu completar o pré-cadastro do seu imóvel, poderia me informar ${ask}?`;
     }
@@ -1298,7 +1298,7 @@ function buildFallbackReply({
     } else if (!profile.tipoImovel) {
       ask = 'qual é o tipo do imóvel e as características principais';
     }
-    const priorBotReplies = (conv.messages || []).filter((m) => m && m.from === 'bot').length;
+    const priorBotReplies = (conv.messages || []).filter((m) => m && m.sender === 'malu').length;
     if (priorBotReplies > 0) {
       return `${intro}Perfeito! Para eu completar os dados do seu imóvel para venda, pode me dizer ${ask}?`;
     }
@@ -1349,21 +1349,37 @@ async function generateReplyWithLLM({
       ? 'SIM (chave está na imobiliária)'
       : 'NÃO (a chave NÃO está na imobiliária)';
 
+  const formatGarage = (p) => {
+    const carros = Number(p.vagasCarro) || 0;
+    const motos = Number(p.vagasMoto) || 0;
+    if (p.vagasCarro !== undefined || p.vagasMoto !== undefined) {
+      const parts = [];
+      if (carros > 0) parts.push(`${carros} carro(s)`);
+      if (motos > 0) parts.push(`${motos} moto(s)`);
+      return parts.length > 0 ? parts.join(' + ') : 'Sem garagem';
+    }
+    return `${p.parkingSpots || 0} vaga(s)`;
+  };
+
   const catalogSnippet =
     compatibleProperties.length > 0
       ? compatibleProperties
           .map(
             (p) =>
-              `- [${p.code}] ${p.title} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Local: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Vagas: ${p.parkingSpots || 0} | Área: ${p.area || 0}m² | Status: ${p.status} | Chave na imobiliária: ${formatKeyStatus(p)}`
+              `- [${p.code}] ${p.title} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Local: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Garagem: ${formatGarage(p)} | Área: ${p.area || 0}m² | Status: ${p.status} | Chave na imobiliária: ${formatKeyStatus(p)}`
           )
           .join('\n')
       : 'Nenhum imóvel compatível encontrado no catálogo com os filtros atuais.';
 
   const exactSnippet = exactProperty
-    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Vagas: ${exactProperty.parkingSpots || 0} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}\n- Chave na imobiliária: ${formatKeyStatus(exactProperty)}`
+    ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Garagem: ${formatGarage(exactProperty)} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}\n- Chave na imobiliária: ${formatKeyStatus(exactProperty)}`
     : 'Nenhum imóvel específico referenciado ainda.';
 
   const systemContent = `${config.behaviorPrompt}
+
+=== FLUIDEZ E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
+- NUNCA repita saudações ("Olá", "Será um prazer ajudar você...") nem perguntas que o cliente já respondeu no histórico.
+- Seja direto, natural e humano: confirme brevemente a resposta recebida e faça apenas a próxima pergunta necessária.
 
 === CONHECIMENTO AUTORIZADO ===
 ${config.knowledgeText}
