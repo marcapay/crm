@@ -907,11 +907,11 @@ export default function Conversas() {
                         color: isPaused ? '#fbbf24' : '#34d399',
                       }}
                       title={isPaused
-                        ? `Atendimento humano ativo (${handoff?.assumedBy || 'Corretor'}). Clique para reativar a Malu.`
-                        : 'Malu ativa nesta conversa. Clique para assumir o atendimento humano e pausar a Malu.'}
+                        ? `Atendimento humano ativo (${handoff?.assumedBy || 'Corretor'}). Clique para reativar o ARAÚJO.`
+                        : 'ARAÚJO ativo nesta conversa. Clique para assumir o atendimento humano e pausar o ARAÚJO.'}
                     >
                       <span className="chat-header-btn-text">
-                        {isPaused ? `Reativar Malu (${handoff?.assumedBy || 'Humano'})` : 'Assumir (Pausar Malu)'}
+                        {isPaused ? `Reativar ARAÚJO (${handoff?.assumedBy || 'Humano'})` : 'Assumir (Pausar ARAÚJO)'}
                       </span>
                     </button>
                   );
