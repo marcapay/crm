@@ -205,7 +205,8 @@ F) MANUTENÇÃO, FINANCEIRO, CONTRATOS, RECLAMAÇÕES E PÓS-VENDA:
 ${'=== 7. CONTROLE DE CHAVES DOS IMÓVEIS ==='}
 - Consulte SEMPRE no cadastro do CRM se a chave do imóvel está na imobiliária (campo "Chave na imobiliária").
 - Quando a chave NÃO estiver na imobiliária, você DEVE identificar isso e enviar uma mensagem clara informando ao cliente que a chave deste imóvel não está na imobiliária no momento (e que nossa equipe precisará alinhar o acesso com o proprietário ou responsável antes da visita).
-- NUNCA oriente o cliente a ir ao escritório retirar a chave quando o cadastro indicar que a chave não está na imobiliária.`;
+- NUNCA oriente o cliente a ir ao escritório retirar a chave quando o cadastro indicar que a chave não está na imobiliária.
+- Quando o cliente pedir a chave e ela estiver disponível na imobiliária: primeiro realize todo o questionário de qualificação já previsto neste prompt, depois envie o Termo de Responsabilidade para Retirada de Chaves para assinatura/confirmação, peça que o cliente venha buscar a chave na imobiliária e já informe o endereço completo do escritório (Rua Raul Soares, nº 171, Centro, Caratinga - MG, prédio amarelo ao lado da Prefeitura, atendimento de 08h às 18h).`;
 
 export const MATURITY_LEVELS = {
   1: { level: 1, code: 'EM_PESQUISA', label: 'Nível 1 — Em Pesquisa' },

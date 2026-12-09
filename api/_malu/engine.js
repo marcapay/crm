@@ -6,6 +6,7 @@ import {
   MATURITY_LEVELS,
   formatSpecialistNotification,
 } from './prompt.js';
+import { isSupabaseConfigured, readJsonFromSupabase, writeJsonToSupabase } from '../_lib/supabaseStore.js';
 import {
   fetchLivePropertiesFromCloud,
   findKanbanCardByPhone,
@@ -136,6 +137,62 @@ function resolvePropertyForKeyQuery(liveProperties, text, conv) {
   return null;
 }
 
+async function notifyInternalChatKeyPickup({ conv, matchedKeyProp, contactName, phone, dryRun }) {
+  if (dryRun || !isSupabaseConfigured()) return false;
+  if (matchedKeyProp && matchedKeyProp.chaveNaImobiliaria === false) return false;
+
+  const propCode = matchedKeyProp?.code || conv?.extractedProfile?.codigoImovel || '';
+  const dedupKey = `${phone || conv?.phone || 'cliente'}:${propCode || 'geral'}`;
+  if (conv?.keyPickupChatNotifiedForKey === dedupKey) return false;
+
+  try {
+    const parsed = await readJsonFromSupabase('internal-chat').catch(() => null);
+    const current = Array.isArray(parsed)
+      ? parsed
+      : (Array.isArray(parsed?.messages) ? parsed.messages : []);
+
+    const clientLabel =
+      String(conv?.contactName || contactName || conv?.extractedProfile?.nome || '').trim() ||
+      `Cliente (${phone || conv?.phone || 'WhatsApp'})`;
+    const phoneLabel = String(phone || conv?.phone || '').trim();
+    const propLabel = matchedKeyProp
+      ? ` do imóvel "${matchedKeyProp.title}" (Cód. ${matchedKeyProp.code})`
+      : propCode
+        ? ` do imóvel (Cód. ${propCode})`
+        : '';
+
+    const newMsg = {
+      id: `ic_key_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      channelId: 'geral',
+      senderEmail: 'agente@araujoimoveiscaratinga.com.br',
+      senderName: 'Agente ARAÚJO',
+      senderColor: '#f59e0b',
+      recipientEmail: '',
+      text: `🔑 Aviso de Retirada de Chave: o cliente ${clientLabel}${phoneLabel ? ` (${phoneLabel})` : ''} vai buscar a chave${propLabel} na imobiliária. O termo para assinatura e o endereço já foram enviados.`,
+      createdAt: new Date().toISOString(),
+    };
+
+    const trimmed = [...current, newMsg].slice(-300);
+    await writeJsonToSupabase('internal-chat', {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      messages: trimmed,
+    });
+    if (conv) conv.keyPickupChatNotifiedForKey = dedupKey;
+    return true;
+  } catch (err) {
+    console.warn('[MALU KEY PICKUP CHAT] Falha ao notificar chat interno:', err.message);
+    return false;
+  }
+}
+
+function buildKeyPickupTermMessage(matchedKeyProp, address, hours) {
+  const propText = matchedKeyProp
+    ? `do imóvel "${matchedKeyProp.title}" (Cód. ${matchedKeyProp.code})`
+    : 'do imóvel solicitado';
+  return `📄 *Termo de Responsabilidade para Retirada de Chaves*\nDeclaro que estou retirando a(s) chave(s) ${propText} na Araújo Imóveis para visitação, comprometendo-me a devolvê-la(s) no mesmo dia e em perfeitas condições.\n\nPara confirmar a assinatura do termo, responda com *DE ACORDO*, seu *nome completo* e *CPF* (ou assine presencialmente na retirada) e pode vir buscar a chave na imobiliária!\n\n📍 *Endereço:* ${address} (atendimento de ${hours}).`;
+}
+
 function buildOfficeReplyActions(query, config, conv, matchedKeyProp = null) {
   const hours = config.officeHours || '8h às 18h';
   const address = config.officeAddress || 'Rua Raul Soares, nº 171, Centro, Caratinga';
@@ -172,7 +229,7 @@ function buildOfficeReplyActions(query, config, conv, matchedKeyProp = null) {
 
     actions.push({
       type: 'text',
-      text: keyIntro,
+      text: `${keyIntro}\n\n${buildKeyPickupTermMessage(matchedKeyProp, `${address}, ${reference}`, hours)}`,
     });
     actions.push({
       type: 'text',
@@ -1711,6 +1768,9 @@ export async function processMaluTurn({
     }
 
     const replyActions = buildOfficeReplyActions(officeQuery, config, conv, matchedKeyProp);
+    if (officeQuery.keyPickup && !(matchedKeyProp && matchedKeyProp.chaveNaImobiliaria === false)) {
+      await notifyInternalChatKeyPickup({ conv, matchedKeyProp, contactName: conv?.contactName || '', phone, dryRun });
+    }
     const combinedReply = replyActions
       .filter((a) => a.type === 'text')
       .map((a) => a.text)
