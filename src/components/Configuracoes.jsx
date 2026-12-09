@@ -407,7 +407,7 @@ export default function Configuracoes() {
   });
   const [sdrWelcomeMessage, setSdrWelcomeMessage] = useState(() => {
     return localStorage.getItem('crmbase_sdr_welcome') ||
-      'Olá! Seja bem-vindo à Araújo Imóveis! Meu nome é Malu. É um prazer atender você! Como posso ajudar hoje?';
+      'Olá! Seja bem-vindo à Araújo Imóveis! Meu nome é ARAÚJO. É um prazer atender você! Como posso ajudar hoje?';
   });
 
   useEffect(() => {
@@ -2922,7 +2922,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                           Conhecimento Institucional & Regras Comerciais (Araújo Imóveis + Catálogo Vivo do CRM)
                         </label>
                         <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', margin: '0 0 0.5rem 0' }}>
-                          A Malu consulta automaticamente o catálogo atualizado de imóveis do CRM (/api/properties) combinado com este texto autorizado.
+                          O agente ARAÚJO consulta automaticamente o catálogo atualizado de imóveis do CRM (/api/properties) combinado com este texto autorizado.
                         </p>
                         <textarea
                           className="input-field"
@@ -3331,53 +3331,6 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                           Limpar Conversa de Teste
                         </button>
                       </div>
-
-                      {lastSimulationTelemetry && (
-                        <div style={{
-                          padding: '0.75rem 1rem',
-                          borderRadius: '8px',
-                          background: 'rgba(56, 189, 248, 0.08)',
-                          border: '1px solid rgba(56, 189, 248, 0.25)',
-                          fontSize: '0.75rem',
-                          color: 'var(--text-primary)',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.35rem'
-                        }}>
-                          <div style={{ fontWeight: '700', color: 'var(--accent-cyan)' }}>
-                            Diagnóstico da Simulação Malu (Modo Seguro — Sem envio real de WhatsApp)
-                          </div>
-                          <div>
-                            <strong>Intenção:</strong> {lastSimulationTelemetry.intent?.demandLabel || '—'} ·{' '}
-                            <strong>Kanban:</strong> {lastSimulationTelemetry.kanbanUpdate?.pipelineName} → {lastSimulationTelemetry.kanbanUpdate?.columnName} ·{' '}
-                            <strong>Filtro Comercial:</strong> {lastSimulationTelemetry.maturity?.label || '—'}
-                          </div>
-                          {Array.isArray(lastSimulationTelemetry.compatibleProperties) && lastSimulationTelemetry.compatibleProperties.length > 0 && (
-                            <div>
-                              <strong>Imóveis consultados no CRM:</strong>{' '}
-                              {lastSimulationTelemetry.compatibleProperties.map(p => `${p.code} (${p.neighborhood})`).join(', ')}
-                            </div>
-                          )}
-                          {lastSimulationTelemetry.demandRegistered && (
-                            <div style={{ color: '#a855f7' }}>
-                              <strong>Demanda de Locação:</strong> Registrada automaticamente (sem imóvel compatível na carteira).
-                            </div>
-                          )}
-                          {lastSimulationTelemetry.specialistNotificationPreview && (
-                            <pre style={{
-                              margin: '0.35rem 0 0 0',
-                              padding: '0.5rem',
-                              borderRadius: '6px',
-                              background: 'var(--bg-tertiary)',
-                              whiteSpace: 'pre-wrap',
-                              fontSize: '0.7rem',
-                              border: '1px dashed var(--glass-border)'
-                            }}>
-                              {lastSimulationTelemetry.specialistNotificationPreview.message}
-                            </pre>
-                          )}
-                        </div>
-                      )}
 
                       <div style={{
                         flex: 1,
