@@ -3307,7 +3307,7 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '1rem',
-                      minHeight: '450px'
+                      minHeight: '640px'
                     }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <div>
@@ -3339,8 +3339,8 @@ Seu cadastro foi realizado com sucesso e seu acesso ao sistema *${clientName}* e
                         border: '1px solid var(--glass-border)',
                         padding: '1rem',
                         overflowY: 'auto',
-                        maxHeight: '300px',
-                        minHeight: '280px',
+                        maxHeight: '500px',
+                        minHeight: '460px',
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '0.75rem'
