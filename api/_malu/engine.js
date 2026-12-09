@@ -123,7 +123,7 @@ function resolvePropertyForKeyQuery(liveProperties, text, conv) {
   }
 
   // Fallback por bairro + tipo mencionados na pergunta sobre a chave (ex: "chave do apartamento no Centro")
-  const extracted = extractProfileFromText(text, {});
+  const extracted = extractProfileFromText(text, {}, list);
   if (extracted.bairro) {
     const matches = list.filter((p) => {
       const bairroOk = norm(p.neighborhood).includes(norm(extracted.bairro));
@@ -736,8 +736,8 @@ function mentionedSawOnSite(text) {
   return /(vi no site|v[iu] no site|no site de voces|anuncio no site|anuncio do site|no site|vi um imovel|vi uma casa|vi um apartamento)/.test(t);
 }
 
-// 5. Extração de atributos imobiliários da mensagem (tolerante a erros de digitação, sem sobrescrever o que já existe)
-export function extractProfileFromText(text, currentProfile = {}) {
+// 5. Extração de atributos imobiliários da mensagem (tolerante a erros de digitação, lê dinamicamente todos os bairros/cidades reais do CRM)
+export function extractProfileFromText(text, currentProfile = {}, properties = []) {
   const t = norm(text);
   const next = { ...currentProfile };
 
@@ -772,21 +772,63 @@ export function extractProfileFromText(text, currentProfile = {}) {
     }
   }
 
+  // 1. Reconhecimento dinâmico de TODOS os bairros e cidades reais cadastrados nos imóveis do CRM
+  const crmNeighborhoods = Array.from(
+    new Map(
+      (properties || [])
+        .map((p) => String(p?.neighborhood || p?.bairro || '').trim())
+        .filter((b) => b.length >= 3)
+        .map((b) => [norm(b), b])
+    ).entries()
+  ).sort((a, b) => b[0].length - a[0].length);
+
+  for (const [bNorm, bOrig] of crmNeighborhoods) {
+    if (bNorm && t.includes(bNorm)) {
+      next.bairro = bOrig;
+      break;
+    }
+  }
+
+  const crmCities = Array.from(
+    new Map(
+      (properties || [])
+        .map((p) => String(p?.city || p?.cidade || '').trim())
+        .filter((c) => c.length >= 3)
+        .map((c) => [norm(c), c])
+    ).entries()
+  ).sort((a, b) => b[0].length - a[0].length);
+
+  for (const [cNorm, cOrig] of crmCities) {
+    if (cNorm && t.includes(cNorm)) {
+      next.cidade = cOrig;
+      break;
+    }
+  }
+
   const bairros = [
     { rx: /\b(centro|sentro)\b/, val: 'Centro' },
     { rx: /esplanada|esplanda|esplnada/, val: 'Esplanada' },
     { rx: /santa zita|sta zita/, val: 'Santa Zita' },
+    { rx: /salatiel|salatil|saladino/, val: 'Salatiel' },
     { rx: /limoeiro|limoero/, val: 'Limoeiro' },
     { rx: /das gracas|gracas/, val: 'Das Graças' },
     { rx: /belvedere|belveder/, val: 'Belvedere' },
-    { rx: /saladino/, val: 'Saladino' },
     { rx: /nossa senhora aparecida|aparecida/, val: 'Nossa Senhora Aparecida' },
     { rx: /santa cruz/, val: 'Santa Cruz' },
+    { rx: /dario grossi/, val: 'Dário Grossi' },
+    { rx: /rodoviarios?/, val: 'Rodoviários' },
     { rx: /zacarias/, val: 'Zacarias' },
     { rx: /anapolis/, val: 'Anápolis' },
     { rx: /santo antonio/, val: 'Santo Antônio' },
     { rx: /esperanca/, val: 'Esperança' },
     { rx: /portelinha/, val: 'Portelinha' },
+    { rx: /sao joao/, val: 'São João' },
+    { rx: /santa efigenia/, val: 'Santa Efigênia' },
+    { rx: /floresta/, val: 'Floresta' },
+    { rx: /doutor eduardo|dr eduardo/, val: 'Doutor Eduardo' },
+    { rx: /vale do sol/, val: 'Vale do Sol' },
+    { rx: /morada do lago/, val: 'Morada do Lago' },
+    { rx: /santa luzia/, val: 'Santa Luzia' },
   ];
   for (const b of bairros) {
     if (b.rx.test(t)) {
@@ -1429,6 +1471,7 @@ async function generateReplyWithLLM({
   profile,
   exactProperty,
   compatibleProperties,
+  allProperties = [],
   demandRegistered,
 }) {
   const apiKey = (process.env.OPENAI_API_KEY || '').trim();
@@ -1467,7 +1510,27 @@ async function generateReplyWithLLM({
     ? `IMÓVEL ESPECÍFICO DE INTERESSE DO CLIENTE:\n- Código: ${exactProperty.code}\n- Link: ${getPropertySiteUrl(exactProperty)}\n- Título: ${exactProperty.title}\n- Tipo: ${exactProperty.type}\n- Finalidade: ${exactProperty.transaction}\n- Local: ${exactProperty.neighborhood}, ${exactProperty.city}\n- Valor: ${formatBRL(exactProperty.price)}\n- Quartos: ${exactProperty.bedrooms || 0} | Banheiros: ${exactProperty.bathrooms || 0} | Garagem: ${formatGarage(exactProperty)} | Área: ${exactProperty.area || 0}m²\n- Status: ${exactProperty.status}\n- Chave na imobiliária: ${formatKeyStatus(exactProperty)}`
     : 'Nenhum imóvel específico referenciado ainda.';
 
+  const fullCatalogList = (allProperties || [])
+    .filter((p) => {
+      const st = norm(p?.status || 'Disponível');
+      return st === 'disponivel' || st.startsWith('disponivel');
+    })
+    .slice(0, 40);
+
+  const fullCatalogSnippet =
+    fullCatalogList.length > 0
+      ? fullCatalogList
+          .map(
+            (p) =>
+              `- [${p.code}] ${p.title} | Link: ${getPropertySiteUrl(p)} | Tipo: ${p.type} | Finalidade: ${p.transaction} | Bairro: ${p.neighborhood}, ${p.city} | Valor: ${formatBRL(p.price)} | Quartos: ${p.bedrooms || 0} | Garagem: ${formatGarage(p)} | Chave: ${formatKeyStatus(p)}`
+          )
+          .join('\n')
+      : 'Nenhum imóvel disponível cadastrado no momento.';
+
   const systemContent = `${config.behaviorPrompt}
+
+=== CARTEIRA COMPLETA DE IMÓVEIS DISPONÍVEIS NO CRM ===
+${fullCatalogSnippet}
 
 === FLUIDEZ, ENVIO DE LINKS, BAIRRO E ANTI-REPETIÇÃO (OBRIGATÓRIO) ===
 - NUNCA repita saudações ("Olá", "Será um prazer ajudar você...") nem perguntas que o cliente já respondeu no histórico.
@@ -2139,6 +2202,9 @@ export async function processMaluTurn({
     conv.extractedProfile?.codigoImovel ||
     '';
   const prevCode = conv.extractedProfile?.codigoImovel || '';
+  // 2. Consultar base de imóveis ao vivo no CRM (antes da extração para reconhecer dinamicamente todos os bairros reais cadastrados)
+  const liveProperties = await fetchLivePropertiesFromCloud();
+
   const mergedProfile = extractProfileFromText(text, {
     ...conv.extractedProfile,
     ...(conv.siteContext
@@ -2151,10 +2217,7 @@ export async function processMaluTurn({
           linkImovel: conv.siteContext.linkImovel || conv.extractedProfile.linkImovel,
         }
       : {}),
-  });
-
-  // 2. Consultar base de imóveis ao vivo no CRM
-  const liveProperties = await fetchLivePropertiesFromCloud();
+  }, liveProperties);
 
   // Primeiro tenta localizar imóvel exato por código ou ID do link
   let { exact: exactProperty, compatible: compatibleProperties } = findCompatibleProperties(
@@ -2360,6 +2423,7 @@ export async function processMaluTurn({
       profile: mergedProfile,
       exactProperty,
       compatibleProperties,
+      allProperties: liveProperties,
       demandRegistered,
     });
   }
