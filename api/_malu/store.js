@@ -6,6 +6,7 @@ import {
   MALU_DEFAULT_ROUTING_RULES,
   MALU_DEFAULT_SPECIALIST_OFFER,
 } from './prompt.js';
+import { isSupabaseConfigured, readJsonFromSupabase, writeJsonToSupabase } from '../_lib/supabaseStore.js';
 
 const BUCKET_ID = process.env.KV_BUCKET_ID || 'araujo_imoveis_crm_users_v2';
 const MALU_STORE_PTR_KEY = 'araujo_malu_store_ptr_v1';
@@ -56,6 +57,10 @@ export async function saveMaluConfigDirect(config) {
       isDefault: false,
       updatedAt: config.updatedAt || new Date().toISOString(),
     };
+    if (isSupabaseConfigured()) {
+      await writeJsonToSupabase('malu-config', payload);
+      return true;
+    }
     const rawUrl = await uploadJsonToDpaste(payload);
     if (!rawUrl) return false;
     return await updateKvPointer(MALU_CONFIG_PTR_KEY, rawUrl);
@@ -67,6 +72,14 @@ export async function saveMaluConfigDirect(config) {
 
 export async function loadMaluConfigDirect() {
   if (isMemoryOnlyMode()) return null;
+  if (isSupabaseConfigured()) {
+    try {
+      const parsed = await readJsonFromSupabase('malu-config');
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch (sbErr) {
+      console.warn('[MALU STORE] loadMaluConfigDirect Supabase error:', sbErr.message);
+    }
+  }
   try {
     const ptrRes = await fetch(
       `https://keyvalue.immanuel.co/api/KeyVal/GetValue/${BUCKET_ID}/${MALU_CONFIG_PTR_KEY}`,
@@ -226,6 +239,37 @@ export async function loadMaluStore({ forceRefresh = false } = {}) {
   let pointerFound = false;
   let pointerExpired = false;
 
+  // 0. Primário oficial: Supabase Storage (sem 503, preserva memória e histórico da conversa 100%)
+  if (isSupabaseConfigured()) {
+    try {
+      const parsed = await readJsonFromSupabase('malu-store');
+      if (parsed && typeof parsed === 'object') {
+        memoryStore = mergeDirectConfig(
+          {
+            ...createEmptyStore(),
+            ...parsed,
+            _isTransientFallback: false,
+            config: {
+              ...getDefaultMaluConfig(),
+              ...(parsed.config || {}),
+              isDefault: false,
+            },
+          },
+          await directConfigPromise
+        );
+        return memoryStore;
+      }
+      // Arquivo ainda não existe no Supabase (primeiro uso): permite inicialização limpa
+      const fallbackOrEmpty = memoryStore && !memoryStore._isTransientFallback ? memoryStore : createEmptyStore();
+      fallbackOrEmpty._isTransientFallback = false;
+      mergeDirectConfig(fallbackOrEmpty, await directConfigPromise);
+      memoryStore = fallbackOrEmpty;
+      return memoryStore;
+    } catch (sbErr) {
+      console.warn('[MALU STORE] loadMaluStore Supabase error:', sbErr.message);
+    }
+  }
+
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
       const ptrRes = await fetch(
@@ -335,6 +379,10 @@ export async function saveMaluStore(store, { force = false } = {}) {
   }
 
   try {
+    if (isSupabaseConfigured()) {
+      await writeJsonToSupabase('malu-store', store);
+      return store;
+    }
     const rawUrl = await uploadJsonToDpaste(store);
     if (rawUrl) {
       await updateKvPointer(MALU_STORE_PTR_KEY, rawUrl);

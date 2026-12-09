@@ -1226,8 +1226,15 @@ function buildFallbackReply({
       deferredSlots: conv.deferredSlots || [],
     });
     if (nextStep) {
+      const priorBotReplies = (conv.messages || []).filter((m) => m && m.from === 'bot').length;
+      const priorAskedCount = Array.isArray(conv.askedSlots) ? conv.askedSlots.length : 0;
       recordAskedSlot(conv, nextStep.slot);
-      return `${intro}Será um prazer ajudar você a encontrar o imóvel ideal para alugar! ${nextStep.question}`;
+      if (priorBotReplies === 0 && priorAskedCount === 0) {
+        return `${intro}Será um prazer ajudar você a encontrar o imóvel ideal para alugar! ${nextStep.question}`;
+      }
+      const acks = ['Perfeito!', 'Anotado!', 'Ótimo!', 'Entendido!'];
+      const ack = acks[(priorAskedCount + priorBotReplies) % acks.length];
+      return `${intro}${ack} ${nextStep.question}`;
     }
     const marcelo = config.destinations?.comercial || DEFAULT_MARCELO_CONTACT;
     return formatDirectContactMessage(
@@ -1244,6 +1251,10 @@ function buildFallbackReply({
     const ask = !profile.tipoImovel || !profile.bairro
       ? 'qual é o tipo do imóvel e em qual bairro/cidade ele fica'
       : 'as principais características (quartos, garagem) e se já tem um valor mensal pretendido';
+    const priorBotReplies = (conv.messages || []).filter((m) => m && m.from === 'bot').length;
+    if (priorBotReplies > 0) {
+      return `${intro}Anotado! Para eu completar o pré-cadastro do seu imóvel, poderia me informar ${ask}?`;
+    }
     return `${intro}Que ótimo! A Araújo Imóveis cuida da locação e administração com toda segurança. Para adiantar seu atendimento, poderia me informar ${ask}?`;
   }
 
@@ -1286,6 +1297,10 @@ function buildFallbackReply({
       ask = `em qual bairro/cidade esse ${profile.tipoImovel.toLowerCase()} está localizado e se você já tem um valor pretendido`;
     } else if (!profile.tipoImovel) {
       ask = 'qual é o tipo do imóvel e as características principais';
+    }
+    const priorBotReplies = (conv.messages || []).filter((m) => m && m.from === 'bot').length;
+    if (priorBotReplies > 0) {
+      return `${intro}Perfeito! Para eu completar os dados do seu imóvel para venda, pode me dizer ${ask}?`;
     }
     return `${intro}Será um prazer ajudar na venda do seu imóvel! Não precisa enviar documentos agora. Para começarmos, pode me dizer ${ask}?`;
   }
