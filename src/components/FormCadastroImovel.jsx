@@ -984,11 +984,45 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
         : (formData.coverImage || cleanFotos[0] || mainPhoto);
     const resolvedCoverUpdatedAt = formData.coverUpdatedAt || new Date().toISOString();
 
+    // Preserva ou sobe a versão LIMPA (sem marca d'água) da foto de capa para uso nos Banners do Site
+    let resolvedCleanCoverImage =
+      imovelToEdit?.cleanCoverImage ||
+      imovelToEdit?.details?.cleanCoverImage ||
+      '';
+    const rawCoverSource =
+      (resolvedCoverIndex !== null && Array.isArray(formData.fotos) ? formData.fotos[resolvedCoverIndex] : null) ||
+      formData.coverImage ||
+      (Array.isArray(formData.fotos) ? formData.fotos[0] : null);
+    if (typeof rawCoverSource === 'string' && rawOriginalsMapRef.current.has(rawCoverSource)) {
+      const unwatermarkedDataUrl = rawOriginalsMapRef.current.get(rawCoverSource);
+      if (typeof unwatermarkedDataUrl === 'string' && unwatermarkedDataUrl.startsWith('data:image/')) {
+        try {
+          const compressedClean = await compressImageForStorage(unwatermarkedDataUrl, 1600, 0.85);
+          const cleanUpRes = await fetch('/api/upload-image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: compressedClean })
+          });
+          if (cleanUpRes.ok) {
+            const cleanUpJson = await cleanUpRes.json();
+            if (cleanUpJson?.url && (cleanUpJson.url.startsWith('http://') || cleanUpJson.url.startsWith('https://'))) {
+              resolvedCleanCoverImage = cleanUpJson.url;
+            }
+          }
+        } catch (cleanUpErr) {
+          console.warn('Falha ao subir versão limpa da capa para banner:', cleanUpErr);
+        }
+      }
+    } else if (typeof resolvedCoverImage === 'string' && resolvedCoverImage.includes('/imoveis-wm/')) {
+      resolvedCleanCoverImage = resolvedCoverImage.replace('/imoveis-wm/', '/imoveis/');
+    }
+
     // Detalhes higienizados sem duplicação de dados brutos
     const cleanDetails = {
       ...formData,
       fotos: cleanFotos.slice(0, 4),
       coverImage: resolvedCoverImage,
+      cleanCoverImage: resolvedCleanCoverImage,
       coverPhotoIndex: resolvedCoverIndex,
       coverUpdatedAt: resolvedCoverUpdatedAt
     };
@@ -1008,6 +1042,7 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       shortAddress: `${cleanNeighborhood}, ${cleanCity}`,
       photo: resolvedCoverImage || mainPhoto,
       coverImage: resolvedCoverImage,
+      cleanCoverImage: resolvedCleanCoverImage,
       coverPhotoIndex: resolvedCoverIndex,
       coverUpdatedAt: resolvedCoverUpdatedAt,
       status: (Array.isArray(formData.statusComerciais) && formData.statusComerciais.length > 0 ? formData.statusComerciais.join(' • ') : (formData.statusComercial || formData.status || 'Disponível')),

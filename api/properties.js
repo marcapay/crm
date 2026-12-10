@@ -286,6 +286,10 @@ async function sanitizeProperty(prop) {
     features: Array.isArray(prop.features) ? prop.features : [],
     images: cleanImages,
     coverImage,
+    cleanCoverImage:
+      (typeof prop.cleanCoverImage === 'string' && prop.cleanCoverImage.trim()) ||
+      (typeof prop.details?.cleanCoverImage === 'string' && prop.details.cleanCoverImage.trim()) ||
+      (coverImage.includes('/imoveis-wm/') ? coverImage.replace('/imoveis-wm/', '/imoveis/') : ''),
     coverPhotoIndex,
     coverUpdatedAt,
     featured: prop.featured !== undefined ? Boolean(prop.featured) : true,

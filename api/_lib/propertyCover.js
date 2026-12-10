@@ -146,11 +146,26 @@ export function findPropertyForBanner(banner, properties = []) {
  * - Title, price, category, and CTA link correspond to the exact same property
  * - Non-property banners (e.g. curated news) are returned untouched
  */
+function stripWatermarkPath(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (trimmed.includes('/imoveis-wm/')) {
+    return trimmed.replace('/imoveis-wm/', '/imoveis/');
+  }
+  return trimmed;
+}
+
 export function resolveBannerWithLiveProperty(banner, properties = []) {
   if (!banner || typeof banner !== 'object') return banner;
 
   const matchedProp = findPropertyForBanner(banner, properties);
-  if (!matchedProp) return banner;
+  if (!matchedProp) {
+    return {
+      ...banner,
+      imageUrl: stripWatermarkPath(banner.imageUrl || '')
+    };
+  }
 
   const cover = resolvePropertyCover(matchedProp);
   const propTx = String(matchedProp.transaction || '').toLowerCase();
@@ -177,12 +192,28 @@ export function resolveBannerWithLiveProperty(banner, properties = []) {
     resolvedCategory = 'vendas';
   }
 
+  // Para banners, sempre prioriza a foto LIMPA (sem marca d'água):
+  // 1) Se o usuário subiu uma foto específica no Estúdio Araújo (customBannerImage), mantém ela
+  // 2) Se o imóvel possui cleanCoverImage (salva sem marca d'água), usa ela
+  // 3) Se a capa for de /imoveis-wm/, troca automaticamente para /imoveis/ (original limpa)
+  const cleanPropCover =
+    (typeof matchedProp.cleanCoverImage === 'string' && matchedProp.cleanCoverImage.trim()) ||
+    (typeof matchedProp.details?.cleanCoverImage === 'string' && matchedProp.details.cleanCoverImage.trim()) ||
+    '';
+
+  const resolvedBannerImage = banner.customBannerImage && banner.imageUrl
+    ? stripWatermarkPath(banner.imageUrl)
+    : cleanPropCover
+      ? withCacheVersion(stripCacheParam(cleanPropCover), cover.coverUpdatedAt || matchedProp.updatedAt || '')
+      : stripWatermarkPath(cover.versionedCoverImage || banner.imageUrl || '');
+
   return {
     ...banner,
     propertyId: propId,
     propertyCode: propCode,
-    imageUrl: cover.versionedCoverImage || banner.imageUrl,
+    imageUrl: resolvedBannerImage,
     coverImage: cover.coverImage || stripCacheParam(banner.imageUrl || ''),
+    cleanCoverImage: cleanPropCover || '',
     coverPhotoIndex: cover.coverPhotoIndex,
     coverUpdatedAt: cover.coverUpdatedAt || banner.updatedAt || '',
     category: resolvedCategory,

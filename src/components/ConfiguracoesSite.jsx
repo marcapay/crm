@@ -510,8 +510,8 @@ export default function ConfiguracoesSite() {
 
       const data = await res.json();
       if (res.ok && data.url) {
-        setBannerForm(prev => ({ ...prev, imageUrl: data.url }));
-        setSuccessMsg('✅ Foto enviada com sucesso e aplicada ao fundo do banner!');
+        setBannerForm(prev => ({ ...prev, imageUrl: data.url, customBannerImage: true }));
+        setSuccessMsg('✅ Foto limpa (sem marca d\'água) enviada e aplicada ao banner!');
         setTimeout(() => setSuccessMsg(''), 4000);
       } else {
         setErrorMsg(data.error || 'Não foi possível hospedar a imagem. Tente novamente.');
@@ -549,6 +549,9 @@ export default function ConfiguracoesSite() {
               fontSize: currentPos.fontSize || 'medio',
               overlayOpacity: currentPos.overlayOpacity ?? 45,
               imageUrl: currentPos.imageUrl || prev.imageUrl,
+              imageFit: currentPos.imageFit || 'cover',
+              imagePosition: currentPos.imagePosition || 'center',
+              customBannerImage: Boolean(currentPos.customBannerImage),
               showPrice: currentPos.showPrice ?? false,
               price: currentPos.price || 0,
               propertyCode: currentPos.propertyCode || ''
@@ -620,14 +623,19 @@ export default function ConfiguracoesSite() {
     });
   };
 
-  // Selecionar imóvel da carteira (sempre usa a foto marcada como "Capa")
+  // Selecionar imóvel da carteira (sempre usa a foto LIMPA sem marca d'água para o banner)
   const handleSelectProperty = (prop) => {
     setSelectedProperty(prop);
-    const coverImg =
+    const rawCover =
+      prop.cleanCoverImage ||
+      prop.details?.cleanCoverImage ||
       prop.coverImage ||
       (Number.isInteger(prop.coverPhotoIndex) && Array.isArray(prop.images) ? prop.images[prop.coverPhotoIndex] : '') ||
       (prop.images && prop.images[0]) ||
       'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?q=80&w=1200&auto=format&fit=crop';
+    const coverImg = typeof rawCover === 'string' && rawCover.includes('/imoveis-wm/')
+      ? rawCover.replace('/imoveis-wm/', '/imoveis/')
+      : rawCover;
     const propId = prop.id || `imovel-${(prop.code || '').toLowerCase()}`;
     
     setBannerForm(prev => ({
@@ -639,6 +647,7 @@ export default function ConfiguracoesSite() {
       ctaText: 'Ver Detalhes do Imóvel',
       ctaLink: `/imoveis/${propId}`,
       imageUrl: coverImg,
+      customBannerImage: false,
       showPrice: true,
       price: prop.price || 0,
       propertyId: propId,
@@ -2019,7 +2028,7 @@ export default function ConfiguracoesSite() {
 
                   <div>
                     <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>
-                      Escurecimento ({bannerForm.overlayOpacity}%)
+                      Escurecimento do Fundo ({bannerForm.overlayOpacity}%)
                     </label>
                     <input
                       type="range"
@@ -2029,6 +2038,38 @@ export default function ConfiguracoesSite() {
                       onChange={e => setBannerForm({ ...bannerForm, overlayOpacity: Number(e.target.value) })}
                       style={{ width: '100%', marginTop: '0.4rem', cursor: 'pointer' }}
                     />
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>
+                      Proporção da Imagem no Site
+                    </label>
+                    <select
+                      className="input-field"
+                      value={bannerForm.imageFit || 'cover'}
+                      onChange={e => setBannerForm({ ...bannerForm, imageFit: e.target.value })}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
+                    >
+                      <option value="cover">Preencher quadro 16:9 (Limpo)</option>
+                      <option value="contain">Mostrar foto inteira (Sem cortar)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block', marginBottom: '0.25rem' }}>
+                      Enquadramento da Foto
+                    </label>
+                    <select
+                      className="input-field"
+                      value={bannerForm.imagePosition || 'center'}
+                      onChange={e => setBannerForm({ ...bannerForm, imagePosition: e.target.value })}
+                      style={{ width: '100%', fontSize: '0.75rem' }}
+                    >
+                      <option value="center">Centralizado</option>
+                      <option value="top">Foco no Topo</option>
+                      <option value="bottom">Foco na Base</option>
+                    </select>
                   </div>
                 </div>
 
