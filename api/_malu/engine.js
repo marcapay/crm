@@ -110,6 +110,7 @@ function resolvePropertyForKeyQuery(liveProperties, text, conv) {
     ref.propertyIdFromUrl,
     conv?.siteContext?.codigoImovel,
     conv?.extractedProfile?.codigoImovel,
+    conv?.lastSuggestedPropertyCode,
   ]
     .map((c) => String(c || '').trim().toUpperCase().replace(/^#+/, ''))
     .filter(Boolean);
@@ -2332,6 +2333,12 @@ export async function processMaluTurn({
       exactProperty = byBairro[0];
       compatibleProperties = [byBairro[0]];
     }
+  }
+
+  if (exactProperty?.code) {
+    conv.lastSuggestedPropertyCode = exactProperty.code;
+  } else if (compatibleProperties.length === 1 && compatibleProperties[0]?.code) {
+    conv.lastSuggestedPropertyCode = compatibleProperties[0].code;
   }
 
   conv.justIdentifiedProperty = Boolean(exactProperty && exactProperty.code !== prevCode);

@@ -19,16 +19,37 @@ export default function TermoRetiradaChavePublico() {
   const initialName = params.get('cliente') || params.get('nome') || '';
   const initialPhone = params.get('telefone') || params.get('phone') || '';
 
+  const [availableProperties, setAvailableProperties] = useState([]);
   const [formData, setFormData] = useState({
     nome: initialName,
     cpf: '',
     rg: '',
     telefone: initialPhone,
-    codigoImovel: initialCode,
+    codigoImovel: initialCode.toUpperCase(),
     tituloImovel: initialTitle,
     dataRetirada: new Date().toISOString().split('T')[0],
     aceito: false
   });
+
+  useEffect(() => {
+    fetch('/api/properties?includeAll=1&_t=' + Date.now(), { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : []))
+      .then(list => {
+        if (!Array.isArray(list)) return;
+        setAvailableProperties(list);
+        if (initialCode) {
+          const found = list.find(p => String(p.code || '').toUpperCase() === initialCode.toUpperCase());
+          if (found) {
+            setFormData(prev => ({
+              ...prev,
+              codigoImovel: found.code || prev.codigoImovel,
+              tituloImovel: found.title || prev.tituloImovel
+            }));
+          }
+        }
+      })
+      .catch(() => {});
+  }, [initialCode]);
 
   const canvasRef = useRef(null);
   const isDrawingRef = useRef(false);
@@ -110,6 +131,10 @@ export default function TermoRetiradaChavePublico() {
       setErrorMsg('Preencha Nome Completo, CPF e WhatsApp/Telefone.');
       return;
     }
+    if (!formData.codigoImovel.trim() && !formData.tituloImovel.trim()) {
+      setErrorMsg('Selecione ou informe o imóvel cuja chave você vai retirar.');
+      return;
+    }
     if (!hasSignature) {
       setErrorMsg('Por favor, faça sua assinatura digital no quadro abaixo antes de confirmar.');
       return;
@@ -157,8 +182,8 @@ export default function TermoRetiradaChavePublico() {
   const propDisplay = formData.tituloImovel
     ? `${formData.tituloImovel}${formData.codigoImovel ? ` (Cód. ${formData.codigoImovel})` : ''}`
     : formData.codigoImovel
-      ? `Imóvel Cód. ${formData.codigoImovel}`
-      : 'Imóvel selecionado junto à Araújo Imóveis';
+      ? `Cód. ${formData.codigoImovel}`
+      : 'selecionado abaixo';
 
   return (
     <div style={{
@@ -386,15 +411,40 @@ export default function TermoRetiradaChavePublico() {
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: '700', color: '#334155', marginBottom: '0.3rem' }}>
-                    Código do Imóvel (se souber)
+                    Imóvel Solicitado *
                   </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: IM-0005"
-                    value={formData.codigoImovel}
-                    onChange={e => setFormData({ ...formData, codigoImovel: e.target.value })}
-                    style={{ width: '100%', padding: '0.68rem 0.85rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.9rem', boxSizing: 'border-box' }}
-                  />
+                  {availableProperties.length > 0 ? (
+                    <select
+                      required
+                      value={formData.codigoImovel}
+                      onChange={e => {
+                        const code = e.target.value;
+                        const found = availableProperties.find(p => String(p.code || '').toUpperCase() === code.toUpperCase());
+                        setFormData({
+                          ...formData,
+                          codigoImovel: code,
+                          tituloImovel: found ? `${found.title}${found.neighborhood ? ` — ${found.neighborhood}` : ''}` : ''
+                        });
+                      }}
+                      style={{ width: '100%', padding: '0.68rem 0.85rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.9rem', boxSizing: 'border-box', backgroundColor: '#ffffff', color: '#0f172a' }}
+                    >
+                      <option value="">Selecione o imóvel...</option>
+                      {availableProperties.map(p => (
+                        <option key={p.id || p.code} value={p.code}>
+                          {p.code} — {p.title}{p.neighborhood ? ` (${p.neighborhood})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ex: IM-0005"
+                      value={formData.codigoImovel}
+                      onChange={e => setFormData({ ...formData, codigoImovel: e.target.value })}
+                      style={{ width: '100%', padding: '0.68rem 0.85rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.9rem', boxSizing: 'border-box' }}
+                    />
+                  )}
                 </div>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: '700', color: '#334155', marginBottom: '0.3rem' }}>
