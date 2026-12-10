@@ -12,12 +12,28 @@ import {
   AlertCircle
 } from 'lucide-react';
 
+const getTodayBrazilISO = () => {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  } catch {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+};
+
+const formatDateBR = (isoDate) => {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : isoDate;
+};
+
 export default function TermoRetiradaChavePublico() {
   const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const initialCode = params.get('imovel') || params.get('codigo') || '';
-  const initialTitle = params.get('titulo') || '';
-  const initialName = params.get('cliente') || params.get('nome') || '';
-  const initialPhone = params.get('telefone') || params.get('phone') || '';
+  const initialCode = (params.get('imovel') || params.get('codigo') || '').trim();
+  const initialTitle = (params.get('titulo') || '').trim();
+  const initialName = (params.get('cliente') || params.get('nome') || '').trim();
+  const initialPhone = (params.get('telefone') || params.get('phone') || '').trim();
+  const isPropertyLocked = Boolean(initialCode || initialTitle);
+  const fixedDateISO = getTodayBrazilISO();
 
   const [availableProperties, setAvailableProperties] = useState([]);
   const [formData, setFormData] = useState({
@@ -27,7 +43,7 @@ export default function TermoRetiradaChavePublico() {
     telefone: initialPhone,
     codigoImovel: initialCode.toUpperCase(),
     tituloImovel: initialTitle,
-    dataRetirada: new Date().toISOString().split('T')[0],
+    dataRetirada: fixedDateISO,
     aceito: false
   });
 
@@ -413,7 +429,30 @@ export default function TermoRetiradaChavePublico() {
                   <label style={{ display: 'block', fontSize: '0.8rem', fontWeight: '700', color: '#334155', marginBottom: '0.3rem' }}>
                     Imóvel Solicitado *
                   </label>
-                  {availableProperties.length > 0 ? (
+                  {isPropertyLocked ? (
+                    <input
+                      type="text"
+                      readOnly
+                      tabIndex={-1}
+                      value={
+                        formData.codigoImovel && formData.tituloImovel
+                          ? `${formData.codigoImovel} — ${formData.tituloImovel}`
+                          : (formData.tituloImovel || formData.codigoImovel)
+                      }
+                      style={{
+                        width: '100%',
+                        padding: '0.68rem 0.85rem',
+                        borderRadius: '9px',
+                        border: '1px solid #cbd5e1',
+                        fontSize: '0.9rem',
+                        boxSizing: 'border-box',
+                        backgroundColor: '#f1f5f9',
+                        color: '#334155',
+                        fontWeight: '600',
+                        cursor: 'not-allowed'
+                      }}
+                    />
+                  ) : availableProperties.length > 0 ? (
                     <select
                       required
                       value={formData.codigoImovel}
@@ -451,10 +490,22 @@ export default function TermoRetiradaChavePublico() {
                     Data da Retirada
                   </label>
                   <input
-                    type="date"
-                    value={formData.dataRetirada}
-                    onChange={e => setFormData({ ...formData, dataRetirada: e.target.value })}
-                    style={{ width: '100%', padding: '0.68rem 0.85rem', borderRadius: '9px', border: '1px solid #cbd5e1', fontSize: '0.9rem', boxSizing: 'border-box' }}
+                    type="text"
+                    readOnly
+                    tabIndex={-1}
+                    value={formatDateBR(formData.dataRetirada)}
+                    style={{
+                      width: '100%',
+                      padding: '0.68rem 0.85rem',
+                      borderRadius: '9px',
+                      border: '1px solid #cbd5e1',
+                      fontSize: '0.9rem',
+                      boxSizing: 'border-box',
+                      backgroundColor: '#f1f5f9',
+                      color: '#334155',
+                      fontWeight: '600',
+                      cursor: 'not-allowed'
+                    }}
                   />
                 </div>
               </div>
