@@ -8,6 +8,7 @@ import ModalCicloVidaImovel from './ModalCicloVidaImovel';
 import PipelineKanban from './PipelineKanban';
 import GestaoVistorias from './GestaoVistorias';
 import ControleAssinaturas from './ControleAssinaturas';
+import PainelVisitacaoChaves from './PainelVisitacaoChaves';
 import { applyWatermarkToImage, compressImageForStorage } from '../utils/watermark';
 import { 
   FINALIDADE_IMOVEL, 
@@ -113,8 +114,20 @@ export default function FichaVisitaTecnica() {
 
   // View modes: 'list' | 'form' | 'print' | 'site_fichas' | 'cadastro_imovel'
   const [viewMode, setViewMode] = useState('list');
-  // Sub-tabs de Ciclo de Vida: 'carteira' | 'pipeline_locacao' | 'pipeline_venda' | 'contratos' | 'vistorias' | 'pendencias' | 'fichas'
+  // Sub-tabs de Ciclo de Vida: 'carteira' | 'pipeline_locacao' | 'pipeline_venda' | 'contratos' | 'vistorias' | 'visitacao' | 'fichas'
   const [imoveisSubTab, setImoveisSubTab] = useState('carteira');
+  const [keyTermsCount, setKeyTermsCount] = useState(0);
+
+  useEffect(() => {
+    fetch(`/api/users?type=key_terms&_t=${Date.now()}`, { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (Array.isArray(data?.terms)) {
+          setKeyTermsCount(data.terms.length);
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [selectedLifecycleImovel, setSelectedLifecycleImovel] = useState(null);
   const [finalidadeFilter, setFinalidadeFilter] = useState('Todas');
   const [statusComercialFilter, setStatusComercialFilter] = useState('Todos');
@@ -1579,6 +1592,7 @@ export default function FichaVisitaTecnica() {
               { id: 'pipeline_venda', label: `Pipeline Venda (${PIPELINE_VENDA_STAGES.length} Etapas)`, icon: Tag },
               { id: 'contratos', label: `Contratos & Assinaturas (${imoveisContratos.length})`, icon: FileCheck },
               { id: 'vistorias', label: `Gestão de Vistorias (${imoveisVistorias.length})`, icon: ClipboardCheck },
+              { id: 'visitacao', label: `Visitação (${keyTermsCount})`, icon: KeyRound },
               { id: 'fichas', label: `Fichas Visita Técnica (Ficha 01)`, icon: ClipboardList }
             ].map(tab => {
               const Icon = tab.icon;
@@ -2022,7 +2036,12 @@ export default function FichaVisitaTecnica() {
             />
           )}
 
-          {/* SUB-ABA 6: FICHAS DE VISITA TÉCNICA (ORIGINAL A4 / PDF) */}
+          {/* SUB-ABA 6: VISITAÇÃO (TERMOS DE RETIRADA DE CHAVES ASSINADOS) */}
+          {imoveisSubTab === 'visitacao' && (
+            <PainelVisitacaoChaves onCountChange={setKeyTermsCount} />
+          )}
+
+          {/* SUB-ABA 7: FICHAS DE VISITA TÉCNICA (ORIGINAL A4 / PDF) */}
           {imoveisSubTab === 'fichas' && (
             <>
               {/* Quick Metrics Bar Original */}

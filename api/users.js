@@ -359,7 +359,36 @@ export default async function handler(req, res) {
       }
 
       if (req.method === 'POST') {
-        const t = req.body?.term;
+        const body = req.body || {};
+
+        // Atualização de status de retirada/devolução da chave
+        if (body.action === 'update_status' && body.id && body.status) {
+          const targetId = String(body.id).trim();
+          const nextStatus = String(body.status).trim();
+          const nowIso = new Date().toISOString();
+          const current = await readTerms();
+          let updatedTerm = null;
+          const updated = current.map(item => {
+            if (item.id !== targetId) return item;
+            updatedTerm = {
+              ...item,
+              status: nextStatus,
+              updatedAt: nowIso,
+              ...(nextStatus === 'Chave Retirada' ? { pickedUpAt: item.pickedUpAt || nowIso } : {}),
+              ...(nextStatus === 'Chave Devolvida' ? { returnedAt: nowIso } : {})
+            };
+            return updatedTerm;
+          });
+          if (!updatedTerm) {
+            return res.status(404).json({ error: 'Termo não encontrado.' });
+          }
+          if (isSupabaseConfigured()) {
+            await writeJsonToSupabase('key-terms', { version: 1, updatedAt: nowIso, terms: updated });
+          }
+          return res.status(200).json({ success: true, term: updatedTerm, terms: updated });
+        }
+
+        const t = body.term;
         if (!t || !String(t.nome || '').trim() || !String(t.cpf || '').trim()) {
           return res.status(400).json({ error: 'Nome e CPF são obrigatórios.' });
         }
@@ -375,6 +404,7 @@ export default async function handler(req, res) {
           tituloImovel: String(t.tituloImovel || '').trim(),
           dataRetirada: String(t.dataRetirada || signedAt.split('T')[0]),
           signatureDataUrl: String(t.signatureDataUrl || ''),
+          status: 'Aguardando Retirada',
           signedAt
         };
 
@@ -410,6 +440,17 @@ export default async function handler(req, res) {
           }
         }
         return res.status(200).json({ success: true, term: record });
+      }
+
+      if (req.method === 'DELETE') {
+        const targetId = String(req.query?.id || req.body?.id || '').trim();
+        if (!targetId) return res.status(400).json({ error: 'Missing term id' });
+        const current = await readTerms();
+        const updated = current.filter(item => item.id !== targetId);
+        if (isSupabaseConfigured()) {
+          await writeJsonToSupabase('key-terms', { version: 1, updatedAt: new Date().toISOString(), terms: updated });
+        }
+        return res.status(200).json({ success: true, terms: updated });
       }
 
       return res.status(405).json({ error: 'Method not allowed' });
