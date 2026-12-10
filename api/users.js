@@ -419,15 +419,23 @@ export default async function handler(req, res) {
             const chatList = Array.isArray(chatParsed)
               ? chatParsed
               : (Array.isArray(chatParsed?.messages) ? chatParsed.messages : []);
-            const propLabel = record.codigoImovel ? ` do imóvel ${record.codigoImovel}` : '';
+            const propFullLabel = record.codigoImovel && record.tituloImovel
+              ? `${record.codigoImovel} — ${record.tituloImovel}`
+              : (record.codigoImovel || record.tituloImovel || 'Imóvel não informado');
             const chatMsg = {
               id: `ic_term_${Date.now()}`,
               channelId: 'geral',
               senderEmail: 'agente@araujoimoveiscaratinga.com.br',
-              senderName: 'Agente ARAÚJO',
+              senderName: `Agente ARAÚJO • ${record.nome}`,
               senderColor: '#10b981',
               recipientEmail: '',
-              text: `✅ Termo de Chave ASSINADO (${record.protocolo}): ${record.nome} (CPF ${record.cpf}${record.telefone ? ` • ${record.telefone}` : ''}) assinou o termo${propLabel} e vai buscar a chave na imobiliária.`,
+              text: [
+                `✅ Termo de Chave ASSINADO (${record.protocolo})`,
+                `👤 Cliente: ${record.nome}`,
+                `📄 CPF: ${record.cpf}${record.telefone ? ` • 📱 ${record.telefone}` : ''}`,
+                `🏠 Imóvel: ${propFullLabel}`,
+                `🔑 Assinou o termo e vai buscar a chave na imobiliária.`
+              ].join('\n'),
               createdAt: signedAt
             };
             await writeJsonToSupabase('internal-chat', {

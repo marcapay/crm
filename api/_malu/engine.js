@@ -156,20 +156,23 @@ async function notifyInternalChatKeyPickup({ conv, matchedKeyProp, contactName, 
       String(conv?.contactName || contactName || conv?.extractedProfile?.nome || '').trim() ||
       `Cliente (${phone || conv?.phone || 'WhatsApp'})`;
     const phoneLabel = String(phone || conv?.phone || '').trim();
-    const propLabel = matchedKeyProp
-      ? ` do imóvel "${matchedKeyProp.title}" (Cód. ${matchedKeyProp.code})`
-      : propCode
-        ? ` do imóvel (Cód. ${propCode})`
-        : '';
+    const propFullLabel = matchedKeyProp
+      ? `${matchedKeyProp.code} — ${matchedKeyProp.title}`
+      : (propCode || 'Imóvel não informado');
 
     const newMsg = {
       id: `ic_key_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       channelId: 'geral',
       senderEmail: 'agente@araujoimoveiscaratinga.com.br',
-      senderName: 'Agente ARAÚJO',
+      senderName: `Agente ARAÚJO • ${clientLabel}`,
       senderColor: '#f59e0b',
       recipientEmail: '',
-      text: `🔑 Aviso de Retirada de Chave: o cliente ${clientLabel}${phoneLabel ? ` (${phoneLabel})` : ''} vai buscar a chave${propLabel} na imobiliária. O termo para assinatura e o endereço já foram enviados.`,
+      text: [
+        `🔑 Aviso de Retirada de Chave`,
+        `👤 Cliente: ${clientLabel}${phoneLabel ? ` • 📱 ${phoneLabel}` : ''}`,
+        `🏠 Imóvel: ${propFullLabel}`,
+        `📝 Termo para assinatura e endereço enviados. O cliente vai buscar a chave na imobiliária.`
+      ].join('\n'),
       createdAt: new Date().toISOString(),
     };
 
