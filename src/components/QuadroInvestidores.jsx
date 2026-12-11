@@ -53,11 +53,19 @@ function formatBRL(val) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(val);
 }
 
+const UF_OPTIONS = [
+  'AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO',
+  'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI',
+  'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'
+];
+
 const EMPTY_FORM = {
   id: '',
   name: '',
   phone: '',
   email: '',
+  city: '',
+  state: '',
   capital: '',
   paymentMethod: 'À vista',
   temperature: 'quente',
@@ -114,6 +122,8 @@ export default function QuadroInvestidores({ onActivityLog }) {
         inv.name,
         inv.phone,
         inv.email,
+        inv.city,
+        inv.state,
         inv.neighborhoods,
         inv.paymentMethod,
         inv.notes,
@@ -164,9 +174,11 @@ export default function QuadroInvestidores({ onActivityLog }) {
       id: formData.id || `inv_${Date.now()}`,
       name: formData.name.trim(),
       phone: formData.phone.trim(),
-      email: formData.email.trim().toLowerCase(),
-      neighborhoods: formData.neighborhoods.trim(),
-      notes: formData.notes.trim(),
+      email: (formData.email || '').trim().toLowerCase(),
+      city: (formData.city || '').trim(),
+      state: (formData.state || '').trim().toUpperCase(),
+      neighborhoods: (formData.neighborhoods || '').trim(),
+      notes: (formData.notes || '').trim(),
       interests: Array.isArray(formData.interests) ? formData.interests : []
     };
 
@@ -355,7 +367,7 @@ export default function QuadroInvestidores({ onActivityLog }) {
                 <th style={{ padding: '0.85rem 1rem', fontSize: '0.73rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Investidor</th>
                 <th style={{ padding: '0.85rem 1rem', fontSize: '0.73rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>WhatsApp</th>
                 <th style={{ padding: '0.85rem 1rem', fontSize: '0.73rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Capital / Pagamento</th>
-                <th style={{ padding: '0.85rem 1rem', fontSize: '0.73rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Interesses &amp; Regiões</th>
+                <th style={{ padding: '0.85rem 1rem', fontSize: '0.73rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Perfil de Investimento &amp; Regiões</th>
                 <th style={{ padding: '0.85rem 1rem', fontSize: '0.73rem', color: 'var(--text-tertiary)', textTransform: 'uppercase' }}>Potencial</th>
                 <th style={{ padding: '0.85rem 1rem', fontSize: '0.73rem', color: 'var(--text-tertiary)', textTransform: 'uppercase', textAlign: 'right' }}>Ações</th>
               </tr>
@@ -386,6 +398,11 @@ export default function QuadroInvestidores({ onActivityLog }) {
                         </div>
                         <div>
                           <div style={{ fontWeight: '700', color: 'var(--text-primary)', fontSize: '0.88rem' }}>{inv.name}</div>
+                          {(inv.city || inv.state) && (
+                            <div style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                              {[inv.city, inv.state].filter(Boolean).join(' - ')}
+                            </div>
+                          )}
                           {inv.email && <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{inv.email}</div>}
                         </div>
                       </div>
@@ -543,6 +560,31 @@ export default function QuadroInvestidores({ onActivityLog }) {
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
                 <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Cidade</label>
+                  <input
+                    type="text"
+                    className="input-field"
+                    placeholder="Ex: Caratinga"
+                    value={formData.city || ''}
+                    onChange={e => setFormData({ ...formData, city: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Estado (UF)</label>
+                  <select
+                    className="input-field"
+                    value={formData.state || ''}
+                    onChange={e => setFormData({ ...formData, state: e.target.value })}
+                    style={{ backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
+                  >
+                    <option value="">Selecione o estado...</option>
+                    {UF_OPTIONS.map(uf => <option key={uf} value={uf}>{uf}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.75rem' }}>
+                <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.3rem' }}>Capital / Potencial de Compra (R$)</label>
                   <input
                     type="text"
@@ -593,7 +635,7 @@ export default function QuadroInvestidores({ onActivityLog }) {
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: '0.4rem' }}>
-                  Tipos de Imóvel / Interesse (múltipla escolha)
+                  Perfil de Investimento
                 </label>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                   {INTEREST_OPTIONS.map(opt => {
