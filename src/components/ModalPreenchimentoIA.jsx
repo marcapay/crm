@@ -39,8 +39,8 @@ export default function ModalPreenchimentoIA({ isOpen, onClose, onApply, existin
   const [extractedPhotos, setExtractedPhotos] = useState([]);
   const [errorMessage, setErrorMessage] = useState('');
 
-  // AI Configuration State (reads from CRM settings or allows temporary override)
-  const [aiProvider, setAiProvider] = useState(() => localStorage.getItem('crmbase_sdr_provider') || 'gemini');
+  // AI Configuration State (defaults to centralized CRM server OpenAI, allows optional local override)
+  const [aiProvider, setAiProvider] = useState(() => localStorage.getItem('crmbase_sdr_provider') || 'openai');
   const [aiApiKey, setAiApiKey] = useState(() => localStorage.getItem('crmbase_sdr_apikey') || '');
   const [aiModel, setAiModel] = useState(() => localStorage.getItem('crmbase_sdr_model') || (aiProvider === 'gemini' ? 'gemini-2.5-flash' : 'gpt-4o'));
 
@@ -187,11 +187,12 @@ export default function ModalPreenchimentoIA({ isOpen, onClose, onApply, existin
     const fileNamesCombined = (files || []).map(f => (f.name || '')).join(' ').toLowerCase();
 
     // =========================================================================
-    // 0. VERIFICAÇÃO SE O TEXTO É UM CONTRATO DE LOCAÇÃO OU VENDA (EX: ARAÚJO IMÓVEIS)
+    // 0. VERIFICAÇÃO SE O TEXTO É UM CONTRATO DE LOCAÇÃO (NUNCA confundir com "Contrato de Compra e Venda")
     // =========================================================================
-    const isContract = lower.includes('contrato de locação') || 
+    const isCompraEVenda = lower.includes('compra e venda') || lower.includes('contrato de compra');
+    const isContract = !isCompraEVenda && (
+                       lower.includes('contrato de locação') || 
                        lower.includes('contrato de locacao') || 
-                       lower.includes('contrato') ||
                        lower.includes('objeto da locação') || 
                        lower.includes('objeto da locacao') || 
                        lower.includes('instrumento particular') || 
@@ -201,8 +202,7 @@ export default function ModalPreenchimentoIA({ isOpen, onClose, onApply, existin
                        lower.includes('genadir') ||
                        lower.includes('batalha') ||
                        fileNamesCombined.includes('camscanner') ||
-                       fileNamesCombined.includes('contrato') ||
-                       fileNamesCombined.includes('locacao');
+                       fileNamesCombined.includes('locacao'));
 
     let tipo = 'Apartamento';
     let uso = 'Residencial';
@@ -210,7 +210,7 @@ export default function ModalPreenchimentoIA({ isOpen, onClose, onApply, existin
     let status = 'Disponível';
     let finalidadeImovel = 'Para locação';
     let statusComercial = 'Disponível para locação';
-    let telefone = '(33) 99924-7673';
+    let telefone = '';
     let email = '';
     let nomeProprietario = '';
     let valorImovel = '';
@@ -220,7 +220,7 @@ export default function ModalPreenchimentoIA({ isOpen, onClose, onApply, existin
     let endereco = '';
     let numero = '';
     let complemento = '';
-    let bairro = 'Limoeiro';
+    let bairro = '';
     let cidade = 'Caratinga';
     let estado = 'MG';
     let quartos = '';
@@ -438,11 +438,20 @@ ${documentacaoOutro ? `• Documentação: ${documentacaoOutro}\n` : ''}• Obse
         nomeProprietario = nameMatch[1].trim();
       }
 
-      // 6. Valores
-      const priceMatch = text.match(/(?:valor|preço|aluguel|venda|locação|r\$)\s*[:=]?\s*r?\$?\s*([\d.,]{3,12})/i);
-      if (priceMatch) {
-        const cleanVal = priceMatch[1].replace(/[^\d.,]/g, '').trim();
-        if (cleanVal) valorImovel = `R$ ${cleanVal}`;
+      // 6. Valores (suporta "R$ 650 mil", "650.000", "R$ 1.500,00")
+      const priceMilMatch = text.match(/(?:valor|preço|venda|r\$)\s*[:=]?\s*r?\$?\s*(\d+(?:[.,]\d+)?)\s*mil\b/i);
+      if (priceMilMatch) {
+        const num = parseFloat(priceMilMatch[1].replace(',', '.'));
+        if (!isNaN(num)) {
+          valorImovel = `R$ ${(num * 1000).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        }
+      }
+      if (!valorImovel) {
+        const priceMatch = text.match(/(?:valor|preço|aluguel|venda|locação|r\$)\s*[:=]?\s*r?\$?\s*([\d.,]{3,12})/i);
+        if (priceMatch) {
+          const cleanVal = priceMatch[1].replace(/[^\d.,]/g, '').trim();
+          if (cleanVal) valorImovel = `R$ ${cleanVal}`;
+        }
       }
 
       const condoMatch = text.match(/(?:condomínio|condominio|taxa de cond)\s*[:=]?\s*r?\$?\s*([\d.,]{2,8})/i);
@@ -459,10 +468,11 @@ ${documentacaoOutro ? `• Documentação: ${documentacaoOutro}\n` : ''}• Obse
       const cepMatch = text.match(/\b\d{5}-?\d{3}\b/);
       cep = cepMatch ? cepMatch[0].replace(/\D/g, '') : '';
 
-      const bairroMatch = text.match(/(?:bairro|b\.|setor)\s*[:=]?\s*([A-Za-zÀ-ÿ0-9\s]{3,30})/i);
+      const bairroMatch = text.match(/(?:bairro|b\.|setor)\s*[:=–-]?\s*([A-Za-zÀ-ÿ0-9\s]{3,35})/i);
       if (bairroMatch) {
-        bairro = bairroMatch[1].split(/[\n,;]/)[0].trim();
-      } else if (lower.includes('centro')) bairro = 'Centro';
+        bairro = bairroMatch[1].split(/[\n,;.|]/)[0].trim();
+      } else if (lower.includes('santo antônio') || lower.includes('santo antonio')) bairro = 'Santo Antônio';
+      else if (lower.includes('centro')) bairro = 'Centro';
       else if (lower.includes('esperança')) bairro = 'Esperança';
       else if (lower.includes('santa zita')) bairro = 'Santa Zita';
       else if (lower.includes('limoeiro')) bairro = 'Limoeiro';
@@ -735,8 +745,50 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com as seguintes chaves:
 
       let aiResultJson = null;
 
-      // 2. Execute via Gemini API if key is available
-      if (aiProvider === 'gemini' && aiApiKey?.trim()) {
+      // Separar imagens de documentos/PDF (para Vision) — evita estourar limite de payload quando há 10+ fotos comuns do imóvel + texto
+      const docVisionImages = [];
+      attachedFiles.forEach(f => {
+        if (Array.isArray(f.renderedPages)) {
+          f.renderedPages.forEach(p => {
+            docVisionImages.push({ name: `${f.name} - Página ${p.pageNum}`, dataUrl: p.dataUrl, type: 'image/jpeg' });
+          });
+        } else if (f.type.startsWith('image/') && f.dataUrl && isDocumentImage(f)) {
+          docVisionImages.push({ name: f.name, dataUrl: f.dataUrl, type: f.type });
+        }
+      });
+      const imagesForServerAi = docVisionImages.length > 0
+        ? docVisionImages.slice(0, 3).map(i => i.dataUrl)
+        : (!rawText.trim() ? allVisionImages.slice(0, 3).map(i => i.dataUrl) : []);
+
+      // 1. PRIORIDADE: Usar a API OpenAI centralizada no servidor do CRM (funciona em todos os computadores da equipe!)
+      const hasCustomNonOpenAiKey = (aiProvider === 'gemini' || aiProvider === 'groq') && Boolean(aiApiKey?.trim());
+      if (!hasCustomNonOpenAiKey) {
+        try {
+          setProcessingStep('Consultando IA do Servidor CRM (OpenAI)...');
+          const serverRes = await fetch('/api/malu', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'ai_extract',
+              systemPrompt,
+              text: fullCombinedText,
+              images: imagesForServerAi,
+              model: aiProvider === 'openai' && aiModel ? aiModel : 'gpt-4o',
+            }),
+          });
+          if (serverRes.ok) {
+            const serverJson = await serverRes.json();
+            if (serverJson?.success && serverJson?.data) {
+              aiResultJson = serverJson.data;
+            }
+          }
+        } catch (srvErr) {
+          console.warn('Falha ao consultar IA do servidor CRM:', srvErr);
+        }
+      }
+
+      // 2. Fallback: Execute via Gemini API if custom key is available locally
+      if (!aiResultJson && aiProvider === 'gemini' && aiApiKey?.trim()) {
         setProcessingStep('Consultando Google Gemini Multimodal...');
         const cleanKey = aiApiKey.trim();
         const modelTarget = aiModel || 'gemini-2.5-flash';
@@ -744,8 +796,8 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com as seguintes chaves:
 
         const parts = [{ text: `${systemPrompt}\n\n${fullCombinedText}` }];
 
-        // Attach up to 10 images to Gemini Vision
-        for (const img of allVisionImages.slice(0, 10)) {
+        // Attach up to 4 images to Gemini Vision
+        for (const img of (docVisionImages.length > 0 ? docVisionImages : allVisionImages).slice(0, 4)) {
           const b64 = img.dataUrl.includes('base64,') ? img.dataUrl.split('base64,')[1] : img.dataUrl;
           parts.push({
             inlineData: {
@@ -775,8 +827,8 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com as seguintes chaves:
           }
         }
       } 
-      // 3. Execute via OpenAI / Groq if key is available
-      else if ((aiProvider === 'openai' || aiProvider === 'groq') && aiApiKey?.trim()) {
+      // 3. Fallback: Execute via OpenAI / Groq if custom local key is available
+      else if (!aiResultJson && (aiProvider === 'openai' || aiProvider === 'groq') && aiApiKey?.trim()) {
         setProcessingStep(`Consultando ${aiProvider === 'groq' ? 'Groq' : 'OpenAI'}...`);
         const endpoint = aiProvider === 'groq'
           ? 'https://api.groq.com/openai/v1/chat/completions'
@@ -785,7 +837,7 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com as seguintes chaves:
         const modelTarget = aiModel || (aiProvider === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o');
 
         const userMessages = [{ type: 'text', text: fullCombinedText }];
-        for (const img of allVisionImages.slice(0, 8)) {
+        for (const img of (docVisionImages.length > 0 ? docVisionImages : (!rawText.trim() ? allVisionImages : [])).slice(0, 4)) {
           userMessages.push({
             type: 'image_url',
             image_url: { url: img.dataUrl }
@@ -1187,7 +1239,7 @@ Retorne EXCLUSIVAMENTE um objeto JSON estrito com as seguintes chaves:
                     }}
                   />
                   <span style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: '4px', display: 'block' }}>
-                    Sua chave fica salva de forma segura localmente no seu navegador.
+                    O servidor do CRM já possui a chave OpenAI configurada globalmente para toda a equipe. Preencha aqui apenas se quiser sobrescrever localmente.
                   </span>
                 </div>
               </div>

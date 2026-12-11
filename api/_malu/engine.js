@@ -7,6 +7,7 @@ import {
   formatSpecialistNotification,
 } from './prompt.js';
 import { isSupabaseConfigured, readJsonFromSupabase, writeJsonToSupabase } from '../_lib/supabaseStore.js';
+import { getServerOpenAiKey } from '../_lib/aiConfig.js';
 import {
   fetchLivePropertiesFromCloud,
   findKanbanCardByPhone,
@@ -1545,7 +1546,7 @@ async function generateReplyWithLLM({
   allProperties = [],
   demandRegistered,
 }) {
-  const apiKey = (process.env.OPENAI_API_KEY || '').trim();
+  const apiKey = await getServerOpenAiKey();
   if (!apiKey || process.env.MALU_DISABLE_LLM === 'true') {
     return null;
   }

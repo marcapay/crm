@@ -2,6 +2,7 @@
 import { checkEvolutionConnection, sendWhatsAppText } from './_malu/evolution.js';
 import { processMaluTurn, resolveAgentName } from './_malu/engine.js';
 import { MALU_KEY_CONTROL_RULE, MALU_PIPELINES } from './_malu/prompt.js';
+import { getServerAiConfig, getServerOpenAiKey } from './_lib/aiConfig.js';
 import {
   applyManualKanbanMove,
   assignKanbanCardResponsible,
@@ -29,6 +30,80 @@ export default async function handler(req, res) {
   }
 
   try {
+    // Fast-path: Extração de dados de imóvel por IA usando a chave OpenAI centralizada no servidor do CRM
+    if (req.method === 'POST' && req.body?.action === 'ai_extract') {
+      const { systemPrompt, text, images = [], model } = req.body || {};
+      const cfg = await getServerAiConfig();
+      const apiKey = (cfg.openaiApiKey || '').trim();
+
+      if (!apiKey) {
+        return res.status(503).json({
+          success: false,
+          error: 'Chave OpenAI do servidor não configurada.',
+        });
+      }
+
+      const userContent = [{ type: 'text', text: String(text || '').slice(0, 30000) }];
+      const safeImages = Array.isArray(images) ? images.slice(0, 4) : [];
+      for (const imgUrl of safeImages) {
+        if (typeof imgUrl === 'string' && (imgUrl.startsWith('data:image/') || imgUrl.startsWith('http'))) {
+          userContent.push({
+            type: 'image_url',
+            image_url: { url: imgUrl, detail: 'low' },
+          });
+        }
+      }
+
+      const targetModel = String(model || cfg.model || 'gpt-4o').trim();
+      const callOpenAi = async (mdl) => {
+        const resAi = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${apiKey}`,
+          },
+          body: JSON.stringify({
+            model: mdl,
+            messages: [
+              { role: 'system', content: String(systemPrompt || 'Extraia os dados do imóvel em JSON.') },
+              { role: 'user', content: userContent.length === 1 ? userContent[0].text : userContent },
+            ],
+            response_format: { type: 'json_object' },
+            temperature: 0.1,
+          }),
+        });
+        return resAi;
+      };
+
+      let aiRes = await callOpenAi(targetModel);
+      if (!aiRes.ok && targetModel !== 'gpt-4o-mini') {
+        aiRes = await callOpenAi('gpt-4o-mini');
+      }
+
+      if (!aiRes.ok) {
+        const errBody = await aiRes.text().catch(() => '');
+        console.warn('[API /api/malu ai_extract] OpenAI error:', aiRes.status, errBody.slice(0, 200));
+        return res.status(502).json({
+          success: false,
+          error: `Erro na API OpenAI (${aiRes.status}).`,
+        });
+      }
+
+      const aiJson = await aiRes.json();
+      const content = aiJson?.choices?.[0]?.message?.content;
+      if (!content) {
+        return res.status(502).json({ success: false, error: 'Resposta vazia da OpenAI.' });
+      }
+
+      const parsed = JSON.parse(content);
+      return res.status(200).json({
+        success: true,
+        provider: 'openai',
+        model: aiJson.model || targetModel,
+        data: parsed,
+      });
+    }
+
     const store = await loadMaluStore({ forceRefresh: true });
 
     if (req.method === 'GET') {
@@ -37,10 +112,11 @@ export default async function handler(req, res) {
       if (action === 'health') {
         const evo = await checkEvolutionConnection(store.config?.evolutionInstance);
         const queue = store.messageQueue || [];
+        const serverOpenAiKey = await getServerOpenAiKey();
         return res.status(200).json({
           success: true,
           agentEnabled: Boolean(store.config?.enabled),
-          openaiConfigured: Boolean((process.env.OPENAI_API_KEY || '').trim()),
+          openaiConfigured: Boolean(serverOpenAiKey),
           evolutionApiKeyConfigured: Boolean((process.env.EVO_API_KEY || '').trim()),
           webhookSecretConfigured: Boolean((process.env.EVO_WEBHOOK_SECRET || '').trim()),
           webhookUrl: `${(store.config?.crmBaseUrl || 'https://crm.araujoimoveiscaratinga.com.br').replace(/\/+$/, '')}/api/evolution-webhook`,
