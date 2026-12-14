@@ -258,19 +258,35 @@ async function sanitizeCoverMetadata(prop, rawImages, cleanImages) {
   return { coverImage, coverPhotoIndex, coverUpdatedAt };
 }
 
+function resolveTransactionFromProperty(prop) {
+  const fin = String(prop?.finalidadeImovel || prop?.details?.finalidadeImovel || '').toLowerCase().trim();
+  if (fin) {
+    if (fin.includes('vend') && (fin.includes('loca') || fin.includes('alug'))) return 'venda-aluguel';
+    if (fin.includes('vend') || fin.includes('compr')) return 'comprar';
+    if (fin.includes('loca') || fin.includes('alug')) return 'alugar';
+  }
+  const rawTx = String(prop?.transaction || '').toLowerCase().trim();
+  if (rawTx) return rawTx;
+  const st = String(prop?.statusComercial || prop?.status || '').toLowerCase();
+  if (st.includes('vend') && (st.includes('loca') || st.includes('alug'))) return 'venda-aluguel';
+  if (st.includes('vend') || st.includes('compr')) return 'comprar';
+  return 'alugar';
+}
+
 async function sanitizeProperty(prop) {
   if (!prop) return null;
   const tipoKey = (prop.type || 'casa').toLowerCase();
   const fallbackList = FALLBACK_IMAGES_BY_TYPE[tipoKey] || FALLBACK_IMAGES_BY_TYPE.casa;
   const cleanImages = await sanitizeImagesArray(prop.images, fallbackList, prop.code || prop.id);
   const { coverImage, coverPhotoIndex, coverUpdatedAt } = await sanitizeCoverMetadata(prop, prop.images, cleanImages);
+  const resolvedTransaction = resolveTransactionFromProperty(prop);
 
   return {
     id: String(prop.id || `prop_${Date.now()}`),
     code: String(prop.code || 'AI-0001').replace(/^#+/, ''),
     title: String(prop.title || 'Imóvel em Caratinga'),
     type: prop.type || 'Casa',
-    transaction: (prop.transaction || 'alugar').toLowerCase(),
+    transaction: resolvedTransaction,
     price: Number(prop.price) || 1500,
     condoFee: Number(prop.condoFee || 0),
     iptu: Number(prop.iptu || 0),
@@ -587,6 +603,7 @@ export default async function handler(req, res) {
         const cover = resolvePropertyCover(hydrated);
         return {
           ...hydrated,
+          transaction: resolveTransactionFromProperty(hydrated),
           coverImage: cover.coverImage || hydrated.coverImage || '',
           coverPhotoIndex: cover.coverPhotoIndex,
           coverUpdatedAt: cover.coverUpdatedAt || hydrated.updatedAt || ''

@@ -881,14 +881,16 @@ export default function FormCadastroImovel({ onBack, onSaved, imovelToEdit, onPr
       : `${cleanNeighborhood}, ${cleanCity} - ${formData.estado || 'MG'}`.trim();
 
     let transaction = 'alugar';
-    const fin = (formData.finalidadeSite === 'Outro' && formData.finalidadeSiteOutro?.trim())
-      ? formData.finalidadeSiteOutro.toLowerCase()
-      : ((formData.finalidade === 'Outro' && formData.finalidadeOutro?.trim())
-          ? formData.finalidadeOutro.toLowerCase()
-          : (formData.finalidadeSite || formData.finalidade || '').toLowerCase());
-    if (fin.includes('venda') && fin.includes('loca')) {
+    const fin = (formData.finalidadeImovel || '').trim()
+      ? String(formData.finalidadeImovel).toLowerCase()
+      : ((formData.finalidadeSite === 'Outro' && formData.finalidadeSiteOutro?.trim())
+          ? formData.finalidadeSiteOutro.toLowerCase()
+          : ((formData.finalidade === 'Outro' && formData.finalidadeOutro?.trim())
+              ? formData.finalidadeOutro.toLowerCase()
+              : (formData.finalidadeSite || formData.finalidade || '').toLowerCase()));
+    if (fin.includes('vend') && (fin.includes('loca') || fin.includes('alug'))) {
       transaction = 'venda-aluguel';
-    } else if (fin.includes('venda') || fin.includes('compr')) {
+    } else if (fin.includes('vend') || fin.includes('compr')) {
       transaction = 'comprar';
     } else if (fin.includes('permuta')) {
       transaction = 'permuta';
