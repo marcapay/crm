@@ -302,7 +302,8 @@ async function sanitizeProperty(prop) {
     linkYoutube: prop.linkYoutube || '',
     linkTourVirtual: prop.linkTourVirtual || '',
     linkMaps: prop.linkMaps || '',
-    publicarNoSite: prop.publicarNoSite !== undefined ? Boolean(prop.publicarNoSite) : true,
+    publicarNoSite: Boolean(prop.arquivado) ? false : (prop.publicarNoSite !== undefined ? Boolean(prop.publicarNoSite) : true),
+    arquivado: Boolean(prop.arquivado),
     chaveNaImobiliaria: Boolean(prop.chaveNaImobiliaria),
     statusComercial: prop.statusComercial || prop.status || 'Disponível para locação',
     finalidadeImovel: prop.finalidadeImovel || (String(prop.transaction || '').toLowerCase() === 'comprar' ? 'Para venda' : 'Para locação'),
@@ -605,8 +606,14 @@ export default async function handler(req, res) {
           if (!code) return;
           const existing = byCode.get(code);
           if (existing) {
-            if (typeof f.chaveNaImobiliaria === 'boolean') {
-              byCode.set(code, { ...existing, chaveNaImobiliaria: f.chaveNaImobiliaria });
+            const updates = {};
+            if (typeof f.chaveNaImobiliaria === 'boolean') updates.chaveNaImobiliaria = f.chaveNaImobiliaria;
+            if (typeof f.arquivado === 'boolean') {
+              updates.arquivado = f.arquivado;
+              if (f.arquivado) updates.publicarNoSite = false;
+            }
+            if (Object.keys(updates).length > 0) {
+              byCode.set(code, { ...existing, ...updates });
             }
           } else {
             const isVenda = String(f.finalidadeImovel || '').toLowerCase().includes('vend') || String(f.finalidadeImovel || '').toLowerCase().includes('compr');
@@ -625,7 +632,8 @@ export default async function handler(req, res) {
               parkingSpots: Number(f.vagas || 0),
               area: Number(f.areaConstruida || f.areaTotal || f.area || 0),
               status: f.statusComercial || f.status || 'Disponível',
-              publicarNoSite: Boolean(f.publicarNoSite),
+              publicarNoSite: Boolean(f.arquivado) ? false : Boolean(f.publicarNoSite),
+              arquivado: Boolean(f.arquivado),
               chaveNaImobiliaria: Boolean(f.chaveNaImobiliaria),
               fichaId: f.id
             });
@@ -634,7 +642,8 @@ export default async function handler(req, res) {
         return res.status(200).json(Array.from(byCode.values()));
       }
 
-      return res.status(200).json(activeList);
+      const publicList = activeList.filter(p => !p.arquivado && p.publicarNoSite !== false);
+      return res.status(200).json(publicList);
     }
 
     if (req.method === 'POST') {
@@ -692,7 +701,8 @@ export default async function handler(req, res) {
           banheiros: incomingFicha.banheiros || '',
           vagas: incomingFicha.vagas || '',
           area: incomingFicha.area || '',
-          publicarNoSite: incomingFicha.publicarNoSite !== undefined ? Boolean(incomingFicha.publicarNoSite) : false,
+          publicarNoSite: Boolean(incomingFicha.arquivado) ? false : (incomingFicha.publicarNoSite !== undefined ? Boolean(incomingFicha.publicarNoSite) : false),
+          arquivado: Boolean(incomingFicha.arquivado),
           chaveNaImobiliaria: Boolean(incomingFicha.chaveNaImobiliaria),
           provisoria: incomingFicha.provisoria !== undefined ? Boolean(incomingFicha.provisoria) : true,
           dataVisita: incomingFicha.dataVisita || defaultToday,
@@ -714,12 +724,17 @@ export default async function handler(req, res) {
         const filteredFichas = currentFichas.filter(f => f && f.id !== fichaToSave.id);
         const updatedFichas = [fichaToSave, ...filteredFichas];
 
-        // Mantém chaveNaImobiliaria sincronizado também na lista principal de imóveis
+        // Mantém chaveNaImobiliaria e arquivado sincronizados também na lista principal de imóveis
         const cleanFichaCode = String(fichaToSave.codigoImovel || '').toUpperCase().replace(/^#+/, '').trim();
         const updatedList = (cloudData.list || []).map(p => {
           const pCode = String(p?.code || '').toUpperCase().replace(/^#+/, '').trim();
           if ((cleanFichaCode && pCode === cleanFichaCode) || (p?.fichaId && p.fichaId === fichaToSave.id)) {
-            return { ...p, chaveNaImobiliaria: Boolean(fichaToSave.chaveNaImobiliaria) };
+            return {
+              ...p,
+              chaveNaImobiliaria: Boolean(fichaToSave.chaveNaImobiliaria),
+              arquivado: Boolean(fichaToSave.arquivado),
+              publicarNoSite: Boolean(fichaToSave.arquivado) ? false : (fichaToSave.publicarNoSite !== undefined ? Boolean(fichaToSave.publicarNoSite) : p.publicarNoSite)
+            };
           }
           return p;
         });

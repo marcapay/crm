@@ -64,7 +64,9 @@ import {
   Star,
   QrCode,
   Download,
-  KeyRound
+  KeyRound,
+  Archive,
+  ArchiveRestore
 } from 'lucide-react';
 
 const formatLocationUrl = (urlOrCoords) => {
@@ -132,9 +134,19 @@ export default function FichaVisitaTecnica() {
   const [finalidadeFilter, setFinalidadeFilter] = useState('Todas');
   const [statusComercialFilter, setStatusComercialFilter] = useState('Todos');
   const [chaveFilter, setChaveFilter] = useState('Todas');
+  const [arquivadoFilter, setArquivadoFilter] = useState('ativos');
   const [keysMap, setKeysMap] = useState(() => {
     try {
       const raw = localStorage.getItem('araujo_imoveis_chaves');
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+  const [archivedMap, setArchivedMap] = useState(() => {
+    try {
+      const raw = localStorage.getItem('araujo_imoveis_arquivados');
       const parsed = raw ? JSON.parse(raw) : {};
       return parsed && typeof parsed === 'object' ? parsed : {};
     } catch {
@@ -380,16 +392,24 @@ export default function FichaVisitaTecnica() {
           ? Boolean(keysMap[idKey])
           : Boolean(item.chaveNaImobiliaria || item.details?.chaveNaImobiliaria);
 
+      const arquivado = (codeKey && Object.prototype.hasOwnProperty.call(archivedMap, codeKey))
+        ? Boolean(archivedMap[codeKey])
+        : (idKey && Object.prototype.hasOwnProperty.call(archivedMap, idKey))
+          ? Boolean(archivedMap[idKey])
+          : Boolean(item.arquivado || item.details?.arquivado);
+
       return {
         ...item,
         chaveNaImobiliaria,
+        arquivado,
+        publicarNoSite: arquivado ? false : item.publicarNoSite,
         imagensImovel: imgs,
         fotos: imgs,
         images: imgs,
         photo: mainPhoto
       };
     });
-  }, [fichasVisita, properties, deletedIds, keysMap]);
+  }, [fichasVisita, properties, deletedIds, keysMap, archivedMap]);
 
   // Fichas de Visita Técnica (Ficha 01) — EXCLUI imóveis cadastrados da Carteira de Imóveis
   const fichasVisitaTecnicaOnly = useMemo(() => {
@@ -1284,6 +1304,128 @@ export default function FichaVisitaTecnica() {
     setTimeout(() => setSuccessMsg(''), 3500);
   };
 
+  // Arquiva ou desarquiva um imóvel (oculta do site e da carteira ativa, sem excluir os dados)
+  const handleToggleArquivarImovel = (imovel, e) => {
+    if (e) e.stopPropagation();
+    if (!imovel) return;
+
+    const id = imovel.id;
+    const code = String(imovel.codigoImovel || imovel.code || '').trim().toUpperCase();
+    const idKey = String(id || '').trim().toUpperCase();
+    const nextValue = !Boolean(imovel.arquivado);
+    const nextPublicar = !nextValue;
+    const now = new Date().toISOString();
+    const label = code || imovel.tituloImovel || 'Imóvel';
+
+    if (nextValue) {
+      const ok = window.confirm(`Deseja arquivar o imóvel "${label}"?\n\nEle será ocultado do site oficial e movido para a aba Arquivados (você poderá restaurá-lo quando quiser).`);
+      if (!ok) return;
+    }
+
+    const matchesItem = (item) => {
+      if (!item) return false;
+      if (id && item.id === id) return true;
+      const itemCode = String(item.codigoImovel || item.code || '').trim().toUpperCase();
+      return Boolean(code && itemCode === code);
+    };
+
+    // 1. Atualiza mapa dedicado de arquivados
+    setArchivedMap(prev => {
+      const updated = { ...(prev || {}) };
+      if (code) updated[code] = nextValue;
+      if (idKey) updated[idKey] = nextValue;
+      try {
+        localStorage.setItem('araujo_imoveis_arquivados', JSON.stringify(updated));
+      } catch (err) {}
+      return updated;
+    });
+
+    // 2. Atualiza fichasVisita no estado
+    if (typeof setFichasVisita === 'function') {
+      setFichasVisita(prev => (prev || []).map(f =>
+        matchesItem(f)
+          ? {
+              ...f,
+              arquivado: nextValue,
+              publicarNoSite: nextPublicar,
+              details: f.details ? { ...f.details, arquivado: nextValue, publicarNoSite: nextPublicar } : f.details,
+              updatedAt: now
+            }
+          : f
+      ));
+    }
+
+    // 3. Atualiza properties no estado
+    if (typeof setProperties === 'function') {
+      setProperties(prev => (prev || []).map(p =>
+        matchesItem(p)
+          ? {
+              ...p,
+              arquivado: nextValue,
+              publicarNoSite: nextPublicar,
+              details: p.details ? { ...p.details, arquivado: nextValue, publicarNoSite: nextPublicar } : p.details,
+              updatedAt: now
+            }
+          : p
+      ));
+    }
+
+    // 4. Sincroniza caches do localStorage
+    ['araujo_imoveis_cadastrados', 'araujo_fichas_visita', 'araujo_portal_properties', 'crmbase_fichas_visita'].forEach(storageKey => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return;
+        const list = JSON.parse(raw);
+        if (!Array.isArray(list)) return;
+        let changed = false;
+        const updated = list.map(item => {
+          if (matchesItem(item)) {
+            changed = true;
+            return {
+              ...item,
+              arquivado: nextValue,
+              publicarNoSite: nextPublicar,
+              details: item.details ? { ...item.details, arquivado: nextValue, publicarNoSite: nextPublicar } : item.details,
+              updatedAt: now
+            };
+          }
+          return item;
+        });
+        if (changed) {
+          localStorage.setItem(storageKey, JSON.stringify(updated));
+        }
+      } catch (err) {}
+    });
+
+    // 5. Persiste na nuvem (/api/properties)
+    try {
+      const updatedPayload = { ...imovel, arquivado: nextValue, publicarNoSite: nextPublicar, updatedAt: now };
+      fetch('/api/properties', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'update_ficha', ficha: updatedPayload })
+      }).catch(() => {});
+
+      if (typeof convertFichaToProperty === 'function') {
+        const propToSync = convertFichaToProperty(updatedPayload);
+        if (propToSync) {
+          fetch('/api/properties', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...propToSync, arquivado: nextValue, publicarNoSite: nextPublicar })
+          }).catch(() => {});
+        }
+      }
+    } catch (err) {}
+
+    setSuccessMsg(
+      nextValue
+        ? `Imóvel "${label}" arquivado e removido do site.`
+        : `Imóvel "${label}" desarquivado e restaurado para a carteira ativa!`
+    );
+    setTimeout(() => setSuccessMsg(''), 4000);
+  };
+
   // Pipeline Movement Handler (Seções 4 & 5)
   const handleMovePipelineStage = (imovelId, newStageId, newStageLabel, pipelineTipo) => {
     const imovel = internalFichas.find(f => f.id === imovelId) || { id: imovelId };
@@ -1309,8 +1451,15 @@ export default function FichaVisitaTecnica() {
     setTimeout(() => setSuccessMsg(''), 4000);
   };
 
+  const ativosCount = internalFichas.filter(f => !f.arquivado).length;
+  const arquivadosCount = internalFichas.filter(f => Boolean(f.arquivado)).length;
+
   // Filtragem da Carteira de Imóveis (Seções 2 & 3)
   const filteredCarteira = internalFichas.filter(f => {
+    const isArch = Boolean(f.arquivado);
+    if (arquivadoFilter === 'ativos' && isArch) return false;
+    if (arquivadoFilter === 'arquivados' && !isArch) return false;
+
     const q = searchQuery.toLowerCase();
     const matchesSearch = 
       (f.nomeProprietario || '').toLowerCase().includes(q) ||
@@ -1715,6 +1864,34 @@ export default function FichaVisitaTecnica() {
                       <option value="sem_chave">Fora da imobiliária</option>
                     </select>
                   </div>
+
+                  <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', marginLeft: 'auto' }}>
+                    <button
+                      type="button"
+                      onClick={() => setArquivadoFilter('ativos')}
+                      className={arquivadoFilter === 'ativos' ? 'btn btn-primary' : 'btn btn-secondary'}
+                      style={{ padding: '0.45rem 0.75rem', fontSize: '0.78rem', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                    >
+                      <span>Ativos ({ativosCount})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setArquivadoFilter('arquivados')}
+                      className={arquivadoFilter === 'arquivados' ? 'btn btn-primary' : 'btn btn-secondary'}
+                      style={{
+                        padding: '0.45rem 0.75rem',
+                        fontSize: '0.78rem',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.35rem',
+                        color: arquivadoFilter === 'arquivados' ? undefined : '#f59e0b',
+                        borderColor: arquivadoFilter === 'arquivados' ? undefined : 'rgba(245, 158, 11, 0.35)'
+                      }}
+                    >
+                      <Archive size={13} />
+                      <span>Arquivados ({arquivadosCount})</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1944,6 +2121,22 @@ export default function FichaVisitaTecnica() {
                               title="Editar Cadastro do Imóvel"
                             >
                               <Edit3 size={14} />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={(e) => handleToggleArquivarImovel(imovel, e)}
+                              className="btn btn-secondary"
+                              style={{
+                                padding: '0.45rem 0.75rem',
+                                fontSize: '0.8rem',
+                                color: imovel.arquivado ? '#10b981' : '#f59e0b',
+                                borderColor: imovel.arquivado ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)',
+                                backgroundColor: imovel.arquivado ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.10)'
+                              }}
+                              title={imovel.arquivado ? 'Desarquivar imóvel (restaurar na carteira ativa e site)' : 'Arquivar imóvel (ocultar do site e da carteira ativa)'}
+                            >
+                              {imovel.arquivado ? <ArchiveRestore size={14} /> : <Archive size={14} />}
                             </button>
 
                             <button
