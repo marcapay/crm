@@ -6,7 +6,9 @@
 export const FINALIDADE_IMOVEL = [
   'Para locação',
   'Para venda',
-  'Para venda e locação'
+  'Para venda e locação',
+  'Alugado',
+  'Vendido'
 ];
 
 export const STATUS_COMERCIAL = [

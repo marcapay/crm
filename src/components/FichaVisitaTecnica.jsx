@@ -1469,7 +1469,12 @@ export default function FichaVisitaTecnica() {
       (f.tituloImovel || '').toLowerCase().includes(q) ||
       (f.corretorResponsavel || '').toLowerCase().includes(q);
 
-    const matchesFinalidade = finalidadeFilter === 'Todas' || (f.finalidadeImovel || 'Para locação') === finalidadeFilter;
+    const statusCombined = `${f.statusComercial || ''} ${f.status || ''}`.toLowerCase();
+    const matchesFinalidade =
+      finalidadeFilter === 'Todas' ||
+      (f.finalidadeImovel || 'Para locação') === finalidadeFilter ||
+      (finalidadeFilter === 'Alugado' && statusCombined.includes('alugado')) ||
+      (finalidadeFilter === 'Vendido' && statusCombined.includes('vendido'));
     const matchesStatusComercial = statusComercialFilter === 'Todos' || (f.statusComercial || 'Disponível para locação') === statusComercialFilter;
     const matchesChave =
       chaveFilter === 'Todas' ||
