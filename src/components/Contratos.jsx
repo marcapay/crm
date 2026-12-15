@@ -24,7 +24,10 @@ import {
   RefreshCw,
   UserCheck,
   KeyRound,
-  Briefcase
+  Briefcase,
+  ExternalLink,
+  Upload,
+  Paperclip
 } from 'lucide-react';
 
 const STATUS_OPTIONS = [
@@ -37,12 +40,12 @@ const STATUS_OPTIONS = [
 function getStatusBadgeStyle(status) {
   const s = String(status || 'Ativo').toLowerCase();
   if (s.includes('ativo') || s.includes('vigente')) {
-    return { bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(16, 185, 129, 0.35)', color: '#10b981' };
+    return { bg: 'rgba(16, 185, 129, 0.12)', border: 'rgba(16, 185, 129, 0.3)', color: '#34d399' };
   }
   if (s.includes('aguard') || s.includes('minuta') || s.includes('revis')) {
-    return { bg: 'rgba(245, 158, 11, 0.14)', border: 'rgba(245, 158, 11, 0.35)', color: '#f59e0b' };
+    return { bg: 'rgba(245, 158, 11, 0.12)', border: 'rgba(245, 158, 11, 0.3)', color: '#fbbf24' };
   }
-  return { bg: 'rgba(148, 163, 184, 0.14)', border: 'rgba(148, 163, 184, 0.35)', color: '#94a3b8' };
+  return { bg: 'rgba(148, 163, 184, 0.12)', border: 'rgba(148, 163, 184, 0.3)', color: 'var(--text-secondary)' };
 }
 
 function formatBRL(val) {
@@ -53,28 +56,95 @@ function formatBRL(val) {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
 }
 
-function mapLegacyContractToUnified(c, sourceLabel) {
+function getRealContractAttachment(contract) {
+  if (!contract) return null;
+  if (contract.contractFile?.dataUrl) {
+    return {
+      name: contract.contractFile.name || 'Contrato Assinado.pdf',
+      url: contract.contractFile.dataUrl,
+      isDataUrl: String(contract.contractFile.dataUrl).startsWith('data:'),
+      isPdf: String(contract.contractFile.type || '').includes('pdf') || String(contract.contractFile.dataUrl).startsWith('data:application/pdf'),
+      isImage: String(contract.contractFile.type || '').startsWith('image/') || String(contract.contractFile.dataUrl).startsWith('data:image/')
+    };
+  }
+  const docs = Array.isArray(contract.documents) ? contract.documents : [];
+  for (const d of docs) {
+    const rawUrl = d?.fileBase64 || d?.url || '';
+    if (rawUrl && rawUrl !== '#') {
+      const isDataUrl = String(rawUrl).startsWith('data:');
+      const isPdf = String(rawUrl).startsWith('data:application/pdf') || /\.pdf(\?|$)/i.test(String(rawUrl));
+      const isImage = String(rawUrl).startsWith('data:image/') || /\.(png|jpe?g|webp)(\?|$)/i.test(String(rawUrl));
+      return {
+        name: d.title || 'Contrato Assinado',
+        type: d.type || 'Documento do Contrato',
+        date: d.date || '',
+        size: d.size || '',
+        url: rawUrl,
+        isDataUrl,
+        isPdf,
+        isImage
+      };
+    }
+  }
+  return null;
+}
+
+function mapLegacyContractToUnified(c, sourceLabel, usersList = []) {
   const isAdmin = String(c.tipo || c.type || '').toLowerCase().includes('admin');
   const type = isAdmin ? CONTRACT_TYPES.ADMINISTRACAO_LOCACAO : CONTRACT_TYPES.LOCACAO_RESIDENCIAL;
-  const rentStr = c.rentValue || c.valor ? String(c.rentValue || c.valor) : '';
+  const rentNum = Number(c.rentValue || c.valor || 0);
+  const rentStr = rentNum > 0
+    ? rentNum.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    : String(c.rentValue || c.valor || '');
   const ownerName = c.ownerName || c.proprietario || '';
   const tenantName = c.tenantName || c.cliente || '';
   const propertyName = c.propertyName || c.imovelTitulo || c.imovelCodigo || '';
+
+  // Busca dados completos (CPF, RG, telefone, endereço) do proprietário e inquilino na base de usuários
+  const findUser = (id, email, name) => (usersList || []).find(u =>
+    (id && u.id === id) ||
+    (email && u.email && u.email.toLowerCase() === String(email).toLowerCase()) ||
+    (name && u.name && u.name.toLowerCase() === String(name).toLowerCase())
+  ) || {};
+
+  const ownerUser = findUser(c.ownerId, c.ownerEmail, ownerName);
+  const tenantUser = findUser(c.tenantId, c.tenantEmail, tenantName);
+
+  const ownerDoc = [ownerUser.cpf ? `CPF ${ownerUser.cpf}` : '', ownerUser.rg ? `RG ${ownerUser.rg}` : ''].filter(Boolean).join(', ');
+  const ownerAddrEmail = [ownerUser.address, c.ownerEmail || ownerUser.email].filter(Boolean).join(' • ');
+  const tenantFullName = c.coTenantName ? `${tenantName} e ${c.coTenantName}` : tenantName;
+  const tenantDoc = [tenantUser.cpf ? `CPF ${tenantUser.cpf}` : '', tenantUser.rg ? `RG ${tenantUser.rg}` : ''].filter(Boolean).join(', ');
+  const tenantAddrEmail = [tenantUser.address, c.tenantEmail || tenantUser.email].filter(Boolean).join(' • ');
 
   const fields = isAdmin
     ? {
         ...getDefaultAdministracaoData(),
         contratanteNome: ownerName,
+        contratanteDocumento: ownerDoc,
+        contratanteEnderecoEmail: ownerAddrEmail,
         imovelEndereco: propertyName,
         aluguelAutorizado: rentStr ? `R$ ${rentStr}` : '',
+        prazoLocacao: c.durationMonths ? `${c.durationMonths} meses` : '12 meses',
+        administracao: c.admFeePercent ? `${c.admFeePercent}% sobre o valor mensal recebido de aluguel` : '10% sobre o valor mensal recebido de aluguel',
+        canalProprietario: [ownerUser.phone, c.ownerEmail || ownerUser.email].filter(Boolean).join(' • '),
         dataAssinatura: c.startDate || c.dataInicio || new Date().toISOString().split('T')[0]
       }
     : {
         ...getDefaultLocacaoData(),
         locadorNome: ownerName,
-        locatarioNome: tenantName,
+        locadorDocumento: ownerDoc,
+        locadorEnderecoEmail: ownerAddrEmail,
+        locatarioNome: tenantFullName,
+        locatarioDocumento: tenantDoc,
+        locatarioEnderecoEmail: tenantAddrEmail,
         imovelEndereco: propertyName,
         valorAluguel: rentStr,
+        prazoMeses: c.durationMonths ? String(c.durationMonths) : '12',
+        vencimento: c.dueDateDay ? `Dia ${c.dueDateDay} de cada mês` : 'Dia 10 de cada mês',
+        reajusteAnual: c.adjustmentIndex || 'IGP-M / IPCA (anual)',
+        modalidadeGarantia: c.guarantee || 'Sem garantia',
+        contatoLocador: [ownerUser.phone, c.ownerEmail || ownerUser.email].filter(Boolean).join(' • '),
+        contatoLocatario: [tenantUser.phone, c.tenantEmail || tenantUser.email].filter(Boolean).join(' • '),
         dataInicio: c.startDate || c.dataInicio || '',
         dataFim: c.endDate || c.dataFim || '',
         dataEntregaChaves: c.startDate || c.dataInicio || '',
@@ -89,10 +159,12 @@ function mapLegacyContractToUnified(c, sourceLabel) {
     imovelCodigo: c.imovelCodigo || '',
     imovelTitulo: propertyName,
     proprietario: ownerName,
-    inquilino: tenantName,
+    inquilino: tenantFullName,
     valor: c.rentValue || c.valor || '',
     dataInicio: c.startDate || c.dataInicio || '',
     dataFim: c.endDate || c.dataFim || '',
+    documents: Array.isArray(c.documents) ? c.documents : [],
+    contractFile: c.contractFile || null,
     fields,
     isLegacySeed: true,
     sourceLabel
@@ -105,6 +177,7 @@ export default function Contratos() {
     imoveisContratos = [],
     properties = [],
     fichasVisita = [],
+    systemUsers = [],
     profile
   } = useApp();
 
@@ -182,17 +255,17 @@ export default function Contratos() {
     // 2. Contratos já ativos do portal (Patricia/Felipe, Genadir/Elisabeth, etc.)
     (portalContracts || []).forEach(c => {
       if (!c || !c.id || map.has(c.id)) return;
-      map.set(c.id, mapLegacyContractToUnified(c, 'Contrato Ativo'));
+      map.set(c.id, mapLegacyContractToUnified(c, 'Contrato Ativo', systemUsers));
     });
 
     // 3. Contratos do ciclo de vida de imóveis
     (imoveisContratos || []).forEach(c => {
       if (!c || !c.id || map.has(c.id)) return;
-      map.set(c.id, mapLegacyContractToUnified(c, 'Contrato Ativo'));
+      map.set(c.id, mapLegacyContractToUnified(c, 'Contrato Ativo', systemUsers));
     });
 
     return Array.from(map.values());
-  }, [cloudContracts, portalContracts, imoveisContratos]);
+  }, [cloudContracts, portalContracts, imoveisContratos, systemUsers]);
 
   const kpis = useMemo(() => {
     const total = allContracts.length;
@@ -374,6 +447,52 @@ export default function Contratos() {
     openPrintableContract(title, html, Boolean(fields?.incluirAvisoMinuta));
   };
 
+  const handleAttachRealPdf = async (contract, e) => {
+    const file = e.target.files?.[0];
+    if (!file || !contract) return;
+    if (file.size > 3 * 1024 * 1024) {
+      alert('O arquivo PDF/imagem deve ter no máximo 3 MB.');
+      e.target.value = '';
+      return;
+    }
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const updated = {
+        ...contract,
+        isLegacySeed: false,
+        contractFile: {
+          name: file.name,
+          size: `${(file.size / 1024).toFixed(0)} KB`,
+          type: file.type || 'application/pdf',
+          dataUrl
+        }
+      };
+      const res = await fetch('/api/users?type=contracts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ resource: 'contracts', action: 'upsert', contract: updated })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        if (Array.isArray(data.contracts)) setCloudContracts(data.contracts);
+        setViewingContract(updated);
+        setNotice(`Arquivo real "${file.name}" anexado ao contrato ${contract.numeroContrato}!`);
+        setTimeout(() => setNotice(''), 4000);
+      } else {
+        alert(data?.error || 'Não foi possível salvar o anexo na nuvem.');
+      }
+    } catch {
+      alert('Erro ao anexar arquivo do contrato.');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const updateField = (key, value) => {
     setFormFields(prev => ({ ...prev, [key]: value }));
   };
@@ -419,15 +538,14 @@ export default function Contratos() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.5rem',
-              padding: '0.7rem 1.15rem',
-              borderRadius: '10px',
-              background: 'linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%)',
-              color: '#ffffff',
-              border: '1px solid rgba(96, 165, 250, 0.45)',
+              padding: '0.65rem 1.1rem',
+              borderRadius: 'var(--border-radius-sm)',
+              backgroundColor: 'var(--text-primary)',
+              color: 'var(--bg-primary)',
+              border: '1px solid var(--text-primary)',
               fontWeight: '700',
               fontSize: '0.84rem',
-              cursor: 'pointer',
-              boxShadow: '0 6px 18px rgba(37, 99, 235, 0.28)'
+              cursor: 'pointer'
             }}
           >
             <Plus size={16} />
@@ -442,19 +560,18 @@ export default function Contratos() {
               display: 'inline-flex',
               alignItems: 'center',
               gap: '0.5rem',
-              padding: '0.7rem 1.15rem',
-              borderRadius: '10px',
-              background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
-              color: '#ffffff',
-              border: '1px solid rgba(52, 211, 153, 0.45)',
+              padding: '0.65rem 1.1rem',
+              borderRadius: 'var(--border-radius-sm)',
+              backgroundColor: 'var(--bg-secondary)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--glass-border)',
               fontWeight: '700',
               fontSize: '0.84rem',
-              cursor: 'pointer',
-              boxShadow: '0 6px 18px rgba(16, 185, 129, 0.25)'
+              cursor: 'pointer'
             }}
           >
-            <Plus size={16} />
-            <Briefcase size={15} />
+            <Plus size={16} style={{ color: 'var(--accent-cyan)' }} />
+            <Briefcase size={15} style={{ color: 'var(--accent-cyan)' }} />
             <span>Novo Contrato de Administração de Locação</span>
           </button>
         </div>
@@ -466,7 +583,7 @@ export default function Contratos() {
           borderRadius: '10px',
           backgroundColor: 'rgba(16, 185, 129, 0.14)',
           border: '1px solid rgba(16, 185, 129, 0.35)',
-          color: '#10b981',
+          color: '#34d399',
           fontSize: '0.86rem',
           fontWeight: '600',
           display: 'flex',
@@ -481,7 +598,7 @@ export default function Contratos() {
       {/* Métricas */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
         <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', padding: '1rem 1.15rem' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(59, 130, 246, 0.14)', color: '#60a5fa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'var(--bg-tertiary)', color: 'var(--accent-cyan)', border: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <FileText size={20} />
           </div>
           <div>
@@ -491,17 +608,17 @@ export default function Contratos() {
         </div>
 
         <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', padding: '1rem 1.15rem' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.14)', color: '#10b981', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'var(--bg-tertiary)', color: '#34d399', border: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <CheckCircle2 size={20} />
           </div>
           <div>
             <span style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'block' }}>Contratos Ativos</span>
-            <strong style={{ fontSize: '1.35rem', color: '#10b981' }}>{kpis.ativos}</strong>
+            <strong style={{ fontSize: '1.35rem', color: 'var(--text-primary)' }}>{kpis.ativos}</strong>
           </div>
         </div>
 
         <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', padding: '1rem 1.15rem' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(37, 99, 235, 0.14)', color: '#3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <KeyRound size={20} />
           </div>
           <div>
@@ -511,7 +628,7 @@ export default function Contratos() {
         </div>
 
         <div className="glass-card" style={{ display: 'flex', alignItems: 'center', gap: '0.9rem', padding: '1rem 1.15rem' }}>
-          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'rgba(16, 185, 129, 0.14)', color: '#34d399', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'var(--bg-tertiary)', color: 'var(--text-secondary)', border: '1px solid var(--glass-border)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <Briefcase size={20} />
           </div>
           <div>
@@ -522,25 +639,25 @@ export default function Contratos() {
       </div>
 
       {/* Filtros */}
-      <div className="glass-card" style={{ padding: '1rem 1.25rem', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', flex: 1, minWidth: '260px' }}>
-          <div style={{ position: 'relative', flex: '1 1 260px', maxWidth: '400px' }}>
-            <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
-            <input
-              type="text"
-              className="form-input"
-              placeholder="Buscar por número, proprietário, inquilino ou imóvel..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              style={{ width: '100%', paddingLeft: '2.25rem' }}
-            />
-          </div>
+      <div className="glass-card" style={{ padding: '0.9rem 1.15rem', display: 'flex', flexWrap: 'wrap', gap: '0.75rem', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ position: 'relative', flex: '1 1 280px', minWidth: '220px' }}>
+          <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)' }} />
+          <input
+            type="text"
+            className="input-field"
+            placeholder="Buscar por número, proprietário, inquilino ou imóvel..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: '100%', paddingLeft: '2.25rem' }}
+          />
+        </div>
 
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', alignItems: 'center' }}>
           <select
-            className="form-input"
+            className="input-field"
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
-            style={{ minWidth: '210px' }}
+            style={{ width: 'auto', minWidth: '195px', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
           >
             <option value="todos">Todos os Modelos</option>
             <option value={CONTRACT_TYPES.LOCACAO_RESIDENCIAL}>Locação Residencial</option>
@@ -548,26 +665,26 @@ export default function Contratos() {
           </select>
 
           <select
-            className="form-input"
+            className="input-field"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            style={{ minWidth: '175px' }}
+            style={{ width: 'auto', minWidth: '165px', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-primary)' }}
           >
             <option value="Todos">Todos os Status</option>
             {STATUS_OPTIONS.map(st => <option key={st} value={st}>{st}</option>)}
           </select>
-        </div>
 
-        <button
-          type="button"
-          onClick={loadCloudContracts}
-          className="btn btn-secondary"
-          disabled={loading}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem' }}
-        >
-          <RefreshCw size={15} className={loading ? 'spin' : ''} />
-          <span>Atualizar</span>
-        </button>
+          <button
+            type="button"
+            onClick={loadCloudContracts}
+            className="btn btn-secondary"
+            disabled={loading}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem' }}
+          >
+            <RefreshCw size={15} className={loading ? 'spin' : ''} />
+            <span>Atualizar</span>
+          </button>
+        </div>
       </div>
 
       {/* Lista de Contratos Ativos e Criados */}
@@ -586,6 +703,7 @@ export default function Contratos() {
           {filteredContracts.map(contract => {
             const meta = CONTRACT_TYPE_META[contract.type] || CONTRACT_TYPE_META[CONTRACT_TYPES.LOCACAO_RESIDENCIAL];
             const stStyle = getStatusBadgeStyle(contract.status);
+            const attachment = getRealContractAttachment(contract);
             return (
               <div
                 key={contract.id}
@@ -597,7 +715,7 @@ export default function Contratos() {
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: '1rem',
-                  borderLeft: `4px solid ${meta.accent}`
+                  border: '1px solid var(--glass-border)'
                 }}
               >
                 <div style={{ flex: '1 1 360px', minWidth: '250px' }}>
@@ -608,19 +726,19 @@ export default function Contratos() {
                       padding: '0.2rem 0.55rem',
                       borderRadius: '6px',
                       backgroundColor: 'var(--bg-tertiary)',
-                      color: 'var(--accent-cyan)',
+                      color: 'var(--text-primary)',
                       border: '1px solid var(--glass-border)'
                     }}>
                       {contract.numeroContrato || 'CONTRATO'}
                     </span>
                     <span style={{
                       fontSize: '0.72rem',
-                      fontWeight: '700',
+                      fontWeight: '600',
                       padding: '0.2rem 0.55rem',
                       borderRadius: '6px',
-                      backgroundColor: `${meta.accent}20`,
-                      color: meta.accent,
-                      border: `1px solid ${meta.accent}45`
+                      backgroundColor: 'var(--bg-tertiary)',
+                      color: 'var(--text-secondary)',
+                      border: '1px solid var(--glass-border)'
                     }}>
                       {meta.shortLabel}
                     </span>
@@ -635,6 +753,23 @@ export default function Contratos() {
                     }}>
                       {contract.status || 'Ativo'}
                     </span>
+                    {attachment && (
+                      <span style={{
+                        fontSize: '0.7rem',
+                        fontWeight: '600',
+                        padding: '0.18rem 0.5rem',
+                        borderRadius: '6px',
+                        backgroundColor: 'rgba(18, 93, 210, 0.14)',
+                        color: 'var(--accent-cyan)',
+                        border: '1px solid rgba(18, 93, 210, 0.3)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.25rem'
+                      }}>
+                        <Paperclip size={11} />
+                        <span>Documento Real Anexado</span>
+                      </span>
+                    )}
                   </div>
 
                   <div style={{ fontSize: '0.98rem', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '0.3rem', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
@@ -1168,115 +1303,244 @@ export default function Contratos() {
         </div>
       )}
 
-      {/* MODAL DE VISUALIZAÇÃO DO DOCUMENTO */}
-      {viewingContract && (
-        <div
-          onClick={() => setViewingContract(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            backgroundColor: 'rgba(2, 6, 23, 0.78)',
-            backdropFilter: 'blur(4px)',
-            zIndex: 9999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '1rem'
-          }}
-        >
+      {/* MODAL DE VISUALIZAÇÃO DO CONTRATO REAL */}
+      {viewingContract && (() => {
+        const attachment = getRealContractAttachment(viewingContract);
+        const meta = CONTRACT_TYPE_META[viewingContract.type] || CONTRACT_TYPE_META[CONTRACT_TYPES.LOCACAO_RESIDENCIAL];
+        return (
           <div
-            onClick={e => e.stopPropagation()}
+            onClick={() => setViewingContract(null)}
             style={{
-              width: '100%',
-              maxWidth: '860px',
-              maxHeight: '92vh',
+              position: 'fixed',
+              inset: 0,
+              backgroundColor: 'rgba(2, 6, 23, 0.8)',
+              backdropFilter: 'blur(4px)',
+              zIndex: 9999,
               display: 'flex',
-              flexDirection: 'column',
-              backgroundColor: '#ffffff',
-              color: '#0f172a',
-              borderRadius: '16px',
-              overflow: 'hidden',
-              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)'
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '1rem'
             }}
           >
-            <div style={{
-              background: 'linear-gradient(135deg, #0b132b 0%, #162447 100%)',
-              color: '#ffffff',
-              padding: '1rem 1.4rem',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              gap: '0.75rem'
-            }}>
-              <div>
-                <div style={{ fontSize: '0.74rem', color: '#93c5fd', fontWeight: '700' }}>
-                  {viewingContract.numeroContrato} • {viewingContract.status || 'Ativo'}
+            <div
+              onClick={e => e.stopPropagation()}
+              style={{
+                width: '100%',
+                maxWidth: '920px',
+                maxHeight: '92vh',
+                display: 'flex',
+                flexDirection: 'column',
+                backgroundColor: '#ffffff',
+                color: '#0f172a',
+                borderRadius: '16px',
+                overflow: 'hidden',
+                boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)'
+              }}
+            >
+              <div style={{
+                backgroundColor: '#0f172a',
+                color: '#ffffff',
+                padding: '1rem 1.4rem',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.75rem',
+                borderBottom: '1px solid rgba(255,255,255,0.1)'
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.74rem', color: '#94a3b8', fontWeight: '700' }}>
+                    {viewingContract.numeroContrato} • {viewingContract.status || 'Ativo'}
+                  </div>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '800' }}>
+                    {attachment ? attachment.name : (meta.title || 'Contrato')}
+                  </h3>
                 </div>
-                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '800' }}>
-                  {CONTRACT_TYPE_META[viewingContract.type]?.title || 'Contrato'}
-                </h3>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <button
-                  type="button"
-                  onClick={() => handlePrint(viewingContract.type, viewingContract.fields, `${CONTRACT_TYPE_META[viewingContract.type]?.title} - ${viewingContract.numeroContrato}`)}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.4rem',
-                    padding: '0.5rem 0.9rem',
-                    borderRadius: '8px',
-                    border: 'none',
-                    backgroundColor: '#2563eb',
-                    color: '#ffffff',
-                    fontWeight: '700',
-                    fontSize: '0.82rem',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <Printer size={15} />
-                  <span>Imprimir / PDF</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewingContract(null)}
-                  style={{
-                    background: 'rgba(255,255,255,0.12)',
-                    border: 'none',
-                    color: '#ffffff',
-                    borderRadius: '8px',
-                    width: '34px',
-                    height: '34px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {attachment?.url && !attachment.isDataUrl && (
+                    <a
+                      href={attachment.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.5rem 0.9rem',
+                        borderRadius: '8px',
+                        backgroundColor: '#ffffff',
+                        color: '#0f172a',
+                        fontWeight: '700',
+                        fontSize: '0.8rem',
+                        textDecoration: 'none'
+                      }}
+                    >
+                      <ExternalLink size={14} />
+                      <span>Abrir Contrato Assinado</span>
+                    </a>
+                  )}
+                  {attachment?.isDataUrl && (
+                    <a
+                      href={attachment.url}
+                      download={attachment.name || 'contrato.pdf'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                        padding: '0.5rem 0.9rem',
+                        borderRadius: '8px',
+                        backgroundColor: '#ffffff',
+                        color: '#0f172a',
+                        fontWeight: '700',
+                        fontSize: '0.8rem',
+                        textDecoration: 'none'
+                      }}
+                    >
+                      <ExternalLink size={14} />
+                      <span>Baixar Arquivo Real</span>
+                    </a>
+                  )}
 
-            <div style={{ flex: 1, overflowY: 'auto', padding: '1.8rem 2rem' }}>
-              <style>{`
-                .doc-kicker { font-family: Arial, sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #1e3a5f; margin-bottom: 4px; }
-                .doc-title { font-family: Arial, sans-serif; font-size: 22px; font-weight: 800; color: #0b2545; margin: 0 0 4px 0; }
-                .doc-subtitle { font-style: italic; color: #334155; margin: 0 0 12px 0; font-size: 13.5px; }
-                .doc-warning { background: #f8fafc; border-left: 3px solid #1e3a5f; padding: 8px 12px; margin: 0 0 12px 0; font-size: 12px; }
-                .doc-sheet h2 { font-family: Arial, sans-serif; font-size: 14px; font-weight: 800; color: #0b2545; margin: 16px 0 6px 0; }
-                .doc-sheet p { margin: 0 0 8px 0; line-height: 1.55; font-size: 13px; text-align: justify; }
-                .doc-sheet .placeholder { color: #2563eb; font-weight: 600; }
-                .doc-sheet .sig-block { margin-top: 28px; max-width: 440px; }
-                .doc-sheet .sig-line { border-bottom: 1px solid #0f172a; height: 22px; margin-bottom: 4px; }
-                .doc-sheet .sig-label { font-size: 12px; color: #1e293b; }
-                .doc-sheet .witness-block { margin-top: 18px; font-size: 12px; line-height: 1.8; }
-              `}</style>
-              <div dangerouslySetInnerHTML={{ __html: renderContractDocumentHtml(viewingContract.type, viewingContract.fields) }} />
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      padding: '0.5rem 0.85rem',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      backgroundColor: 'rgba(255,255,255,0.08)',
+                      color: '#ffffff',
+                      fontWeight: '600',
+                      fontSize: '0.8rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Upload size={14} />
+                    <span>{attachment ? 'Trocar PDF Real' : 'Anexar PDF Real'}</span>
+                    <input
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={(e) => handleAttachRealPdf(viewingContract, e)}
+                      style={{ display: 'none' }}
+                    />
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => handlePrint(viewingContract.type, viewingContract.fields, `${meta.title} - ${viewingContract.numeroContrato}`)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      padding: '0.5rem 0.85rem',
+                      borderRadius: '8px',
+                      border: '1px solid rgba(255,255,255,0.2)',
+                      backgroundColor: 'rgba(255,255,255,0.12)',
+                      color: '#ffffff',
+                      fontWeight: '700',
+                      fontSize: '0.8rem',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Printer size={14} />
+                    <span>Imprimir</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewingContract(null)}
+                    style={{
+                      background: 'rgba(255,255,255,0.12)',
+                      border: 'none',
+                      color: '#ffffff',
+                      borderRadius: '8px',
+                      width: '34px',
+                      height: '34px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ flex: 1, overflowY: 'auto', padding: attachment?.isDataUrl ? '0' : '1.6rem 2rem' }}>
+                {attachment?.isDataUrl && attachment.isPdf ? (
+                  <iframe
+                    src={attachment.url}
+                    title={attachment.name}
+                    style={{ width: '100%', height: '74vh', border: 'none', display: 'block' }}
+                  />
+                ) : attachment?.isDataUrl && attachment.isImage ? (
+                  <div style={{ padding: '1.5rem', textAlign: 'center', backgroundColor: '#f8fafc' }}>
+                    <img src={attachment.url} alt={attachment.name} style={{ maxWidth: '100%', borderRadius: '8px', boxShadow: '0 4px 16px rgba(0,0,0,0.12)' }} />
+                  </div>
+                ) : (
+                  <>
+                    {attachment?.url && !attachment.isDataUrl && (
+                      <div style={{
+                        marginBottom: '1.25rem',
+                        padding: '0.9rem 1.1rem',
+                        borderRadius: '10px',
+                        backgroundColor: '#f1f5f9',
+                        border: '1px solid #cbd5e1',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: '0.75rem',
+                        fontSize: '0.84rem'
+                      }}>
+                        <div>
+                          <strong style={{ display: 'block', color: '#0f172a' }}>Contrato Original Assinado Eletronicamente</strong>
+                          <span style={{ color: '#475569' }}>{attachment.name}{attachment.date ? ` • Assinado em ${attachment.date}` : ''}</span>
+                        </div>
+                        <a
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            padding: '0.5rem 0.9rem',
+                            borderRadius: '8px',
+                            backgroundColor: '#0f172a',
+                            color: '#ffffff',
+                            fontWeight: '700',
+                            fontSize: '0.8rem',
+                            textDecoration: 'none'
+                          }}
+                        >
+                          <ExternalLink size={14} />
+                          <span>Abrir Documento Original</span>
+                        </a>
+                      </div>
+                    )}
+                    <style>{`
+                      .doc-kicker { font-family: Arial, sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #1e3a5f; margin-bottom: 4px; }
+                      .doc-title { font-family: Arial, sans-serif; font-size: 22px; font-weight: 800; color: #0b2545; margin: 0 0 4px 0; }
+                      .doc-subtitle { font-style: italic; color: #334155; margin: 0 0 12px 0; font-size: 13.5px; }
+                      .doc-warning { background: #f8fafc; border-left: 3px solid #1e3a5f; padding: 8px 12px; margin: 0 0 12px 0; font-size: 12px; }
+                      .doc-sheet h2 { font-family: Arial, sans-serif; font-size: 14px; font-weight: 800; color: #0b2545; margin: 16px 0 6px 0; }
+                      .doc-sheet p { margin: 0 0 8px 0; line-height: 1.55; font-size: 13px; text-align: justify; }
+                      .doc-sheet .placeholder { color: #2563eb; font-weight: 600; }
+                      .doc-sheet .sig-block { margin-top: 28px; max-width: 440px; }
+                      .doc-sheet .sig-line { border-bottom: 1px solid #0f172a; height: 22px; margin-bottom: 4px; }
+                      .doc-sheet .sig-label { font-size: 12px; color: #1e293b; }
+                      .doc-sheet .witness-block { margin-top: 18px; font-size: 12px; line-height: 1.8; }
+                    `}</style>
+                    <div dangerouslySetInnerHTML={{ __html: renderContractDocumentHtml(viewingContract.type, viewingContract.fields) }} />
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
