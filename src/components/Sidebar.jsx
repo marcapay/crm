@@ -26,7 +26,8 @@ import {
   Eye,
   ShieldCheck,
   ChevronLeft,
-  MessageCircle
+  MessageCircle,
+  FileSignature
 } from 'lucide-react';
 
 export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggleCollapse }) {
@@ -80,6 +81,7 @@ export default function Sidebar({ isOpen, onClose, isCollapsed = false, onToggle
     { id: 'visita-tecnica', name: 'Imóveis', icon: ClipboardList },
     { id: 'demanda-locacao', name: 'Demanda de Locação', icon: SearchCheck },
     { id: 'gestao-portais', name: 'Clientes', icon: Users },
+    { id: 'contratos', name: 'Contratos', icon: FileSignature },
     { id: 'prestadores', name: 'Prestadores de Serviços', icon: HardHat },
     { id: 'estudio-site', name: 'Estúdio Araújo', icon: Sparkles },
     { id: 'financeiro', name: 'Financeiro', icon: Wallet },

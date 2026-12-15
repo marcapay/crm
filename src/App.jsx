@@ -19,6 +19,7 @@ import PaginaPublicaDemandaLocacao from './components/PaginaPublicaDemandaLocaca
 import TermoRetiradaChavePublico from './components/TermoRetiradaChavePublico';
 import ConfiguracoesSite from './components/ConfiguracoesSite';
 import Financeiro from './components/Financeiro';
+import Contratos from './components/Contratos';
 import { Sparkles, Eye, X, ShieldCheck, ChevronRight } from 'lucide-react';
 
 export default function App() {
@@ -225,6 +226,8 @@ export default function App() {
       case 'locacao':
       case 'gestao-portais':
         return <PainelGestaoPortais />;
+      case 'contratos':
+        return <Contratos />;
       case 'prestadores':
         return <PainelGestaoPortais standaloneSection="prestadores" />;
       case 'estudio-site':

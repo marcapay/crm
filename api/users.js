@@ -530,6 +530,67 @@ export default async function handler(req, res) {
     }
   }
 
+  // Sub-recurso consolidado: Contratos Criados (?type=contracts) — evita exceder o limite de 12 funções do plano Hobby da Vercel
+  if (req.query?.type === 'contracts' || req.body?.resource === 'contracts') {
+    try {
+      const readContracts = async () => {
+        if (isSupabaseConfigured()) {
+          const parsed = await readJsonFromSupabase('contracts');
+          if (parsed) {
+            return Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.contracts) ? parsed.contracts : []);
+          }
+        }
+        return [];
+      };
+      const writeContracts = async (list) => {
+        const payload = { version: 1, updatedAt: new Date().toISOString(), contracts: Array.isArray(list) ? list : [] };
+        if (isSupabaseConfigured()) {
+          await writeJsonToSupabase('contracts', payload);
+        }
+        return payload.contracts;
+      };
+
+      if (req.method === 'GET') {
+        const list = await readContracts();
+        return res.status(200).json({ success: true, contracts: list });
+      }
+
+      if (req.method === 'POST') {
+        const body = req.body || {};
+        if (body.action === 'upsert' && body.contract) {
+          const nowIso = new Date().toISOString();
+          const incoming = {
+            ...body.contract,
+            id: body.contract.id || `ctr_${Date.now()}`,
+            updatedAt: nowIso,
+            createdAt: body.contract.createdAt || nowIso
+          };
+          const current = await readContracts();
+          const idx = current.findIndex(item => item.id === incoming.id);
+          const next = [...current];
+          if (idx >= 0) next[idx] = { ...next[idx], ...incoming };
+          else next.unshift(incoming);
+          const saved = await writeContracts(next);
+          return res.status(200).json({ success: true, contract: incoming, contracts: saved });
+        }
+        return res.status(400).json({ error: 'Ação inválida para contratos.' });
+      }
+
+      if (req.method === 'DELETE') {
+        const targetId = String(req.query?.id || req.body?.id || '').trim();
+        if (!targetId) return res.status(400).json({ error: 'Missing contract id' });
+        const current = await readContracts();
+        const saved = await writeContracts(current.filter(item => item.id !== targetId));
+        return res.status(200).json({ success: true, contracts: saved });
+      }
+
+      return res.status(405).json({ error: 'Method not allowed' });
+    } catch (ctrErr) {
+      console.error("Contracts API error:", ctrErr);
+      return res.status(503).json({ error: ctrErr.message || 'Erro ao sincronizar contratos.' });
+    }
+  }
+
   // Sub-recurso consolidado: Quadro de Investidores (?type=investors) — evita exceder o limite de 12 funções do plano Hobby da Vercel
   if (req.query?.type === 'investors' || req.body?.resource === 'investors') {
     try {
